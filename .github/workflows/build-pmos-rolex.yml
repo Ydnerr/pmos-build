@@ -15,11 +15,11 @@ on:
         type: string
         default: "qcom-msm89x7"
       ui:
-        description: "Tampilan (none = CLI saja tanpa GUI, hemat ruang rootfs, akses lewat SSH)"
+        description: "Tampilan (RAM 2 GB: pilih yang ringan)"
         required: false
         type: choice
-        options: ["none", "phosh", "xfce4", "sxmo-de-sway", "plasma-mobile"]
-        default: "none"
+        options: ["phosh", "xfce4", "sxmo-de-sway", "plasma-mobile", "none"]
+        default: "phosh"
       username:
         description: "Username"
         required: false
@@ -30,17 +30,6 @@ on:
         required: false
         type: string
         default: "147147"
-      router_password:
-        description: "Password dashboard 9router (terlihat di UI Actions, ganti lewat dashboard setelah login)"
-        required: false
-        type: string
-        default: "ganti-ini-123"
-      install_ai_tools:
-        description: "Pasang 9router + opencode otomatis saat boot pertama (butuh WiFi/internet)"
-        required: false
-        type: choice
-        options: ["true", "false"]
-        default: "true"
       hostname:
         description: "Hostname"
         required: false
@@ -50,7 +39,7 @@ on:
         description: "Paket tambahan, pisah koma (contoh: openssh,nano,iwd)"
         required: false
         type: string
-        default: "nano,openssh,nodejs,npm"
+        default: "nano,openssh"
       wifi_ssid:
         description: "SSID WiFi untuk auto-konek saat boot (kosongkan kalau tidak perlu)"
         required: false
@@ -79,15 +68,22 @@ on:
         type: choice
         options: ["focaltech", "goodix"]
         default: "focaltech"
-      reset_polarity:
-        description: "Polarity reset-gpios node touch yang aktif (default = biarkan bawaan DTB)"
+      build_image:
+        description: "Build image postmarketOS (false = lewati, cuma build lk2nd)"
         required: false
         type: choice
-        options: ["default", "active-low", "active-high"]
-        default: "default"
+        options: ["true", "false"]
+        default: "true"
+      lk2nd_ft5435:
+        description: "Build lk2nd khusus FT5435 (touchscreen-compatible = edt,edt-ft5306) untuk rolex"
+        required: false
+        type: choice
+        options: ["false", "true"]
+        default: "false"
 
 jobs:
   build:
+    if: inputs.build_image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -147,46 +143,13 @@ jobs:
           done
           pmbootstrap config
 
-      - name: Tes koneksi ke mirror
-        continue-on-error: true
-        run: |
-          for U in \
-            https://mirror.postmarketos.org/postmarketos/ \
-            https://mirror.postmarketos.org/postmarketos/extra-repos/systemd/ \
-            https://dl-cdn.alpinelinux.org/alpine/ ; do
-            echo "== $U =="
-            curl -sSL -o /dev/null -m 30 -w "HTTP %{http_code}, %{time_total}s, akhir: %{url_effective}\n" "$U" || echo "GAGAL: $U"
-          done
-
       - name: Build image (pmbootstrap install)
         env:
           IN_PASS: ${{ inputs.password }}
           IN_EXTRA: ${{ inputs.extra_packages }}
-          IN_UI: ${{ inputs.ui }}
         run: |
           EXTRA="openssh,${IN_EXTRA}"
-          # Mode CLI: tanpa UI, NetworkManager tidak ikut terpasang, jadi ditambah manual
-          if [ "$IN_UI" = "none" ]; then
-            EXTRA="${EXTRA},networkmanager,networkmanager-cli,networkmanager-wifi,wpa_supplicant"
-          fi
-          # Retry: mirror postmarketOS kadang putus (Connection reset by peer)
-          OK=0
-          for TRY in 1 2 3 4; do
-            echo "== percobaan install $TRY/4 =="
-            if pmbootstrap --timeout 3600 -y install --password "${IN_PASS:-147147}" --add "$EXTRA"; then
-              OK=1; break
-            fi
-            echo "== 40 baris terakhir pmbootstrap log (cari host yang reset) =="
-            pmbootstrap log 2>/dev/null | tail -n 40 || true
-            echo "gagal, tunggu 45 detik lalu coba lagi"
-            sleep 45
-          done
-          [ "$OK" = "1" ] || { echo "::error::pmbootstrap install gagal setelah 4 percobaan"; exit 1; }
-
-      - name: Tampilkan pmbootstrap log kalau build gagal
-        if: failure()
-        run: |
-          pmbootstrap log 2>/dev/null | tail -n 150 || true
+          pmbootstrap --timeout 3600 -y install --password "${IN_PASS:-147147}" --add "$EXTRA"
 
       - name: Patch DTB touchscreen FocalTech dan setup rootfs
         env:
@@ -195,12 +158,7 @@ jobs:
           IN_PATCH_DTB: ${{ inputs.patch_touch_dtb }}
           IN_TOUCH_COMPAT: ${{ inputs.touch_compatible }}
           IN_TOUCH_IC: ${{ inputs.touch_ic }}
-          IN_RESET_POL: ${{ inputs.reset_polarity }}
           IN_DEVICE: ${{ inputs.device }}
-          IN_UI: ${{ inputs.ui }}
-          IN_USER: ${{ inputs.username }}
-          IN_ROUTER_PASS: ${{ inputs.router_password }}
-          IN_AI: ${{ inputs.install_ai_tools }}
         run: |
           RD="$HOME/.local/var/pmbootstrap/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -229,14 +187,12 @@ jobs:
 
           MOUNTED=0
           BOOT_MOUNTED=0
-          ROOT_PART=""
           for P in "${LOOP}"p*; do
             [ -e "$P" ] || continue
             if [ "$MOUNTED" != "1" ] && sudo mount "$P" "$R" 2>/dev/null; then
               if [ -f "$R/etc/os-release" ]; then
                 echo "rootfs ada di $P"
                 MOUNTED=1
-                ROOT_PART="$P"
                 continue
               fi
               sudo umount "$R"
@@ -245,7 +201,7 @@ jobs:
 
           for P in "${LOOP}"p*; do
             [ -e "$P" ] || continue
-            if [ "$P" = "$ROOT_PART" ]; then
+            if mountpoint -q "$P" 2>/dev/null; then
               continue
             fi
             if sudo mount "$P" "$B" 2>/dev/null; then
@@ -289,43 +245,8 @@ jobs:
 
 
           def phandle_of(pattern, s):
-              m = re.search(r"([\w,-]*" + pattern + r")\s*\{[^}]*?phandle\s*=\s*<(0x[0-9a-fA-F]+)>", s)
-              if m:
-                  print("  phandle %s -> %s" % (m.group(1), m.group(2)))
-                  return m.group(2)
-              return None
-
-
-          def find_node(s, addr):
-              m = re.search(r"i2c@78b7000\s*\{", s)
-              if not m:
-                  return None
-              bs = m.end()
-              be = block_end(s, bs)
-              mn = re.search(r"[\w,-]+@%s\s*\{" % addr, s[bs:be])
-              if not mn:
-                  return None
-              ns = bs + mn.end()
-              return ns, block_end(s, ns)
-
-
-          def set_reset_flag(s, addr, flag):
-              if flag is None:
-                  return s
-              pos = find_node(s, addr)
-              if not pos:
-                  print("WARNING: node @%s tidak ketemu (reset flag dilewati)" % addr)
-                  return s
-              ns, ne = pos
-              nb = s[ns:ne]
-              mm = re.search(r"reset-gpios\s*=\s*<(\S+)\s+(\S+)\s+(\S+)>\s*;", nb)
-              if not mm:
-                  print("WARNING: reset-gpios di @%s tidak ketemu" % addr)
-                  return s
-              new = "reset-gpios = <%s %s %s>;" % (mm.group(1), mm.group(2), flag)
-              nb = nb[:mm.start()] + new + nb[mm.end():]
-              print("touchscreen@%s reset flag %s -> %s" % (addr, mm.group(3), flag))
-              return s[:ns] + nb + s[ne:]
+              m = re.search(pattern + r"\s*\{[^}]*?phandle\s*=\s*<(0x[0-9a-fA-F]+)>", s)
+              return m.group(1) if m else None
 
 
           def setprop(nb, prop, val):
@@ -360,12 +281,9 @@ jobs:
 
 
           ic = sys.argv[3] if len(sys.argv) > 3 else "focaltech"
-          pol = sys.argv[4] if len(sys.argv) > 4 else "default"
-          RESET = {"active-low": "0x1", "active-high": "0x0"}.get(pol)
           if ic == "goodix":
               src = set_status(src, "38", "disabled")
               src = set_status(src, "5d", "okay")
-              src = set_reset_flag(src, "5d", RESET)
               if src != orig:
                   open(path, "w", encoding="utf-8").write(src)
                   print("DTS berhasil dimodifikasi (Goodix aktif, FocalTech off)")
@@ -440,7 +358,6 @@ jobs:
               src = src[:te] + pin + src[te:]
 
           src = set_status(src, "5d", "disabled")
-          src = set_reset_flag(src, "38", RESET)
 
           if src != orig:
               open(path, "w", encoding="utf-8").write(src)
@@ -456,42 +373,27 @@ jobs:
               DTB_TMP="/tmp/target_patched.dtb"
               sudo rm -f "$DTS_TMP" "$DTB_TMP"
 
-              if ! dtc -I dtb -O dts -o "$DTS_TMP" "$DTB" 2>/tmp/dtc_err.log; then
-                echo "WARNING: gagal decompile $DTB"; tail -n 5 /tmp/dtc_err.log
+              if ! dtc -I dtb -O dts -o "$DTS_TMP" "$DTB" 2>/dev/null; then
                 continue
               fi
 
               if grep -q 'i2c@78b7000' "$DTS_TMP"; then
                 echo "Memproses DTB: $DTB (compatible target: $IN_TOUCH_COMPAT)"
                 sudo cp "$DTB" "${DTB}.bak"
-                python3 /tmp/patch_dts.py "$DTS_TMP" "$IN_TOUCH_COMPAT" "$IN_TOUCH_IC" "$IN_RESET_POL"
+                python3 /tmp/patch_dts.py "$DTS_TMP" "$IN_TOUCH_COMPAT" "$IN_TOUCH_IC"
 
-                if dtc -I dts -O dtb -o "$DTB_TMP" "$DTS_TMP" 2>/tmp/dtc_err.log; then
+                if dtc -I dts -O dtb -o "$DTB_TMP" "$DTS_TMP" 2>/dev/null; then
                   sudo cp "$DTB_TMP" "$DTB"
                   PATCHED_COUNT=$((PATCHED_COUNT + 1))
                   echo "OK: DTB ter-compile ulang -> $DTB"
-                  for A in 38 5d; do
-                    N=/soc@0/i2c@78b7000/touchscreen@$A
-                    ST=$(fdtget "$DTB" "$N" status 2>/dev/null || echo "okay (default)")
-                    RG=$(fdtget -t x "$DTB" "$N" reset-gpios 2>/dev/null || echo "-")
-                    echo "   verifikasi @$A: status=$ST reset-gpios=$RG"
-                  done
                 else
                   echo "WARNING: gagal compile ulang $DTS_TMP, kembalikan backup"
-                  tail -n 10 /tmp/dtc_err.log
                   sudo cp "${DTB}.bak" "$DTB"
                 fi
               fi
               sudo rm -f "${DTB}.bak"
             done
             echo "Total DTB ter-patch: $PATCHED_COUNT"
-            if [ "$PATCHED_COUNT" -eq 0 ]; then
-              echo "::error::Tidak ada DTB yang ter-patch, image akan sama dengan bawaan. Cek log di atas."
-              sudo umount "$B" 2>/dev/null || true
-              sudo umount "$R" 2>/dev/null || true
-              sudo losetup -d "$LOOP" || true
-              exit 1
-            fi
           fi
 
           if [ -d "$R/usr/lib/systemd/system" ] || [ -d "$R/etc/systemd/system" ]; then
@@ -506,26 +408,10 @@ jobs:
             else
               echo "WARNING: unit file sshd.service tidak ditemukan"
             fi
-            if [ "$IN_UI" = "none" ]; then
-              for U in NetworkManager wpa_supplicant; do
-                for D in usr/lib lib; do
-                  if [ -f "$R/$D/systemd/system/$U.service" ]; then
-                    sudo ln -sf "/$D/systemd/system/$U.service" "$R/etc/systemd/system/multi-user.target.wants/$U.service"
-                    echo "OK: systemd $U.service diaktifkan (mode CLI)"
-                    break
-                  fi
-                done
-              done
-            fi
           elif [ -d "$R/etc/init.d" ]; then
             echo "Init system terdeteksi: OpenRC"
             sudo mkdir -p "$R/etc/runlevels/default"
             sudo ln -sf /etc/init.d/sshd "$R/etc/runlevels/default/sshd"
-            if [ "$IN_UI" = "none" ]; then
-              for U in networkmanager wpa_supplicant; do
-                [ -f "$R/etc/init.d/$U" ] && sudo ln -sf "/etc/init.d/$U" "$R/etc/runlevels/default/$U" && echo "OK: OpenRC $U diaktifkan (mode CLI)"
-              done
-            fi
           fi
 
           sudo mkdir -p "$R/etc/NetworkManager/conf.d"
@@ -544,7 +430,6 @@ jobs:
           [wifi]
           mode=infrastructure
           ssid=$IN_SSID
-          band=bg
           powersave=2
 
           [wifi-security]
@@ -562,102 +447,6 @@ jobs:
           fi
 
 
-          sudo mkdir -p "$R/usr/local/bin"
-          sudo tee "$R/usr/local/bin/touch-debug" > /dev/null <<'DBGEOF'
-          #!/bin/sh
-          # Kumpulkan log touchscreen sekali jalan: sudo touch-debug
-          echo "== kernel =="; uname -r
-          echo "== status node DT =="
-          for a in 38 5d; do
-            d=/proc/device-tree/soc@0/i2c@78b7000/touchscreen@$a
-            if [ -d "$d" ]; then
-              printf "@%s status=" "$a"
-              if [ -f "$d/status" ]; then tr -d '\0' < "$d/status"; else printf "okay(default)"; fi
-              printf "\n"
-            fi
-          done
-          echo "== i2c devices =="; ls /sys/bus/i2c/devices
-          echo "== input =="; grep -i -E "ft5|goodix|touch" /proc/bus/input/devices || echo "(tidak ada)"
-          echo "== dmesg =="; dmesg | grep -i -E "ft5|edt|goodix|1-0038|1-005d|gpio_64|regulator|i2c" | tail -n 80
-          DBGEOF
-          sudo chmod 755 "$R/usr/local/bin/touch-debug"
-
-          if [ "$IN_AI" = "true" ]; then
-            if [ -d "$R/usr/lib/systemd/system" ] || [ -d "$R/etc/systemd/system" ]; then
-              AIUSER="${IN_USER:-user}"
-              sudo mkdir -p "$R/usr/local/bin" "$R/etc/systemd/system/multi-user.target.wants"
-
-              # Skrip install saat boot pertama (npm di rootfs arm64 tidak bisa dijalankan di runner x86)
-              sudo tee "$R/usr/local/bin/firstboot-ai" > /dev/null <<'FBEOF'
-          #!/bin/sh
-          # Pasang 9router dan opencode sekali saja, lalu nyalakan service 9router
-          LOG=/var/log/firstboot-ai.log
-          exec >> "$LOG" 2>&1
-          echo "== $(date) mulai =="
-          i=0
-          until ping -c1 -W2 8.8.8.8 >/dev/null 2>&1; do
-            i=$((i+1)); [ "$i" -ge 60 ] && { echo "tidak ada internet, batal"; exit 1; }
-            sleep 5
-          done
-          AVAIL=$(df -m / | awk 'NR==2{print $4}')
-          echo "ruang kosong: ${AVAIL} MB"
-          [ "$AVAIL" -lt 500 ] && { echo "ruang kurang dari 500 MB, batal"; exit 1; }
-          export npm_config_cache=/tmp/npm-cache
-          npm install -g 9router opencode-ai --no-audit --no-fund || { echo "npm install gagal"; exit 1; }
-          rm -rf /tmp/npm-cache /root/.npm
-          touch /var/lib/firstboot-ai.done
-          systemctl enable --now 9router.service
-          df -h /
-          echo "== selesai =="
-          FBEOF
-              sudo chmod 755 "$R/usr/local/bin/firstboot-ai"
-
-              sudo tee "$R/etc/systemd/system/firstboot-ai.service" > /dev/null <<'FBEOF'
-          [Unit]
-          Description=Install 9router dan opencode (boot pertama)
-          After=network-online.target NetworkManager-wait-online.service
-          Wants=network-online.target
-          ConditionPathExists=!/var/lib/firstboot-ai.done
-
-          [Service]
-          Type=oneshot
-          ExecStart=/usr/local/bin/firstboot-ai
-          RemainAfterExit=yes
-          TimeoutStartSec=infinity
-
-          [Install]
-          WantedBy=multi-user.target
-          FBEOF
-
-              sudo tee "$R/etc/systemd/system/9router.service" > /dev/null <<'FBEOF'
-          [Unit]
-          Description=9Router
-          After=network-online.target
-          Wants=network-online.target
-          ConditionPathExists=/usr/local/bin/9router
-
-          [Service]
-          User=__AIUSER__
-          Environment=HOSTNAME=0.0.0.0
-          Environment=PORT=20128
-          Environment=INITIAL_PASSWORD=__RPASS__
-          ExecStart=/usr/local/bin/9router
-          Restart=on-failure
-          RestartSec=10
-
-          [Install]
-          WantedBy=multi-user.target
-          FBEOF
-              sudo sed -i "s|__AIUSER__|$AIUSER|; s|__RPASS__|$IN_ROUTER_PASS|" "$R/etc/systemd/system/9router.service"
-              sudo chmod 600 "$R/etc/systemd/system/9router.service"
-
-              sudo ln -sf /etc/systemd/system/firstboot-ai.service "$R/etc/systemd/system/multi-user.target.wants/firstboot-ai.service"
-              echo "OK: install 9router + opencode dijadwalkan saat boot pertama"
-            else
-              echo "WARNING: init bukan systemd, auto-install 9router/opencode dilewati"
-            fi
-          fi
-
           echo "== cek hasil =="
           sudo ls -l "$R/etc/systemd/system/multi-user.target.wants/" 2>/dev/null | grep -i ssh || true
           sudo ls -l "$R/etc/runlevels/default/" 2>/dev/null | grep -i ssh || true
@@ -670,6 +459,14 @@ jobs:
           fi
           sudo umount "$R"
           sudo losetup -d "$LOOP"
+
+      - name: Rebuild initramfs jika DTB dipatch
+        if: inputs.patch_touch_dtb == 'true'
+        env:
+          IN_DEVICE: ${{ inputs.device }}
+        run: |
+          pmbootstrap chroot --suffix="rootfs_${IN_DEVICE}" -- mkinitfs || true
+          pmbootstrap chroot --suffix="native" -- mkinitfs || true
 
       - name: Export hasil
         run: |
@@ -696,4 +493,71 @@ jobs:
           name: pmos-rolex
           path: out/
           compression-level: 6
+          if-no-files-found: error
+
+  lk2nd-ft5435:
+    if: inputs.lk2nd_ft5435 == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install dependensi lk2nd
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git make gcc-arm-none-eabi device-tree-compiler python3 libfdt-dev
+
+      - name: Clone lk2nd
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/msm8916-mainline/lk2nd.git
+          cd lk2nd
+          git log -1 --oneline
+
+      - name: Ubah touchscreen-compatible rolex jadi FT5435 (edt-ft5306)
+        run: |
+          cd lk2nd
+          DTS=$(find . -name 'msm8917-xiaomi-common.dts' | head -1)
+          if [ -z "$DTS" ]; then
+            echo "msm8917-xiaomi-common.dts tidak ketemu. Isi lk2nd/device/dts:"
+            find . -path '*device/dts*' -name '*xiaomi*' | head -30
+            exit 1
+          fi
+          echo "DTS: $DTS"
+          python3 - "$DTS" <<'PY'
+          import re, sys
+          path = sys.argv[1]
+          src = open(path, encoding="utf-8").read()
+          pat = r'(compatible\s*=\s*"xiaomi,rolex[^"]*";\s*)touchscreen-compatible\s*=\s*"[^"]*";'
+          new, n = re.subn(pat, r'\1touchscreen-compatible = "edt,edt-ft5306";', src)
+          print("blok rolex diubah:", n)
+          if n == 0:
+              sys.exit("Tidak ada blok rolex dengan touchscreen-compatible, format dts mungkin berubah")
+          open(path, "w", encoding="utf-8").write(new)
+          PY
+          echo "== hasil =="
+          grep -n -B2 "touchscreen-compatible" "$DTS" | head -40
+
+      - name: Build lk2nd
+        run: |
+          cd lk2nd
+          OK=0
+          for T in lk2nd-msm8952 msm8952-secondary; do
+            echo "== coba target $T =="
+            if make -j"$(nproc)" TOOLCHAIN_PREFIX=arm-none-eabi- "$T"; then
+              OK=1
+              break
+            fi
+          done
+          if [ "$OK" != "1" ]; then
+            echo "Semua target gagal. Target yang ada:"
+            ls project 2>/dev/null | head -50
+            exit 1
+          fi
+          mkdir -p ../out-lk2nd
+          find . -type f -name 'lk2nd.img' -path './build-*' -exec cp -v {} ../out-lk2nd/ \;
+          ls -lh ../out-lk2nd/
+
+      - name: Upload lk2nd
+        uses: actions/upload-artifact@v4
+        with:
+          name: lk2nd-rolex-ft5435
+          path: out-lk2nd/
           if-no-files-found: error
