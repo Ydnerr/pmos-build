@@ -39,7 +39,7 @@ on:
         description: "Paket tambahan, pisah koma (contoh: openssh,nano,iwd)"
         required: false
         type: string
-        default: "nano,openssh"
+        default: "nano,openssh,buffyboard"
       wifi_ssid:
         description: "SSID WiFi untuk auto-konek saat boot (kosongkan kalau tidak perlu)"
         required: false
@@ -414,6 +414,19 @@ jobs:
             sudo ln -sf /etc/init.d/sshd "$R/etc/runlevels/default/sshd"
           fi
 
+          # Aktifkan buffyboard (keyboard on-screen untuk console/framebuffer)
+          if [ -f "$R/usr/lib/systemd/system/buffyboard.service" ]; then
+            sudo mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
+            sudo ln -sf /usr/lib/systemd/system/buffyboard.service "$R/etc/systemd/system/multi-user.target.wants/buffyboard.service"
+            echo "OK: systemd buffyboard.service diaktifkan"
+          elif [ -f "$R/etc/init.d/buffyboard" ]; then
+            sudo mkdir -p "$R/etc/runlevels/default"
+            sudo ln -sf /etc/init.d/buffyboard "$R/etc/runlevels/default/buffyboard"
+            echo "OK: OpenRC buffyboard diaktifkan"
+          else
+            echo "WARNING: service buffyboard tidak ditemukan (paket belum terpasang?)"
+          fi
+
           sudo mkdir -p "$R/etc/NetworkManager/conf.d"
           printf '[connection]\nwifi.powersave = 2\n' | sudo tee "$R/etc/NetworkManager/conf.d/wifi-powersave.conf" > /dev/null
           echo "OK: WiFi power save dimatikan (NetworkManager conf.d)"
@@ -451,7 +464,7 @@ jobs:
           sudo ls -l "$R/etc/systemd/system/multi-user.target.wants/" 2>/dev/null | grep -i ssh || true
           sudo ls -l "$R/etc/runlevels/default/" 2>/dev/null | grep -i ssh || true
           echo "== paket terpasang yang relevan =="
-          sudo grep -E '^P:(openssh|nano|networkmanager|phosh|postmarketos-ui-phosh)' "$R/lib/apk/db/installed" || echo "tidak ada yang cocok"
+          sudo grep -E '^P:(openssh|nano|buffyboard|networkmanager|phosh|postmarketos-ui-phosh)' "$R/lib/apk/db/installed" || echo "tidak ada yang cocok"
 
           sudo sync
           if [ "$BOOT_MOUNTED" = "1" ]; then
