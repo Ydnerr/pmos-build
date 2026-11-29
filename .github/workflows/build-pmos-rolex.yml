@@ -158,7 +158,22 @@ jobs:
           if [ "$IN_UI" = "none" ]; then
             EXTRA="${EXTRA},networkmanager,networkmanager-cli,networkmanager-wifi,wpa_supplicant"
           fi
-          pmbootstrap --timeout 3600 -y install --password "${IN_PASS:-147147}" --add "$EXTRA"
+          # Retry: mirror postmarketOS kadang putus (Connection reset by peer)
+          OK=0
+          for TRY in 1 2 3 4; do
+            echo "== percobaan install $TRY/4 =="
+            if pmbootstrap --timeout 3600 -y install --password "${IN_PASS:-147147}" --add "$EXTRA"; then
+              OK=1; break
+            fi
+            echo "gagal, tunggu 45 detik lalu coba lagi"
+            sleep 45
+          done
+          [ "$OK" = "1" ] || { echo "::error::pmbootstrap install gagal setelah 4 percobaan"; exit 1; }
+
+      - name: Tampilkan pmbootstrap log kalau build gagal
+        if: failure()
+        run: |
+          pmbootstrap log 2>/dev/null | tail -n 150 || true
 
       - name: Patch DTB touchscreen FocalTech dan setup rootfs
         env:
