@@ -415,6 +415,35 @@ jobs:
             sudo ln -sf /etc/init.d/sshd "$R/etc/runlevels/default/sshd"
           fi
 
+          # Device profile sxmo untuk rolex.
+          # sxmo ambil nama device dari item pertama /proc/device-tree/compatible (xiaomi,rolex)
+          # dan butuh 2 hal: script sxmo_deviceprofile_<nama>.sh di PATH + symlink hook di default_hooks.
+          case "$IN_UI" in
+            sxmo-*)
+              sudo mkdir -p "$R/usr/bin"
+              sudo tee "$R/usr/bin/sxmo_deviceprofile_xiaomi,rolex.sh" > /dev/null <<'EOF'
+          #!/bin/sh
+          # Device profile sxmo: Xiaomi Redmi 4A (rolex), layar 720x1280, 3 tombol fisik + touchscreen
+          export SXMO_MIN_BRIGHTNESS=5
+          # Kalau tombol power/volume belum jalan, cek ID-nya (sway) dengan: swaymsg -t get_inputs
+          # lalu isi di sini, contoh:
+          # export SXMO_POWER_BUTTON="1:1:pm8941_pwrkey"
+          # export SXMO_VOLUME_BUTTON="1:1:gpio-keys"
+          # Kalau modem tidak dipakai dan mau hilangkan error/ikon modem:
+          # export SXMO_NO_MODEM=1
+          EOF
+              sudo chmod 755 "$R/usr/bin/sxmo_deviceprofile_xiaomi,rolex.sh"
+              HOOKS="$R/usr/share/sxmo/default_hooks"
+              if [ -d "$HOOKS" ]; then
+                sudo ln -sfn three_button_touchscreen "$HOOKS/xiaomi,rolex"
+                echo "OK: sxmo deviceprofile + hook xiaomi,rolex dipasang"
+              else
+                echo "WARNING: $HOOKS tidak ada, hook sxmo tidak dipasang (cek paket sxmo-utils)"
+                sudo find "$R/usr/share/sxmo" -maxdepth 1 2>/dev/null || true
+              fi
+              ;;
+          esac
+
           # Aktifkan buffyboard (keyboard on-screen untuk console/framebuffer)
           # Dilewati untuk sxmo: sxmo pakai wvkbd, buffyboard rebutan input touchscreen
           case "$IN_UI" in
