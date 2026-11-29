@@ -30,6 +30,17 @@ on:
         required: false
         type: string
         default: "147147"
+      router_password:
+        description: "Password dashboard 9router (terlihat di UI Actions, ganti lewat dashboard setelah login)"
+        required: false
+        type: string
+        default: "ganti-ini-123"
+      install_ai_tools:
+        description: "Pasang 9router + opencode otomatis saat boot pertama (butuh WiFi/internet)"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "true"
       hostname:
         description: "Hostname"
         required: false
@@ -159,6 +170,9 @@ jobs:
           IN_RESET_POL: ${{ inputs.reset_polarity }}
           IN_DEVICE: ${{ inputs.device }}
           IN_UI: ${{ inputs.ui }}
+          IN_USER: ${{ inputs.username }}
+          IN_ROUTER_PASS: ${{ inputs.router_password }}
+          IN_AI: ${{ inputs.install_ai_tools }}
         run: |
           RD="$HOME/.local/var/pmbootstrap/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -539,6 +553,82 @@ jobs:
           echo "== dmesg =="; dmesg | grep -i -E "ft5|edt|goodix|1-0038|1-005d|gpio_64|regulator|i2c" | tail -n 80
           DBGEOF
           sudo chmod 755 "$R/usr/local/bin/touch-debug"
+
+          if [ "$IN_AI" = "true" ]; then
+            if [ -d "$R/usr/lib/systemd/system" ] || [ -d "$R/etc/systemd/system" ]; then
+              AIUSER="${IN_USER:-user}"
+              sudo mkdir -p "$R/usr/local/bin" "$R/etc/systemd/system/multi-user.target.wants"
+
+              # Skrip install saat boot pertama (npm di rootfs arm64 tidak bisa dijalankan di runner x86)
+              sudo tee "$R/usr/local/bin/firstboot-ai" > /dev/null <<'FBEOF'
+          #!/bin/sh
+          # Pasang 9router dan opencode sekali saja, lalu nyalakan service 9router
+          LOG=/var/log/firstboot-ai.log
+          exec >> "$LOG" 2>&1
+          echo "== $(date) mulai =="
+          i=0
+          until ping -c1 -W2 8.8.8.8 >/dev/null 2>&1; do
+            i=$((i+1)); [ "$i" -ge 60 ] && { echo "tidak ada internet, batal"; exit 1; }
+            sleep 5
+          done
+          AVAIL=$(df -m / | awk 'NR==2{print $4}')
+          echo "ruang kosong: ${AVAIL} MB"
+          [ "$AVAIL" -lt 500 ] && { echo "ruang kurang dari 500 MB, batal"; exit 1; }
+          export npm_config_cache=/tmp/npm-cache
+          npm install -g 9router opencode-ai --no-audit --no-fund || { echo "npm install gagal"; exit 1; }
+          rm -rf /tmp/npm-cache /root/.npm
+          touch /var/lib/firstboot-ai.done
+          systemctl enable --now 9router.service
+          df -h /
+          echo "== selesai =="
+          FBEOF
+              sudo chmod 755 "$R/usr/local/bin/firstboot-ai"
+
+              sudo tee "$R/etc/systemd/system/firstboot-ai.service" > /dev/null <<'FBEOF'
+          [Unit]
+          Description=Install 9router dan opencode (boot pertama)
+          After=network-online.target NetworkManager-wait-online.service
+          Wants=network-online.target
+          ConditionPathExists=!/var/lib/firstboot-ai.done
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/bin/firstboot-ai
+          RemainAfterExit=yes
+          TimeoutStartSec=infinity
+
+          [Install]
+          WantedBy=multi-user.target
+          FBEOF
+
+              sudo tee "$R/etc/systemd/system/9router.service" > /dev/null <<'FBEOF'
+          [Unit]
+          Description=9Router
+          After=network-online.target
+          Wants=network-online.target
+          ConditionPathExists=/usr/local/bin/9router
+
+          [Service]
+          User=__AIUSER__
+          Environment=HOSTNAME=0.0.0.0
+          Environment=PORT=20128
+          Environment=INITIAL_PASSWORD=__RPASS__
+          ExecStart=/usr/local/bin/9router
+          Restart=on-failure
+          RestartSec=10
+
+          [Install]
+          WantedBy=multi-user.target
+          FBEOF
+              sudo sed -i "s|__AIUSER__|$AIUSER|; s|__RPASS__|$IN_ROUTER_PASS|" "$R/etc/systemd/system/9router.service"
+              sudo chmod 600 "$R/etc/systemd/system/9router.service"
+
+              sudo ln -sf /etc/systemd/system/firstboot-ai.service "$R/etc/systemd/system/multi-user.target.wants/firstboot-ai.service"
+              echo "OK: install 9router + opencode dijadwalkan saat boot pertama"
+            else
+              echo "WARNING: init bukan systemd, auto-install 9router/opencode dilewati"
+            fi
+          fi
 
           echo "== cek hasil =="
           sudo ls -l "$R/etc/systemd/system/multi-user.target.wants/" 2>/dev/null | grep -i ssh || true
