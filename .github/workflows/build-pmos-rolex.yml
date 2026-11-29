@@ -147,6 +147,17 @@ jobs:
           done
           pmbootstrap config
 
+      - name: Tes koneksi ke mirror
+        continue-on-error: true
+        run: |
+          for U in \
+            https://mirror.postmarketos.org/postmarketos/ \
+            https://mirror.postmarketos.org/postmarketos/extra-repos/systemd/ \
+            https://dl-cdn.alpinelinux.org/alpine/ ; do
+            echo "== $U =="
+            curl -sS -o /dev/null -m 20 -w "HTTP %{http_code}, %{time_total}s\n" "$U" || echo "GAGAL: $U"
+          done
+
       - name: Build image (pmbootstrap install)
         env:
           IN_PASS: ${{ inputs.password }}
@@ -165,6 +176,8 @@ jobs:
             if pmbootstrap --timeout 3600 -y install --password "${IN_PASS:-147147}" --add "$EXTRA"; then
               OK=1; break
             fi
+            echo "== 40 baris terakhir pmbootstrap log (cari host yang reset) =="
+            pmbootstrap log 2>/dev/null | tail -n 40 || true
             echo "gagal, tunggu 45 detik lalu coba lagi"
             sleep 45
           done
