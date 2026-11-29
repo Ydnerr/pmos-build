@@ -18,7 +18,7 @@ on:
         description: "Tampilan (RAM 2 GB: pilih yang ringan)"
         required: false
         type: choice
-        options: ["phosh", "xfce4", "sxmo-de-sway", "plasma-mobile", "none"]
+        options: ["phosh", "xfce4", "sxmo-de-sway", "sxmo-de-dwm", "plasma-mobile", "none"]
         default: "phosh"
       username:
         description: "Username"
@@ -159,6 +159,7 @@ jobs:
           IN_TOUCH_COMPAT: ${{ inputs.touch_compatible }}
           IN_TOUCH_IC: ${{ inputs.touch_ic }}
           IN_DEVICE: ${{ inputs.device }}
+          IN_UI: ${{ inputs.ui }}
         run: |
           RD="$HOME/.local/var/pmbootstrap/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -415,7 +416,14 @@ jobs:
           fi
 
           # Aktifkan buffyboard (keyboard on-screen untuk console/framebuffer)
-          if [ -f "$R/usr/lib/systemd/system/buffyboard.service" ]; then
+          # Dilewati untuk sxmo: sxmo pakai wvkbd, buffyboard rebutan input touchscreen
+          case "$IN_UI" in
+            sxmo-*) SKIP_BUFFY=1 ;;
+            *)      SKIP_BUFFY=0 ;;
+          esac
+          if [ "$SKIP_BUFFY" = "1" ]; then
+            echo "UI sxmo terdeteksi: buffyboard tidak diaktifkan (pakai wvkbd bawaan sxmo)"
+          elif [ -f "$R/usr/lib/systemd/system/buffyboard.service" ]; then
             sudo mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
             sudo ln -sf /usr/lib/systemd/system/buffyboard.service "$R/etc/systemd/system/multi-user.target.wants/buffyboard.service"
             echo "OK: systemd buffyboard.service diaktifkan"
@@ -464,7 +472,7 @@ jobs:
           sudo ls -l "$R/etc/systemd/system/multi-user.target.wants/" 2>/dev/null | grep -i ssh || true
           sudo ls -l "$R/etc/runlevels/default/" 2>/dev/null | grep -i ssh || true
           echo "== paket terpasang yang relevan =="
-          sudo grep -E '^P:(openssh|nano|buffyboard|networkmanager|phosh|postmarketos-ui-phosh)' "$R/lib/apk/db/installed" || echo "tidak ada yang cocok"
+          sudo grep -E '^P:(openssh|nano|buffyboard|networkmanager|phosh|postmarketos-ui-phosh|postmarketos-ui-sxmo|sxmo-)' "$R/lib/apk/db/installed" || echo "tidak ada yang cocok"
 
           sudo sync
           if [ "$BOOT_MOUNTED" = "1" ]; then
