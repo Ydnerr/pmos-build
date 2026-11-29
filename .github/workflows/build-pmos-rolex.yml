@@ -15,11 +15,11 @@ on:
         type: string
         default: "qcom-msm89x7"
       ui:
-        description: "Tampilan (RAM 2 GB: pilih yang ringan)"
+        description: "Tampilan (none = CLI saja tanpa GUI, hemat ruang rootfs, akses lewat SSH)"
         required: false
         type: choice
-        options: ["phosh", "xfce4", "sxmo-de-sway", "plasma-mobile", "none"]
-        default: "phosh"
+        options: ["none", "phosh", "xfce4", "sxmo-de-sway", "plasma-mobile"]
+        default: "none"
       username:
         description: "Username"
         required: false
@@ -39,7 +39,7 @@ on:
         description: "Paket tambahan, pisah koma (contoh: openssh,nano,iwd)"
         required: false
         type: string
-        default: "nano,openssh"
+        default: "nano,openssh,sudo,nodejs,npm"
       wifi_ssid:
         description: "SSID WiFi untuk auto-konek saat boot (kosongkan kalau tidak perlu)"
         required: false
@@ -140,8 +140,13 @@ jobs:
         env:
           IN_PASS: ${{ inputs.password }}
           IN_EXTRA: ${{ inputs.extra_packages }}
+          IN_UI: ${{ inputs.ui }}
         run: |
           EXTRA="openssh,${IN_EXTRA}"
+          # Mode CLI: tanpa UI, NetworkManager tidak ikut terpasang, jadi ditambah manual
+          if [ "$IN_UI" = "none" ]; then
+            EXTRA="${EXTRA},networkmanager,networkmanager-cli,networkmanager-wifi,wpa_supplicant"
+          fi
           pmbootstrap --timeout 3600 -y install --password "${IN_PASS:-147147}" --add "$EXTRA"
 
       - name: Patch DTB touchscreen FocalTech dan setup rootfs
@@ -153,6 +158,7 @@ jobs:
           IN_TOUCH_IC: ${{ inputs.touch_ic }}
           IN_RESET_POL: ${{ inputs.reset_polarity }}
           IN_DEVICE: ${{ inputs.device }}
+          IN_UI: ${{ inputs.ui }}
         run: |
           RD="$HOME/.local/var/pmbootstrap/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -458,10 +464,26 @@ jobs:
             else
               echo "WARNING: unit file sshd.service tidak ditemukan"
             fi
+            if [ "$IN_UI" = "none" ]; then
+              for U in NetworkManager wpa_supplicant; do
+                for D in usr/lib lib; do
+                  if [ -f "$R/$D/systemd/system/$U.service" ]; then
+                    sudo ln -sf "/$D/systemd/system/$U.service" "$R/etc/systemd/system/multi-user.target.wants/$U.service"
+                    echo "OK: systemd $U.service diaktifkan (mode CLI)"
+                    break
+                  fi
+                done
+              done
+            fi
           elif [ -d "$R/etc/init.d" ]; then
             echo "Init system terdeteksi: OpenRC"
             sudo mkdir -p "$R/etc/runlevels/default"
             sudo ln -sf /etc/init.d/sshd "$R/etc/runlevels/default/sshd"
+            if [ "$IN_UI" = "none" ]; then
+              for U in networkmanager wpa_supplicant; do
+                [ -f "$R/etc/init.d/$U" ] && sudo ln -sf "/etc/init.d/$U" "$R/etc/runlevels/default/$U" && echo "OK: OpenRC $U diaktifkan (mode CLI)"
+              done
+            fi
           fi
 
           sudo mkdir -p "$R/etc/NetworkManager/conf.d"
