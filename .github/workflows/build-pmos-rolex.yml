@@ -50,7 +50,7 @@ on:
         description: "Paket tambahan, pisah koma (contoh: openssh,nano,iwd)"
         required: false
         type: string
-        default: "nano,openssh,sudo,nodejs,npm"
+        default: "nano,openssh,nodejs,npm"
       wifi_ssid:
         description: "SSID WiFi untuk auto-konek saat boot (kosongkan kalau tidak perlu)"
         required: false
@@ -155,7 +155,7 @@ jobs:
             https://mirror.postmarketos.org/postmarketos/extra-repos/systemd/ \
             https://dl-cdn.alpinelinux.org/alpine/ ; do
             echo "== $U =="
-            curl -sS -o /dev/null -m 20 -w "HTTP %{http_code}, %{time_total}s\n" "$U" || echo "GAGAL: $U"
+            curl -sSL -o /dev/null -m 30 -w "HTTP %{http_code}, %{time_total}s, akhir: %{url_effective}\n" "$U" || echo "GAGAL: $U"
           done
 
       - name: Build image (pmbootstrap install)
