@@ -148,7 +148,7 @@ jobs:
           IN_PASS: ${{ inputs.password }}
           IN_EXTRA: ${{ inputs.extra_packages }}
         run: |
-          EXTRA="openssh,${IN_EXTRA}"
+          EXTRA="openssh,e2fsprogs-extra,${IN_EXTRA}"
           pmbootstrap --timeout 3600 -y install --password "${IN_PASS:-147147}" --add "$EXTRA"
 
       - name: Patch DTB touchscreen FocalTech dan setup rootfs
@@ -462,6 +462,69 @@ jobs:
             echo "OK: OpenRC buffyboard diaktifkan"
           else
             echo "WARNING: service buffyboard tidak ditemukan (paket belum terpasang?)"
+          fi
+
+          # Perluas filesystem root ke seluruh partisi userdata saat boot pertama
+          # (image yang di-flash ukurannya sebatas isi, jadi free space kecil kalau tidak di-resize)
+          sudo mkdir -p "$R/usr/local/sbin" "$R/var/lib"
+          sudo tee "$R/usr/local/sbin/firstboot-resize.sh" > /dev/null <<'EOS'
+          #!/bin/sh
+          # Perluas filesystem root sekali saja, lalu tandai selesai
+          [ -e /var/lib/firstboot-resize.done ] && exit 0
+          SRC=$(awk '$2=="/" {dev=$1} END {print dev}' /proc/mounts)
+          case "$SRC" in
+            /dev/root|"") echo "firstboot-resize: device root tidak dikenali ($SRC), dilewati"; exit 0 ;;
+            /dev/*) ;;
+            *) echo "firstboot-resize: root bukan block device ($SRC), dilewati"; exit 0 ;;
+          esac
+          if ! command -v resize2fs > /dev/null 2>&1; then
+            echo "firstboot-resize: resize2fs tidak ada (pasang e2fsprogs-extra)"; exit 1
+          fi
+          echo "firstboot-resize: memperluas $SRC"
+          if resize2fs "$SRC"; then
+            touch /var/lib/firstboot-resize.done
+          else
+            exit 1
+          fi
+          EOS
+          sudo chmod 755 "$R/usr/local/sbin/firstboot-resize.sh"
+
+          if [ -d "$R/usr/lib/systemd/system" ] || [ -d "$R/etc/systemd/system" ]; then
+            sudo mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
+            sudo tee "$R/etc/systemd/system/firstboot-resize.service" > /dev/null <<'EOU'
+          [Unit]
+          Description=Expand root filesystem on first boot
+          After=local-fs.target
+          ConditionPathExists=!/var/lib/firstboot-resize.done
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/firstboot-resize.sh
+
+          [Install]
+          WantedBy=multi-user.target
+          EOU
+            sudo ln -sf /etc/systemd/system/firstboot-resize.service "$R/etc/systemd/system/multi-user.target.wants/firstboot-resize.service"
+            echo "OK: systemd firstboot-resize.service diaktifkan"
+          else
+            sudo mkdir -p "$R/etc/init.d" "$R/etc/runlevels/default"
+            sudo tee "$R/etc/init.d/firstboot-resize" > /dev/null <<'EOI'
+          #!/sbin/openrc-run
+          description="Expand root filesystem on first boot"
+
+          depend() {
+            need localmount
+          }
+
+          start() {
+            ebegin "Expanding root filesystem"
+            /usr/local/sbin/firstboot-resize.sh
+            eend $?
+          }
+          EOI
+            sudo chmod 755 "$R/etc/init.d/firstboot-resize"
+            sudo ln -sf /etc/init.d/firstboot-resize "$R/etc/runlevels/default/firstboot-resize"
+            echo "OK: OpenRC firstboot-resize diaktifkan"
           fi
 
           sudo mkdir -p "$R/etc/NetworkManager/conf.d"
