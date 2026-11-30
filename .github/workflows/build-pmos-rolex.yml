@@ -15,10 +15,10 @@ on:
         type: string
         default: "qcom-msm89x7"
       ui:
-        description: "Tampilan (RAM 2 GB: pilih yang ringan)"
+        description: "Tampilan (RAM 2 GB: pilih yang ringan). catacomb = eksperimental, dipasang di atas UI sway, butuh channel edge"
         required: false
         type: choice
-        options: ["phosh", "xfce4", "sxmo-de-sway", "sxmo-de-dwm", "plasma-mobile", "none"]
+        options: ["phosh", "xfce4", "sxmo-de-sway", "sxmo-de-dwm", "catacomb", "plasma-mobile", "none"]
         default: "phosh"
       username:
         description: "Username"
@@ -128,12 +128,15 @@ jobs:
           IN_HOST: ${{ inputs.hostname }}
           IN_EXTRA: ${{ inputs.extra_packages }}
         run: |
+          # catacomb tidak punya paket postmarketos-ui-*, jadi pakai base UI sway (tinydm, seatd, elogind)
+          UI_PM="$IN_UI"
+          [ "$IN_UI" = "catacomb" ] && UI_PM="sway"
           mkdir -p "$HOME/.config"
           for f in pmbootstrap_v3.cfg pmbootstrap.cfg; do
             cat > "$HOME/.config/$f" <<EOF
           [pmbootstrap]
           device = $IN_DEVICE
-          ui = $IN_UI
+          ui = $UI_PM
           user = ${IN_USER:-user}
           hostname = $IN_HOST
           extra_packages = $IN_EXTRA
@@ -147,8 +150,12 @@ jobs:
         env:
           IN_PASS: ${{ inputs.password }}
           IN_EXTRA: ${{ inputs.extra_packages }}
+          IN_UI: ${{ inputs.ui }}
         run: |
           EXTRA="openssh,e2fsprogs-extra,${IN_EXTRA}"
+          if [ "$IN_UI" = "catacomb" ]; then
+            EXTRA="$EXTRA,catacomb,foot,wvkbd"
+          fi
           pmbootstrap --timeout 3600 -y install --password "${IN_PASS:-147147}" --add "$EXTRA"
 
       - name: Patch DTB touchscreen FocalTech dan setup rootfs
@@ -160,6 +167,7 @@ jobs:
           IN_TOUCH_IC: ${{ inputs.touch_ic }}
           IN_DEVICE: ${{ inputs.device }}
           IN_UI: ${{ inputs.ui }}
+          IN_USER: ${{ inputs.username }}
         run: |
           RD="$HOME/.local/var/pmbootstrap/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -441,8 +449,25 @@ jobs:
             echo "Total DTB ter-patch: $PATCHED_COUNT"
           fi
 
-          if [ -d "$R/usr/lib/systemd/system" ] || [ -d "$R/etc/systemd/system" ]; then
-            echo "Init system terdeteksi: systemd"
+          # Deteksi init system dari target symlink /sbin/init (paling akurat).
+          # Folder/unit systemd atau /etc/init.d bisa ada di dua-duanya, jadi tidak bisa jadi patokan.
+          INIT_TARGET="$(readlink "$R/sbin/init" 2>/dev/null || readlink "$R/usr/sbin/init" 2>/dev/null || true)"
+          case "$INIT_TARGET" in
+            *systemd*) INIT=systemd ;;
+            *openrc*|*busybox*) INIT=openrc ;;
+            *)
+              if [ -e "$R/usr/lib/systemd/systemd" ] || [ -e "$R/lib/systemd/systemd" ]; then
+                INIT=systemd
+              elif [ -x "$R/sbin/openrc" ]; then
+                INIT=openrc
+              else
+                INIT=unknown
+              fi
+              ;;
+          esac
+          echo "Init system terdeteksi: $INIT (/sbin/init -> ${INIT_TARGET:-?})"
+
+          if [ "$INIT" = "systemd" ]; then
             sudo mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
             if [ -f "$R/usr/lib/systemd/system/sshd.service" ]; then
               sudo ln -sf /usr/lib/systemd/system/sshd.service "$R/etc/systemd/system/multi-user.target.wants/sshd.service"
@@ -450,14 +475,34 @@ jobs:
             elif [ -f "$R/lib/systemd/system/sshd.service" ]; then
               sudo ln -sf /lib/systemd/system/sshd.service "$R/etc/systemd/system/multi-user.target.wants/sshd.service"
               echo "OK: systemd sshd.service diaktifkan"
+            elif [ -f "$R/usr/lib/systemd/system/ssh.service" ]; then
+              sudo ln -sf /usr/lib/systemd/system/ssh.service "$R/etc/systemd/system/multi-user.target.wants/ssh.service"
+              echo "OK: systemd ssh.service diaktifkan"
             else
-              echo "WARNING: unit file sshd.service tidak ditemukan"
+              echo "WARNING: unit sshd.service/ssh.service tidak ditemukan. Unit ssh yang ada:"
+              sudo find "$R/usr/lib/systemd/system" "$R/lib/systemd/system" -maxdepth 1 -name '*ssh*' 2>/dev/null || true
             fi
-          elif [ -d "$R/etc/init.d" ]; then
-            echo "Init system terdeteksi: OpenRC"
-            sudo mkdir -p "$R/etc/runlevels/default"
-            sudo ln -sf /etc/init.d/sshd "$R/etc/runlevels/default/sshd"
+          elif [ "$INIT" = "openrc" ]; then
+            if [ -f "$R/etc/init.d/sshd" ]; then
+              sudo mkdir -p "$R/etc/runlevels/default"
+              sudo ln -sf /etc/init.d/sshd "$R/etc/runlevels/default/sshd"
+              echo "OK: OpenRC sshd diaktifkan (runlevel default)"
+            else
+              echo "WARNING: /etc/init.d/sshd tidak ada (paket openssh-server belum terpasang?)"
+            fi
+          else
+            echo "WARNING: init system tidak dikenali, sshd tidak diaktifkan"
           fi
+
+          # Pastikan login password lewat SSH boleh (drop-in, tidak menimpa sshd_config bawaan)
+          sudo mkdir -p "$R/etc/ssh/sshd_config.d"
+          printf 'PasswordAuthentication yes\nKbdInteractiveAuthentication yes\nPermitRootLogin no\n' | sudo tee "$R/etc/ssh/sshd_config.d/10-pmos-rolex.conf" > /dev/null
+          if ! sudo grep -qE '^\s*Include\s+/etc/ssh/sshd_config\.d/' "$R/etc/ssh/sshd_config" 2>/dev/null; then
+            echo "Include /etc/ssh/sshd_config.d/*.conf" | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
+            echo "OK: Include sshd_config.d ditambahkan ke sshd_config"
+          fi
+          # Host key dibuat di rootfs supaya sshd langsung siap di boot pertama
+          sudo chroot "$R" ssh-keygen -A 2>/dev/null || echo "INFO: ssh-keygen -A gagal di chroot (sshd akan membuat key sendiri saat start)"
 
           # Device profile sxmo untuk rolex.
           # sxmo ambil nama device dari item pertama /proc/device-tree/compatible (xiaomi,rolex)
@@ -491,7 +536,7 @@ jobs:
           # Aktifkan buffyboard (keyboard on-screen untuk console/framebuffer)
           # Dilewati untuk sxmo: sxmo pakai wvkbd, buffyboard rebutan input touchscreen
           case "$IN_UI" in
-            sxmo-*) SKIP_BUFFY=1 ;;
+            sxmo-*|catacomb) SKIP_BUFFY=1 ;;
             *)      SKIP_BUFFY=0 ;;
           esac
           if [ "$SKIP_BUFFY" = "1" ]; then
@@ -506,6 +551,40 @@ jobs:
             echo "OK: OpenRC buffyboard diaktifkan"
           else
             echo "WARNING: service buffyboard tidak ditemukan (paket belum terpasang?)"
+          fi
+
+          # Session catacomb (eksperimental): tinydm autologin ke catacomb, bukan sway
+          if [ "$IN_UI" = "catacomb" ]; then
+            sudo mkdir -p "$R/usr/share/wayland-sessions" "$R/var/lib/tinydm"
+            sudo tee "$R/usr/share/wayland-sessions/catacomb.desktop" > /dev/null <<'EOC'
+          [Desktop Entry]
+          Name=Catacomb
+          Comment=Wayland compositor untuk smartphone
+          Exec=catacomb
+          Type=Application
+          EOC
+            sudo ln -sfn /usr/share/wayland-sessions/catacomb.desktop "$R/var/lib/tinydm/default-session.desktop"
+
+            CUSER="${IN_USER:-user}"
+            CUID=$(sudo awk -F: -v u="$CUSER" '$1==u {print $3":"$4}' "$R/etc/passwd")
+            CHOME="$R/home/$CUSER"
+            if [ -n "$CUID" ] && [ -d "$CHOME" ]; then
+              sudo mkdir -p "$CHOME/.config/catacomb"
+              sudo tee "$CHOME/.config/catacomb/post_start.sh" > /dev/null <<'EOP'
+          #!/bin/sh
+          # Dijalankan catacomb setelah start: keyboard layar + terminal
+          wvkbd-mobintl --hidden >/dev/null 2>&1 &
+          foot >/dev/null 2>&1 &
+          EOP
+              sudo chmod 755 "$CHOME/.config/catacomb/post_start.sh"
+              sudo chown -R "$CUID" "$CHOME/.config"
+              echo "OK: session catacomb dipasang (default-session + post_start.sh untuk $CUSER)"
+            else
+              echo "WARNING: home user $CUSER tidak ketemu, post_start.sh catacomb tidak dibuat"
+            fi
+            if [ ! -x "$R/usr/bin/catacomb" ]; then
+              echo "WARNING: /usr/bin/catacomb tidak ada di rootfs (paket tidak tersedia di repo channel ini?)"
+            fi
           fi
 
           # Perluas filesystem root ke seluruh partisi userdata saat boot pertama
@@ -533,7 +612,7 @@ jobs:
           EOS
           sudo chmod 755 "$R/usr/local/sbin/firstboot-resize.sh"
 
-          if [ -d "$R/usr/lib/systemd/system" ] || [ -d "$R/etc/systemd/system" ]; then
+          if [ "$INIT" = "systemd" ]; then
             sudo mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
             sudo tee "$R/etc/systemd/system/firstboot-resize.service" > /dev/null <<'EOU'
           [Unit]
@@ -603,6 +682,26 @@ jobs:
             echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID"
           fi
 
+
+          # Nyalakan sshd otomatis tiap kali WiFi/hotspot terhubung (NetworkManager dispatcher)
+          sudo mkdir -p "$R/etc/NetworkManager/dispatcher.d"
+          sudo tee "$R/etc/NetworkManager/dispatcher.d/50-start-sshd" > /dev/null <<'EOD'
+          #!/bin/sh
+          # $1 = interface, $2 = event
+          case "$2" in
+            up|dhcp4-change) ;;
+            *) exit 0 ;;
+          esac
+          if command -v systemctl > /dev/null 2>&1 && [ -d /run/systemd/system ]; then
+            systemctl is-active --quiet sshd || systemctl start sshd
+          elif command -v rc-service > /dev/null 2>&1; then
+            rc-service sshd status > /dev/null 2>&1 || rc-service sshd start
+          fi
+          exit 0
+          EOD
+          sudo chown root:root "$R/etc/NetworkManager/dispatcher.d/50-start-sshd"
+          sudo chmod 755 "$R/etc/NetworkManager/dispatcher.d/50-start-sshd"
+          echo "OK: dispatcher 50-start-sshd dipasang (sshd start otomatis saat jaringan up)"
 
           echo "== cek hasil =="
           sudo ls -l "$R/etc/systemd/system/multi-user.target.wants/" 2>/dev/null | grep -i ssh || true
