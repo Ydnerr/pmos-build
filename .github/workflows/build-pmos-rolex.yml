@@ -91,7 +91,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y git openssl android-sdk-libsparse-utils device-tree-compiler python3
-          git clone --depth=1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          git clone --depth=1 https://gitlab.nura.eco/nura/pmbootstrap.git "$HOME/pmbootstrap"
           mkdir -p "$HOME/.local/bin"
           ln -sf "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -100,19 +100,23 @@ jobs:
         env:
           IN_CHANNEL: ${{ inputs.channel }}
         run: |
-          BRANCH="$IN_CHANNEL"
-          [ "$IN_CHANNEL" = "edge" ] && BRANCH="main"
           WORK="$HOME/.local/var/pmbootstrap"
           mkdir -p "$WORK/cache_git"
           PM="$WORK/cache_git/pmaports"
-          git clone https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$PM"
-          git -C "$PM" fetch origin main
-          if [ "$BRANCH" != "main" ]; then
+          git clone https://gitlab.nura.eco/nura/pmaports.git "$PM"
+          # Nama branch default bisa beda setelah rename ke Nura, jadi dibaca dari repo
+          DEF=$(git -C "$PM" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')
+          DEF="${DEF:-main}"
+          BRANCH="$IN_CHANNEL"
+          [ "$IN_CHANNEL" = "edge" ] && BRANCH="$DEF"
+          echo "default branch: $DEF, dipakai: $BRANCH"
+          git -C "$PM" fetch origin "$DEF"
+          if [ "$BRANCH" != "$DEF" ]; then
             git -C "$PM" checkout -B "$BRANCH" "origin/$BRANCH"
           fi
           echo "== branch =="; git -C "$PM" branch -a | head -20
           echo "== channels.cfg (origin/main) =="
-          git -C "$PM" show origin/main:channels.cfg | head -30
+          git -C "$PM" show "origin/$DEF:channels.cfg" | head -30 || true
 
           WV=$(grep -rhoE 'work_version *= *[0-9]+' "$HOME/pmbootstrap/pmb" 2>/dev/null | head -1 | grep -oE '[0-9]+$' || true)
           echo "${WV:-8}" > "$WORK/version"
