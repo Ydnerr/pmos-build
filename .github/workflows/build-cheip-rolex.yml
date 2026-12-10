@@ -51,13 +51,19 @@ on:
         required: false
         type: choice
         options: ["true", "false"]
-        default: "true"
+        default: "false"
       gpu_ui_off:
         description: "Matikan GPU UI (/var/lib/cheip/gpu-ui-off, paksa software renderer)"
         required: false
         type: choice
         options: ["true", "false"]
         default: "false"
+      rolex_shell_env:
+        description: "Pasang /var/lib/cheip/shell.env untuk rolex (layar DRM msm, tanpa backend *-mdp, skala 2x)"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "true"
 
 env:
   PMOS_DEVICE: qcom-msm89x7
@@ -509,6 +515,7 @@ jobs:
           IN_WPASS: ${{ inputs.wifi_pass }}
           IN_PATCH_MDP: ${{ inputs.patch_mdp_gpu }}
           IN_GPU_UI_OFF: ${{ inputs.gpu_ui_off }}
+          IN_SHELL_ENV: ${{ inputs.rolex_shell_env }}
         run: |
           RD="$WORK/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -571,6 +578,27 @@ jobs:
             else
               echo "::warning::pola qcom,msm8(2|9)26 tidak ditemukan di cheip-session"
             fi
+          fi
+
+          # shell.env rolex (dibaca cheip-session). Layar rolex ada di driver msm
+          # (DRM), bukan simpledrm, jadi backend *-mdp punya Lumia tidak dipakai.
+          # Urutan fallback sama dengan contoh OnePlus 6T: GPU lalu CPU.
+          if [ "$IN_SHELL_ENV" = "true" ]; then
+            sudo mkdir -p "$R/var/lib/cheip"
+            sudo tee "$R/var/lib/cheip/shell.env" > /dev/null <<'ENVEOF'
+          # Redmi 4A (rolex, msm8917), dibaca oleh /usr/libexec/cheip/cheip-session
+          _n=$(cat "$XDG_RUNTIME_DIR/gpu-ui-fails" 2>/dev/null || echo 0)
+          if [ -e /var/lib/cheip/gpu-ui-off ] || [ ! -e /dev/dri/renderD128 ] || [ "$_n" -ge 2 ]; then
+              SLINT_BACKEND=linuxkms-software
+          else
+              SLINT_BACKEND=linuxkms-femtovg
+          fi
+          unset CHEIP_FORCE_SW _n
+          # 720x1280 pada 2x: lebar 360 titik logis, sesuai desain
+          SLINT_SCALE_FACTOR=2
+          export SLINT_BACKEND SLINT_SCALE_FACTOR
+          ENVEOF
+            echo "OK: /var/lib/cheip/shell.env rolex dipasang"
           fi
 
           # Nonaktifkan GPU UI (paksa linuxkms-software jika dipilih)
