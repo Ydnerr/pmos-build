@@ -46,6 +46,12 @@ on:
         type: choice
         options: ["focaltech", "goodix"]
         default: "focaltech"
+      gpu_ui_off:
+        description: "Matikan GPU UI (/var/lib/cheip/gpu-ui-off, pakai software renderer)"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "true"
 
 env:
   PMOS_DEVICE: qcom-msm89x7
@@ -486,6 +492,7 @@ jobs:
         env:
           IN_SSID: ${{ inputs.wifi_ssid }}
           IN_WPASS: ${{ inputs.wifi_pass }}
+          IN_GPU_UI_OFF: ${{ inputs.gpu_ui_off }}
         run: |
           RD="$WORK/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -539,7 +546,15 @@ jobs:
             echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID"
           fi
 
+          # Nonaktifkan GPU UI (paksa linuxkms-software)
+          if [ "$IN_GPU_UI_OFF" = "true" ]; then
+            sudo mkdir -p "$R/var/lib/cheip"
+            sudo touch "$R/var/lib/cheip/gpu-ui-off"
+            echo "OK: /var/lib/cheip/gpu-ui-off dibuat"
+          fi
+
           echo "== cek hasil =="
+          [ -e "$R/var/lib/cheip/gpu-ui-off" ] && echo "OK: /var/lib/cheip/gpu-ui-off ada"
           [ -e "$R/etc/init.d/sshd" ] && echo "OK: /etc/init.d/sshd ada" || echo "WARNING: /etc/init.d/sshd tidak ada"
           sudo grep -E '^P:(openssh|nano|networkmanager|cheip-shell|postmarketos-ui-cheip)$' "$R/lib/apk/db/installed" || echo "paket relevan tidak terdeteksi"
           sudo sync
