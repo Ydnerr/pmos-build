@@ -46,12 +46,18 @@ on:
         type: choice
         options: ["focaltech", "goodix"]
         default: "focaltech"
-      gpu_ui_off:
-        description: "Matikan GPU UI (/var/lib/cheip/gpu-ui-off, pakai software renderer)"
+      patch_mdp_gpu:
+        description: "Patch cheip-session agar msm8917 memakai backend GPU MDP (linuxkms-skia-mdp)"
         required: false
         type: choice
         options: ["true", "false"]
         default: "true"
+      gpu_ui_off:
+        description: "Matikan GPU UI (/var/lib/cheip/gpu-ui-off, paksa software renderer)"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "false"
 
 env:
   PMOS_DEVICE: qcom-msm89x7
@@ -90,6 +96,15 @@ jobs:
           sudo apt-get install -y clang lld llvm libclang-dev pkg-config ninja-build python3 file \
             || { echo "== sources apt =="; cat /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null | head -60; exit 1; }
 
+      - name: Sesuaikan CPU ke Cortex-A53 (MSM8917 = ARMv8.0)
+        run: |
+          # Bawaan Cheip: cortex-a55 (ARMv8.2: LSE atomics, dotprod, fp16).
+          # Rolex itu Cortex-A53, jadi biner A55 mati dengan "Illegal instruction"
+          # begitu shell start -> layar hitam setelah animasi boot
+          grep -n "cortex-a5" scripts/cross-env.sh
+          sed -i 's/cortex-a55/cortex-a53/g' scripts/cross-env.sh
+          grep -n "cortex-a5" scripts/cross-env.sh
+
       - name: Sysroot Alpine edge aarch64
         run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
 
@@ -100,7 +115,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: shell
-          shared-key: aarch64-release
+          shared-key: aarch64-a53
 
       - name: Build shell
         env:
@@ -492,6 +507,7 @@ jobs:
         env:
           IN_SSID: ${{ inputs.wifi_ssid }}
           IN_WPASS: ${{ inputs.wifi_pass }}
+          IN_PATCH_MDP: ${{ inputs.patch_mdp_gpu }}
           IN_GPU_UI_OFF: ${{ inputs.gpu_ui_off }}
         run: |
           RD="$WORK/chroot_native/home/pmos/rootfs"
@@ -546,7 +562,18 @@ jobs:
             echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID"
           fi
 
-          # Nonaktifkan GPU UI (paksa linuxkms-software)
+          # Patch cheip-session agar qcom,msm8917 masuk jalur GPU MDP (linuxkms-skia-mdp)
+          SESSION_SCRIPT="$R/usr/libexec/cheip/cheip-session"
+          if [ "$IN_PATCH_MDP" = "true" ] && [ -f "$SESSION_SCRIPT" ]; then
+            if sudo grep -q "qcom,msm8(2|9)26" "$SESSION_SCRIPT"; then
+              sudo sed -i "s/qcom,msm8(2|9)26/qcom,msm8(2|9)26|qcom,msm8917/g" "$SESSION_SCRIPT"
+              echo "OK: cheip-session dipatch untuk qcom,msm8917 (jalur linuxkms-skia-mdp)"
+            else
+              echo "::warning::pola qcom,msm8(2|9)26 tidak ditemukan di cheip-session"
+            fi
+          fi
+
+          # Nonaktifkan GPU UI (paksa linuxkms-software jika dipilih)
           if [ "$IN_GPU_UI_OFF" = "true" ]; then
             sudo mkdir -p "$R/var/lib/cheip"
             sudo touch "$R/var/lib/cheip/gpu-ui-off"
@@ -554,6 +581,7 @@ jobs:
           fi
 
           echo "== cek hasil =="
+          [ -f "$SESSION_SCRIPT" ] && sudo grep -n "qcom,msm8" "$SESSION_SCRIPT" || true
           [ -e "$R/var/lib/cheip/gpu-ui-off" ] && echo "OK: /var/lib/cheip/gpu-ui-off ada"
           [ -e "$R/etc/init.d/sshd" ] && echo "OK: /etc/init.d/sshd ada" || echo "WARNING: /etc/init.d/sshd tidak ada"
           sudo grep -E '^P:(openssh|nano|networkmanager|cheip-shell|postmarketos-ui-cheip)$' "$R/lib/apk/db/installed" || echo "paket relevan tidak terdeteksi"
