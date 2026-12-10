@@ -1,0 +1,253 @@
+name: Build Cheip OS rolex
+
+# Image Cheip OS untuk Redmi 4A (rolex) di atas postmarketOS qcom-msm89x7.
+# Alurnya meniru .github/workflows/port-images.yml dari repo Cheip OS:
+#   1. shell Cheip di-cross-compile untuk aarch64
+#   2. pmbootstrap membangun paket dan image, lalu WiFi/sshd dipasang ke rootfs
+
+on:
+  workflow_dispatch:
+    inputs:
+      cheip_repo:
+        description: "Repo Cheip OS (owner/nama). Isi fork lu sendiri kalau ada"
+        required: false
+        type: string
+        default: "cheipstudio-cmyk/cheip-os"
+      cheip_ref:
+        description: "Branch atau tag Cheip OS"
+        required: false
+        type: string
+        default: "main"
+      wifi_ssid:
+        description: "SSID WiFi/hotspot untuk auto-konek (kosongkan kalau tidak perlu)"
+        required: false
+        type: string
+        default: ""
+      wifi_pass:
+        description: "Password WiFi (terlihat di UI Actions, pakai hotspot sementara)"
+        required: false
+        type: string
+        default: ""
+
+env:
+  PMOS_DEVICE: qcom-msm89x7
+  PMOS_PASSWORD: "147147"
+
+jobs:
+  shell-aarch64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      CHEIP_ARCH: aarch64
+      CHEIP_FEATURES: device
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.cheip_repo }}
+          ref: ${{ inputs.cheip_ref }}
+
+      - name: Versi
+        run: |
+          VER="$(tr -d ' \n' < RELEASE)"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+          echo "Cheip OS $VER"
+
+      - name: Sysroot Alpine edge aarch64
+        run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shell
+          shared-key: aarch64-release
+
+      - name: Build shell
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: sh scripts/cross-shell.sh sysroot cheip-shell-aarch64 strip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shell-aarch64
+          path: cheip-shell-aarch64
+          retention-days: 3
+
+  image:
+    needs: [shell-aarch64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.cheip_repo }}
+          ref: ${{ inputs.cheip_ref }}
+
+      - name: Kosongkan disk runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost || true
+          df -h /
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: shell-aarch64
+          path: prebuilt/
+
+      - name: Versi dan shell di dalam source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHEIP_REPO: ${{ inputs.cheip_repo }}
+        run: |
+          VER="$(tr -d ' \n' < RELEASE)"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+          sed -i "s/^pkgver=.*/pkgver=$VER/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
+          (cd shell && cargo metadata --format-version 1 > /dev/null) || true
+          chmod 755 prebuilt/cheip-shell-aarch64
+          git add -f prebuilt/cheip-shell-aarch64
+          # mesin panggilan Novagram (opsional)
+          if gh release download shell-dev -R "$CHEIP_REPO" -p "cheip-calls-aarch64.tar.gz" -p "cheip-calls-aarch64.tar.gz.sha256" -D prebuilt --clobber 2>/dev/null \
+             && (cd prebuilt && sha256sum -c cheip-calls-aarch64.tar.gz.sha256); then
+            git add -f prebuilt/cheip-calls-aarch64.tar.gz
+          else
+            echo "::warning::mesin panggilan aarch64 tidak ada, Novagram tanpa telepon"
+          fi
+          git -c user.name=ci -c user.email=ci@example.com commit -qam "build $VER"
+
+      - name: pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          sudo modprobe loop || true
+          yes "" | pmbootstrap init || true
+          pmbootstrap config user cheip
+          pmbootstrap config hostname cheip-os
+          pmbootstrap config nonfree_firmware true || echo "::warning::nonfree_firmware tidak bisa diset"
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+
+      - name: Kunci tanda tangan
+        run: |
+          mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
+          echo "::warning::pakai kunci sementara (image untuk testing, tanpa update resmi)"
+          openssl genrsa -out /tmp/tmp.rsa 2048
+          openssl rsa -in /tmp/tmp.rsa -pubout -out keys/cheip-os.rsa.pub
+          cp /tmp/tmp.rsa "$WORK/config_abuild/cheip-os.rsa"
+          cp keys/cheip-os.rsa.pub "$WORK/config_abuild/cheip-os.rsa.pub"
+          cp keys/cheip-os.rsa.pub "$WORK/config_apk_keys/cheip-os.rsa.pub"
+          echo 'PACKAGER_PRIVKEY="/home/pmos/.abuild/cheip-os.rsa"' > "$WORK/config_abuild/abuild.conf"
+          chmod 600 "$WORK/config_abuild/cheip-os.rsa"
+          sudo chown -R 12345:12345 "$WORK/config_abuild"
+
+      - name: Paket Cheip OS
+        run: |
+          mkdir -p "$APORTS/cheip"
+          cp -r packaging/cheip-shell packaging/postmarketos-ui-cheip "$APORTS/cheip/"
+          git archive --format=tar.gz --prefix="cheip-os-$VER/" -o "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" HEAD
+          cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
+          pmbootstrap config device "$PMOS_DEVICE" || { tail -n 40 "$WORK/log.txt"; exit 1; }
+          pmbootstrap config ui cheip
+          for pk in cheip-shell postmarketos-ui-cheip; do
+            pmbootstrap checksum "$pk" || { echo "::error::checksum $pk"; tail -n 60 "$WORK/log.txt"; exit 1; }
+          done
+          pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip \
+            || { sleep 60; pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip; } \
+            || { tail -n 120 "$WORK/log.txt"; exit 1; }
+
+      - name: Install image
+        run: |
+          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano \
+            || { tail -n 150 "$WORK/log.txt"; exit 1; }
+
+      - name: WiFi otomatis dan sshd di rootfs
+        env:
+          IN_SSID: ${{ inputs.wifi_ssid }}
+          IN_WPASS: ${{ inputs.wifi_pass }}
+        run: |
+          RD="$WORK/chroot_native/home/pmos/rootfs"
+          sudo ls -lh "$RD" || true
+          IMG=$(sudo find "$RD" -maxdepth 1 -type f -name "$PMOS_DEVICE.img" | head -1)
+          [ -z "$IMG" ] && IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
+          if [ -z "$IMG" ]; then
+            echo "::warning::image rootfs tidak ketemu, step ini dilewati"
+            exit 0
+          fi
+          echo "rootfs: $IMG"
+
+          R=/mnt/rootfs
+          sudo mkdir -p "$R"
+          LOOP=$(sudo losetup -fP --show "$IMG")
+          sudo partprobe "$LOOP" 2>/dev/null || true
+          sleep 2
+          lsblk -f "$LOOP" || true
+
+          MOUNTED=0
+          for P in "${LOOP}"p*; do
+            [ -e "$P" ] || continue
+            if sudo mount "$P" "$R" 2>/dev/null; then
+              if [ -f "$R/etc/os-release" ]; then
+                echo "rootfs ada di $P"
+                MOUNTED=1
+                break
+              fi
+              sudo umount "$R"
+            fi
+          done
+          if [ "$MOUNTED" != "1" ]; then
+            echo "::warning::partisi rootfs tidak ketemu, step ini dilewati"
+            sudo losetup -d "$LOOP"
+            exit 0
+          fi
+
+          # sshd di port 2222: dropbear milik Cheip (172.16.42.1:22) tidak bentrok
+          sudo mkdir -p "$R/etc/runlevels/default"
+          sudo ln -sf /etc/init.d/sshd "$R/etc/runlevels/default/sshd"
+          if [ -f "$R/etc/ssh/sshd_config" ]; then
+            printf '\nPort 2222\nPasswordAuthentication yes\n' | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
+          fi
+
+          # WiFi auto-konek lewat NetworkManager
+          if [ -n "$IN_SSID" ]; then
+            CONN="$R/etc/NetworkManager/system-connections/auto-wifi.nmconnection"
+            sudo mkdir -p "$R/etc/NetworkManager/system-connections"
+            printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n' \
+              "$IN_SSID" "$IN_SSID" "$IN_WPASS" | sudo tee "$CONN" > /dev/null
+            sudo chmod 600 "$CONN"
+            echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID"
+          fi
+
+          echo "== cek hasil =="
+          [ -e "$R/etc/init.d/sshd" ] && echo "OK: /etc/init.d/sshd ada" || echo "WARNING: /etc/init.d/sshd tidak ada"
+          sudo grep -E '^P:(openssh|nano|networkmanager|cheip-shell|postmarketos-ui-cheip)$' "$R/lib/apk/db/installed" || echo "paket relevan tidak terdeteksi"
+          sudo sync
+          sudo umount "$R"
+          sudo losetup -d "$LOOP"
+
+      - name: Export hasil
+        run: |
+          mkdir -p out
+          EXP=$(mktemp -d)
+          pmbootstrap export "$EXP"
+          ls -la "$EXP"
+          cp -L "$EXP/boot.img" out/boot.img
+          cp -L "$EXP/$PMOS_DEVICE.img" "out/$PMOS_DEVICE.img"
+          # lk2nd kalau ada di chroot
+          sudo find "$WORK" -type f \( -name 'lk2nd*.img' -o -name 'lk2nd*.mbn' \) 2>/dev/null \
+            | while read -r f; do sudo cp "$f" out/; done
+          sudo chown -R "$USER":"$USER" out
+          ls -lh out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cheip-rolex
+          path: out/
+          compression-level: 6
+          if-no-files-found: error
