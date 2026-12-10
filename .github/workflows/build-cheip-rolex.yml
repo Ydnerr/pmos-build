@@ -28,6 +28,24 @@ on:
         required: false
         type: string
         default: ""
+      patch_touch_dtb:
+        description: "Patch DTB touchscreen FocalTech untuk Redmi 4A (rolex)"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "true"
+      touch_compatible:
+        description: "Compatible string touchscreen FocalTech di DTS"
+        required: false
+        type: choice
+        options: ["focaltech,ft5426", "edt,edt-ft5506", "edt,edt-ft5406", "edt,edt-ft5306"]
+        default: "focaltech,ft5426"
+      touch_ic:
+        description: "IC touch yang DIPAKAI (node satunya di-disable biar GPIO_64 tidak rebutan)"
+        required: false
+        type: choice
+        options: ["focaltech", "goodix"]
+        default: "focaltech"
 
 env:
   PMOS_DEVICE: qcom-msm89x7
@@ -166,6 +184,289 @@ jobs:
         run: |
           pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano \
             || { tail -n 150 "$WORK/log.txt"; exit 1; }
+
+      - name: Patch DTB touchscreen rolex (GPIO_64 rebutan FocalTech vs Goodix)
+        if: inputs.patch_touch_dtb == 'true'
+        env:
+          IN_TOUCH_COMPAT: ${{ inputs.touch_compatible }}
+          IN_TOUCH_IC: ${{ inputs.touch_ic }}
+        run: |
+          sudo apt-get install -y -qq device-tree-compiler
+          RD="$WORK/chroot_native/home/pmos/rootfs"
+          IMG=$(sudo find "$RD" -maxdepth 1 -type f -name "$PMOS_DEVICE.img" | head -1)
+          [ -z "$IMG" ] && IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
+          if [ -z "$IMG" ]; then
+            echo "::warning::image rootfs tidak ketemu, patch DTB dilewati"
+            exit 0
+          fi
+          echo "rootfs: $IMG"
+
+          R=/mnt/rootfs-dtb
+          B=/mnt/bootpart-dtb
+          sudo mkdir -p "$R" "$B"
+          LOOP=$(sudo losetup -fP --show "$IMG")
+          sudo partprobe "$LOOP" 2>/dev/null || true
+          sleep 2
+          lsblk -f "$LOOP" || true
+
+          # partisi rootfs (ada /etc/os-release)
+          ROOT_PART=""
+          for P in "${LOOP}"p* "$LOOP"; do
+            [ -e "$P" ] || continue
+            if sudo mount "$P" "$R" 2>/dev/null; then
+              if [ -f "$R/etc/os-release" ]; then
+                echo "rootfs ada di $P"
+                ROOT_PART="$P"
+                break
+              fi
+              sudo umount "$R"
+            fi
+          done
+
+          # partisi boot (ada file .dtb), selain partisi rootfs
+          BOOT_PART=""
+          for P in "${LOOP}"p*; do
+            [ -e "$P" ] || continue
+            [ "$P" = "$ROOT_PART" ] && continue
+            if sudo mount "$P" "$B" 2>/dev/null; then
+              if sudo find "$B" -maxdepth 4 -name '*.dtb' 2>/dev/null | grep -q .; then
+                echo "boot partition ada di $P"
+                BOOT_PART="$P"
+                break
+              fi
+              sudo umount "$B"
+            fi
+          done
+
+          if [ -z "$ROOT_PART" ] && [ -z "$BOOT_PART" ]; then
+            echo "::warning::partisi rootfs/boot tidak ketemu, patch DTB dilewati"
+            sudo losetup -d "$LOOP"
+            exit 0
+          fi
+
+          echo "== Cari file DTB rolex =="
+          DTB_FILES=$(sudo find "$R/boot" "$B" -type f -name '*xiaomi-rolex*.dtb' 2>/dev/null || true)
+          echo "$DTB_FILES"
+
+          cat <<'PYEOF' > /tmp/patch_dts.py
+          import re, sys
+
+          path, compat = sys.argv[1], sys.argv[2]
+          src = open(path, encoding="utf-8", errors="ignore").read()
+          orig = src
+
+
+          def block_end(s, i):
+              depth = 1
+              while i < len(s) and depth:
+                  if s[i] == "{":
+                      depth += 1
+                  elif s[i] == "}":
+                      depth -= 1
+                  i += 1
+              return i - 1
+
+
+          def fix_reset_pin(src, node_body):
+              # Pin reset (gpio64) dipegang driver lewat reset-gpios. Kalau pinctrl-0 node touch
+              # juga mux gpio64, TLMM (strict) menolak: "pin GPIO_64 already requested".
+              # Jadi gpio64 dibuang dari state pinctrl yang dipakai node touch (gpio65/interrupt tetap).
+              m_pc = re.search(r"pinctrl-0\s*=\s*<([^>]*)>\s*;", node_body)
+              if not m_pc:
+                  return src, node_body
+              m_t = re.search(r"pinctrl@1000000\s*\{", src)
+              if not m_t:
+                  return src, node_body
+              for ph in m_pc.group(1).split():
+                  ts = m_t.end()
+                  te = block_end(src, ts)
+                  tb = src[ts:te]
+                  best = None
+                  for mp in re.finditer(r"phandle\s*=\s*<%s>\s*;" % re.escape(ph), tb):
+                      for mo in re.finditer(r"\{", tb):
+                          if mo.end() > mp.start():
+                              break
+                          oe = block_end(tb, mo.end())
+                          if oe > mp.start() and (best is None or mo.end() > best[0]):
+                              best = (mo.end(), oe)
+                  if not best:
+                      print("INFO: state pinctrl %s tidak ketemu" % ph)
+                      continue
+                  blk = tb[best[0]:best[1]]
+
+                  def repl(m):
+                      pins = re.findall(r'"([^"]*)"', m.group(1))
+                      if "gpio64" not in pins:
+                          return m.group(0)
+                      keep = [p for p in pins if p != "gpio64"]
+                      print("pinctrl %s: gpio64 dibuang dari pins (sisa: %s)" % (ph, keep))
+                      if not keep:
+                          return 'pins = "gpio65";'
+                      return "pins = " + ", ".join('"%s"' % p for p in keep) + ";"
+
+                  nblk = re.sub(r"\bpins\s*=\s*([^;]*);", repl, blk)
+                  if nblk != blk:
+                      src = src[:ts + best[0]] + nblk + src[ts + best[1]:]
+              return src, node_body
+
+
+          def phandle_of(pattern, s):
+              m = re.search(pattern + r"\s*\{[^}]*?phandle\s*=\s*<(0x[0-9a-fA-F]+)>", s)
+              return m.group(1) if m else None
+
+
+          def setprop(nb, prop, val):
+              pat = r"\b%s\s*=\s*<[^>]*>\s*;" % re.escape(prop)
+              line = "%s = <%s>;" % (prop, val)
+              if re.search(pat, nb):
+                  return re.sub(pat, line, nb, count=1)
+              return "\n\t\t\t" + line + nb
+
+
+          def set_status(s, addr, status):
+              m = re.search(r"i2c@78b7000\s*\{", s)
+              if not m:
+                  print("WARNING: i2c@78b7000 tidak ketemu")
+                  return s
+              bs = m.end()
+              be = block_end(s, bs)
+              mn = re.search(r"[\w,-]+@%s\s*\{" % addr, s[bs:be])
+              if not mn:
+                  print("WARNING: node @%s tidak ketemu" % addr)
+                  return s
+              ns = bs + mn.end()
+              ne = block_end(s, ns)
+              nb = s[ns:ne]
+              pat = r'status\s*=\s*"[^"]*"\s*;'
+              if re.search(pat, nb):
+                  nb = re.sub(pat, 'status = "%s";' % status, nb, count=1)
+              else:
+                  nb = '\n\t\t\tstatus = "%s";' % status + nb
+              print("touchscreen@%s -> %s" % (addr, status))
+              return s[:ns] + nb + s[ne:]
+
+
+          ic = sys.argv[3] if len(sys.argv) > 3 else "focaltech"
+          if ic == "goodix":
+              src = set_status(src, "38", "disabled")
+              src = set_status(src, "5d", "okay")
+              if src != orig:
+                  open(path, "w", encoding="utf-8").write(src)
+                  print("DTS berhasil dimodifikasi (Goodix aktif, FocalTech off)")
+              else:
+                  print("Tidak ada perubahan pada DTS ini")
+              sys.exit(0)
+
+          m_i2c = re.search(r"i2c@78b7000\s*\{", src)
+          if not m_i2c:
+              print("WARNING: i2c@78b7000 tidak ketemu")
+              sys.exit(0)
+
+          start = m_i2c.end()
+          end = block_end(src, start)
+          body = src[start:end]
+          m38 = re.search(r"[\w,-]+@38\s*\{", body)
+
+          tlmm = phandle_of(r"pinctrl@1000000", src)
+          l10 = phandle_of(r"[\w,-]*l10", src)
+          l5 = phandle_of(r"[\w,-]*l5", src)
+          print("regulator l10=%s l5=%s tlmm=%s" % (l10, l5, tlmm))
+
+          if m38:
+              s2 = start + m38.end()
+              e2 = block_end(src, s2)
+              nb = src[s2:e2]
+              print("NODE LAMA touchscreen@38: {" + nb + "}")
+              if l10:
+                  nb = setprop(nb, "vcc-supply", l10)
+              if l5:
+                  nb = setprop(nb, "iovcc-supply", l5)
+              nb = re.sub(r'status\s*=\s*"disabled"\s*;', 'status = "okay";', nb)
+              nb = re.sub(r'compatible\s*=\s*"[^"]*"\s*;', 'compatible = "%s";' % compat, nb, count=1)
+              src = src[:s2] + nb + src[e2:]
+              src, _ = fix_reset_pin(src, nb)
+          else:
+              if not tlmm:
+                  print("WARNING: tlmm (pinctrl@1000000) tidak ketemu")
+                  sys.exit(0)
+              used = [int(x, 16) for x in re.findall(r"phandle\s*=\s*<(0x[0-9a-fA-F]+)>", src)]
+              pin_ph = "0x%x" % (max(used) + 1)
+
+              node = ['\n\t\ttouchscreen@38 {',
+                      '\t\t\tcompatible = "%s";' % compat,
+                      '\t\t\treg = <0x38>;',
+                      '\t\t\tinterrupt-parent = <%s>;' % tlmm,
+                      '\t\t\tinterrupts = <0x41 0x02>;',
+                      '\t\t\treset-gpios = <%s 0x40 0x01>;' % tlmm,
+                      '\t\t\ttouchscreen-size-x = <0x2d0>;',
+                      '\t\t\ttouchscreen-size-y = <0x500>;',
+                      '\t\t\tpinctrl-names = "default";',
+                      '\t\t\tpinctrl-0 = <%s>;' % pin_ph]
+              if l10:
+                  node.append('\t\t\tvcc-supply = <%s>;' % l10)
+              if l5:
+                  node.append('\t\t\tiovcc-supply = <%s>;' % l5)
+              node += ['\t\t\tstatus = "okay";', '\t\t};\n']
+
+              head_end = body.find("{")
+              head = body if head_end < 0 else body[:head_end]
+              head2 = re.sub(r'status\s*=\s*"disabled"\s*;', 'status = "okay";', head, count=1)
+              src = src[:start] + head2 + body[len(head):] + "\n".join(node) + src[end:]
+
+              m_t = re.search(r"pinctrl@1000000\s*\{", src)
+              te = block_end(src, m_t.end())
+              pin = ('\n\t\tts-active-state {\n'
+                     '\t\t\tpins = "gpio65";\n'
+                     '\t\t\tfunction = "gpio";\n'
+                     '\t\t\tdrive-strength = <0x02>;\n'
+                     '\t\t\tbias-pull-up;\n'
+                     '\t\t\tphandle = <%s>;\n'
+                     '\t\t};\n') % pin_ph
+              src = src[:te] + pin + src[te:]
+
+          src = set_status(src, "5d", "disabled")
+
+          if src != orig:
+              open(path, "w", encoding="utf-8").write(src)
+              print("DTS berhasil dimodifikasi")
+          else:
+              print("Tidak ada perubahan pada DTS ini")
+          PYEOF
+
+          PATCHED_COUNT=0
+          for DTB in $DTB_FILES; do
+            [ -f "$DTB" ] || continue
+            DTS_TMP="/tmp/target_patch.dts"
+            DTB_TMP="/tmp/target_patched.dtb"
+            sudo rm -f "$DTS_TMP" "$DTB_TMP"
+
+            if ! dtc -I dtb -O dts -o "$DTS_TMP" "$DTB" 2>/dev/null; then
+              continue
+            fi
+
+            if grep -q 'i2c@78b7000' "$DTS_TMP"; then
+              echo "Memproses DTB: $DTB (compatible: $IN_TOUCH_COMPAT, IC aktif: $IN_TOUCH_IC)"
+              sudo cp "$DTB" "${DTB}.bak"
+              python3 /tmp/patch_dts.py "$DTS_TMP" "$IN_TOUCH_COMPAT" "$IN_TOUCH_IC"
+
+              if dtc -I dts -O dtb -o "$DTB_TMP" "$DTS_TMP" 2>/dev/null; then
+                sudo cp "$DTB_TMP" "$DTB"
+                PATCHED_COUNT=$((PATCHED_COUNT + 1))
+                echo "OK: DTB ter-compile ulang -> $DTB"
+              else
+                echo "::warning::gagal compile ulang $DTS_TMP, backup dikembalikan"
+                sudo cp "${DTB}.bak" "$DTB"
+              fi
+            fi
+            sudo rm -f "${DTB}.bak"
+          done
+          echo "Total DTB ter-patch: $PATCHED_COUNT"
+          [ "$PATCHED_COUNT" -eq 0 ] && echo "::warning::tidak ada DTB rolex yang ter-patch, touch kemungkinan masih rebutan GPIO_64"
+
+          sudo sync
+          [ -n "$BOOT_PART" ] && sudo umount "$B" || true
+          [ -n "$ROOT_PART" ] && sudo umount "$R" || true
+          sudo losetup -d "$LOOP"
 
       - name: WiFi otomatis dan sshd di rootfs
         env:
