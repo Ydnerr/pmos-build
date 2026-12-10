@@ -574,6 +574,18 @@ jobs:
             echo "::warning::chronyd tidak ada di image, jam harus diset manual"
           fi
 
+          # Lantai jam: tanpa RTC jam boot jatuh ke 1970 dan semua TLS ditolak
+          # ("sertifikat belum berlaku"). Naikkan jam ke waktu build image sebelum
+          # jaringan dan shell start; chronyd/NTP menyetel ke waktu tepat nanti.
+          BUILD_YEAR=$(date -u +%Y)
+          BUILD_UTC=$(date -u '+%Y-%m-%d %H:%M:%S')
+          printf '#!/sbin/openrc-run\ndescription="Set the clock to at least the image build time (no RTC)"\n\ndepend() {\n\tbefore chronyd networkmanager cheip-shell\n}\n\nstart() {\n\tif [ "$(date +%%Y)" -lt %s ]; then\n\t\tdate -u -s "%s" >/dev/null && einfo "clock set to image build time"\n\tfi\n\treturn 0\n}\n' \
+            "$BUILD_YEAR" "$BUILD_UTC" | sudo tee "$R/etc/init.d/cheip-timefloor" > /dev/null
+          sudo chmod 755 "$R/etc/init.d/cheip-timefloor"
+          sudo ln -sf /etc/init.d/cheip-timefloor "$R/etc/runlevels/default/cheip-timefloor"
+          echo "lantai jam dipasang: $BUILD_UTC UTC"
+          sudo cat "$R/etc/init.d/cheip-timefloor"
+
           # WiFi auto-konek lewat NetworkManager
           if [ -n "$IN_SSID" ]; then
             CONN="$R/etc/NetworkManager/system-connections/auto-wifi.nmconnection"
