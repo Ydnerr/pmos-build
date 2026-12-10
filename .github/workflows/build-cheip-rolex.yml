@@ -53,7 +53,7 @@ env:
 
 jobs:
   shell-aarch64:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       CHEIP_ARCH: aarch64
@@ -69,6 +69,20 @@ jobs:
           VER="$(tr -d ' \n' < RELEASE)"
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
           echo "Cheip OS $VER"
+
+      - name: Siapkan paket apt (retry, cek universe)
+        run: |
+          # ubuntu-latest sekarang 26.04; paket clang/lld/llvm/ninja ada di universe.
+          # Script cross-sysroot.sh pakai "apt-get update -qq" yang diam-diam melewatkan index
+          # yang gagal di-fetch, jadi pasang dulu di sini dengan retry dan log lengkap.
+          sudo add-apt-repository -y universe || true
+          for i in 1 2 3 4; do
+            sudo apt-get update && break
+            echo "apt-get update gagal (percobaan $i), ulangi 15 detik lagi"; sleep 15
+          done
+          apt-cache policy clang | head -4
+          sudo apt-get install -y clang lld llvm libclang-dev pkg-config ninja-build python3 file \
+            || { echo "== sources apt =="; cat /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null | head -60; exit 1; }
 
       - name: Sysroot Alpine edge aarch64
         run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
@@ -96,7 +110,7 @@ jobs:
 
   image:
     needs: [shell-aarch64]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
