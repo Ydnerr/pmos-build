@@ -552,11 +552,15 @@ jobs:
           EXP=$(mktemp -d)
           pmbootstrap export "$EXP"
           ls -la "$EXP"
-          cp -L "$EXP/boot.img" out/boot.img
+          # pmbootstrap versi ini tidak membuat boot.img: kernel, initramfs, dan DTB ada di
+          # partisi boot di dalam image (boot lewat lk2nd + extlinux). Jadi cukup image + lk2nd.
           cp -L "$EXP/$PMOS_DEVICE.img" "out/$PMOS_DEVICE.img"
-          # lk2nd kalau ada di chroot
-          sudo find "$WORK" -type f \( -name 'lk2nd*.img' -o -name 'lk2nd*.mbn' \) 2>/dev/null \
-            | while read -r f; do sudo cp "$f" out/; done
+          if [ -e "$EXP/lk2nd.img" ]; then
+            cp -L "$EXP/lk2nd.img" out/lk2nd.img
+          else
+            echo "::warning::lk2nd.img tidak ada di export"
+          fi
+          [ -e "$EXP/boot.img" ] && cp -L "$EXP/boot.img" out/boot.img || true
           sudo chown -R "$USER":"$USER" out
           ls -lh out/
 
