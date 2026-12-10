@@ -559,11 +559,26 @@ jobs:
             printf '\nPort 2222\nPasswordAuthentication yes\n' | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
           fi
 
+          # Firewall nftables bawaan pmOS hanya mengizinkan ssh di port 22, jadi
+          # port 2222 diam-diam di-drop (SSH timeout). Buka lewat drop-in.
+          sudo mkdir -p "$R/etc/nftables.d"
+          printf '#!/usr/sbin/nft -f\n\ntable inet filter {\n    chain input {\n        tcp dport 2222 accept comment "ssh 2222"\n    }\n}\n' \
+            | sudo tee "$R/etc/nftables.d/50-ssh-2222.nft" > /dev/null
+
+          # Jam: HP ini tidak punya jam baterai, tanggal yang salah merusak HTTPS.
+          # Aktifkan chronyd kalau tersedia di image.
+          if [ -e "$R/etc/init.d/chronyd" ]; then
+            sudo ln -sf /etc/init.d/chronyd "$R/etc/runlevels/default/chronyd"
+            echo "chronyd diaktifkan"
+          else
+            echo "::warning::chronyd tidak ada di image, jam harus diset manual"
+          fi
+
           # WiFi auto-konek lewat NetworkManager
           if [ -n "$IN_SSID" ]; then
             CONN="$R/etc/NetworkManager/system-connections/auto-wifi.nmconnection"
             sudo mkdir -p "$R/etc/NetworkManager/system-connections"
-            printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n' \
+            printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n[ipv4]\nmethod=auto\ndns=1.1.1.1;8.8.8.8;\n\n[ipv6]\nmethod=ignore\n' \
               "$IN_SSID" "$IN_SSID" "$IN_WPASS" | sudo tee "$CONN" > /dev/null
             sudo chmod 600 "$CONN"
             echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID"
@@ -612,6 +627,9 @@ jobs:
           [ -f "$SESSION_SCRIPT" ] && sudo grep -n "qcom,msm8" "$SESSION_SCRIPT" || true
           [ -e "$R/var/lib/cheip/gpu-ui-off" ] && echo "OK: /var/lib/cheip/gpu-ui-off ada"
           [ -e "$R/etc/init.d/sshd" ] && echo "OK: /etc/init.d/sshd ada" || echo "WARNING: /etc/init.d/sshd tidak ada"
+          [ -e "$R/etc/init.d/nftables" ] && echo "firewall nftables aktif di image" || echo "nftables tidak ada di image (firewall mungkin tidak dipakai)"
+          sudo cat "$R/etc/nftables.d/50-ssh-2222.nft" || true
+          sudo grep -n "^Port\|^PasswordAuthentication" "$R/etc/ssh/sshd_config" || echo "WARNING: sshd_config belum berisi Port 2222"
           sudo grep -E '^P:(openssh|nano|networkmanager|cheip-shell|postmarketos-ui-cheip)$' "$R/lib/apk/db/installed" || echo "paket relevan tidak terdeteksi"
           sudo sync
           sudo umount "$R"
