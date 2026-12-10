@@ -1,0 +1,132 @@
+name: Build lk2nd rolex (touch FT5306)
+
+# Build lk2nd untuk Redmi 4A (rolex, MSM8917) dengan touchscreen-compatible
+# diganti ke "edt,edt-ft5306" (varian FocalTech FT5435), sesuai petunjuk wiki
+# pmOS. Default upstream untuk panel rolex adalah goodix,gt911.
+
+on:
+  workflow_dispatch:
+    inputs:
+      lk2nd_repo:
+        description: "Repo lk2nd (owner/nama)"
+        required: false
+        type: string
+        default: "msm8916-mainline/lk2nd"
+      lk2nd_ref:
+        description: "Branch/tag lk2nd (kosongkan = branch default)"
+        required: false
+        type: string
+        default: ""
+      lk2nd_target:
+        description: "Target make (MSM8917 dibangun dari target msm8952)"
+        required: false
+        type: string
+        default: "lk2nd-msm8952"
+      touch_compat:
+        description: "Compatible touchscreen untuk semua panel rolex"
+        required: false
+        type: choice
+        options: ["edt,edt-ft5306", "goodix,gt911"]
+        default: "edt,edt-ft5306"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.lk2nd_repo }}
+          ref: ${{ inputs.lk2nd_ref }}
+          submodules: recursive
+
+      - name: Dependensi
+        run: |
+          sudo add-apt-repository -y universe || true
+          for i in 1 2 3; do sudo apt-get update && break; sleep 10; done
+          sudo apt-get install -y gcc-arm-none-eabi device-tree-compiler build-essential python3 libfdt-dev bc
+          arm-none-eabi-gcc --version | head -1
+
+      - name: Patch touchscreen-compatible panel rolex
+        env:
+          IN_COMPAT: ${{ inputs.touch_compat }}
+        run: |
+          # cari file dts yang memuat panel rolex
+          FILE=$(grep -rl 'xiaomi,rolex-' lk2nd/device/dts 2>/dev/null | head -1 || true)
+          if [ -z "$FILE" ]; then
+            echo "::error::file dts panel rolex tidak ketemu"
+            grep -rn "rolex" lk2nd/device/dts | head -20 || true
+            exit 1
+          fi
+          echo "dts: $FILE"
+          echo "== sebelum =="
+          grep -n -B2 -A2 'touchscreen-compatible' "$FILE" | head -60
+
+          python3 - "$FILE" "$IN_COMPAT" <<'PY'
+          import re, sys
+
+          path, compat = sys.argv[1], sys.argv[2]
+          src = open(path, encoding="utf-8").read()
+          changed = 0
+
+          def fix(m):
+              global changed
+              blk = m.group(0)
+              # hanya panel milik rolex, panel riva/tiare dibiarkan
+              if '"xiaomi,rolex-' not in blk:
+                  return blk
+              new = re.sub(
+                  r'(^[ \t]*)touchscreen-compatible\s*=\s*"[^"]*";',
+                  lambda mm: '%stouchscreen-compatible = "%s";' % (mm.group(1), compat),
+                  blk, flags=re.M)
+              if new != blk:
+                  changed += 1
+              return new
+
+          out = re.sub(r'qcom,mdss_dsi_\w+\s*\{[^{}]*\}', fix, src)
+          if changed == 0:
+              print("ERROR: tidak ada panel rolex yang berubah (mungkin sudah %s atau format dts beda)" % compat)
+              sys.exit(1)
+          open(path, "w", encoding="utf-8").write(out)
+          print("panel rolex yang diubah: %d" % changed)
+          PY
+
+          echo "== sesudah =="
+          grep -n -B2 -A2 'touchscreen-compatible' "$FILE" | head -60
+          git diff --stat
+
+      - name: Build lk2nd
+        env:
+          IN_TARGET: ${{ inputs.lk2nd_target }}
+        run: |
+          make TOOLCHAIN_PREFIX=arm-none-eabi- "$IN_TARGET" -j"$(nproc)" 2>&1 | tail -n 60
+          echo "== hasil =="
+          find . -name 'lk2nd.img' -newer README.md -print || find . -name 'lk2nd.img' -print
+
+      - name: Kumpulkan hasil
+        run: |
+          mkdir -p out
+          IMG=$(find . -path ./out -prune -o -name 'lk2nd.img' -print | head -1)
+          if [ -z "$IMG" ]; then
+            echo "::error::lk2nd.img tidak ditemukan setelah build"
+            exit 1
+          fi
+          cp "$IMG" out/lk2nd.img
+          ls -lh out/
+          sha256sum out/lk2nd.img | tee out/lk2nd.img.sha256
+          {
+            echo "### lk2nd rolex selesai"
+            echo
+            echo "Flash dari mode lk2nd (fastboot):"
+            echo
+            echo '```'
+            echo "fastboot flash lk2nd lk2nd.img"
+            echo "fastboot reboot"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lk2nd-rolex
+          path: out/
+          if-no-files-found: error
