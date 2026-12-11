@@ -244,6 +244,12 @@ jobs:
           print("patch baterai OK")
           PYEOF
 
+      - name: Diagnosa controller.rs (sebelum patch galeri)
+        run: |
+          grep -n 'SYSTEM_APPS' shell/src/controller.rs | head
+          grep -n '"files"' shell/src/controller.rs | head
+          grep -n 'was_recent' shell/src/controller.rs | head
+
       - name: App Galeri dan tombol kirim file via Bluetooth (UI dan Rust)
         run: |
           cat > /tmp/patch_gallery.py <<'PYEOF'
@@ -482,8 +488,20 @@ jobs:
           ])
 
           # ---------- controller.rs: the Gallery as a system app ----------
+          # Jumlah SYSTEM_APPS dibaca dari source (tidak di-hardcode), lalu ditambah 1
+          import re
+          cp = os.path.join(root, "shell/src/controller.rs")
+          cs = open(cp, encoding="utf-8").read()
+          if '("gallery"' in cs:
+              sys.exit("GAGAL: gallery sudah ada di SYSTEM_APPS upstream, patch galeri tidak perlu")
+          m = re.search(r"pub const SYSTEM_APPS: \[\(&str, &str, bool\); (\d+)\] = \[", cs)
+          if not m:
+              sys.exit("GAGAL: SYSTEM_APPS tidak ketemu di controller.rs")
+          n = int(m.group(1))
+          cs = cs.replace(m.group(0), m.group(0).replace("; %d]" % n, "; %d]" % (n + 1)), 1)
+          open(cp, "w", encoding="utf-8").write(cs)
+          print("OK: SYSTEM_APPS %d -> %d" % (n, n + 1))
           edit("shell/src/controller.rs", [
-              ("pub const SYSTEM_APPS: [(&str, &str, bool); 21] = [", "pub const SYSTEM_APPS: [(&str, &str, bool); 22] = ["),
               ('    ("files", "Files", false),\n', '    ("files", "Files", false),\n    ("gallery", "Gallery", false),\n'),
               ('        "files" => i.get_app_files(),\n', '        "files" => i.get_app_files(),\n        "gallery" => i.get_picture_f(),\n'),
               ('matches!(x, "music" | "radio" | "camera" | "files")', 'matches!(x, "music" | "radio" | "camera" | "files" | "gallery")'),
