@@ -600,6 +600,14 @@ jobs:
               echo "== waktu"
               date
               cat /var/lib/cheip/last-time 2>&1
+              echo "== statistik wlan0"
+              grep -r . /sys/class/net/wlan0/statistics 2>&1
+              echo "== /proc/net/wireless"
+              cat /proc/net/wireless 2>&1
+              echo "== firmware wcnss"
+              find /lib/firmware -iname '*wcnss*' 2>&1 | head -n 20
+              echo "== rfkill"
+              rfkill list 2>&1
               echo "== firewall"
               nft list ruleset 2>&1 | head -n 80
               echo "== dmesg wifi"
