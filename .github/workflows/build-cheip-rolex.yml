@@ -136,69 +136,79 @@ jobs:
 
       - name: Keyboard Cheip, tambah halaman simbol kedua (gaya Gboard)
         run: |
-          # Bawaan cuma 1 halaman simbol: tidak ada > < { } [ ] | \\ ~ ^ % $ `.
-          # Tombol "=\\<" (kiri baris 3 di mode ?123) pindah ke halaman kedua.
+          # Bawaan cuma 1 halaman simbol: tidak ada > < { } [ ] | \ ~ ^ % $ `.
+          # Tombol "=\<" (kiri baris 3 di mode ?123) pindah ke halaman kedua.
+          # Patch pakai regex yang toleran spasi/baris. Kalau pola upstream berubah,
+          # step ini cuma memberi warning + dump baris 'symbols' (build tetap lanjut).
+          echo "== keyboard.slint sebelum patch =="
+          grep -n 'symbols' shell/ui/keyboard.slint | cut -c1-220 || true
           cat > /tmp/patch_kb.py <<'PYEOF'
-          import sys
+          import re, sys
 
           path = sys.argv[1]
-          s = open(path, encoding="utf-8").read()
+          orig = open(path, encoding="utf-8").read()
+          s = orig
 
 
-          def rep(old, new, n=1):
-              global s
-              if s.count(old) != n:
-                  sys.exit("GAGAL: pola tidak ketemu %d kali: %s" % (n, old[:70]))
-              s = s.replace(old, new)
+          def bail(msg):
+              print("::warning::patch keyboard dilewati (build tetap lanjut): " + msg)
+              for i, ln in enumerate(orig.splitlines(), 1):
+                  if "symbols" in ln or 'label: "="' in ln or "Kbd.key(" in ln:
+                      print("%d: %s" % (i, ln[:200]))
+              sys.exit(0)
 
 
-          # 1. satu properti baru: halaman simbol kedua
-          rep(
-              "    in-out property <bool> symbols: false;\n",
-              "    in-out property <bool> symbols: false;\n"
-              "    // second symbols page (Gboard's =\\<): ~ | \\ ^ { } [ ] < > ...\n"
-              "    in-out property <bool> symbols2: false;\n",
-          )
+          # 1. properti baru: halaman simbol kedua
+          pat = re.compile(r'^([ \t]*)in-out property <bool> symbols:\s*false;[ \t]*$', re.M)
+          if len(pat.findall(s)) != 1:
+              bail("properti symbols tidak ketemu tepat 1 kali")
+          s = pat.sub(lambda m: m.group(0) + "\n" + m.group(1) + "in-out property <bool> symbols2: false;", s)
 
-          # 2. baris 1: halaman 2 = ~ ` | \ ^ % { } [ ]
-          rep(
-              r'''keys: Kbd.symbols ? ["1","2","3","4","5","6","7","8","9","0"] : ["q"''',
-              r'''keys: Kbd.symbols ? (Kbd.symbols2 ? ["~","`","|","\\","^","%","{","}","[","]"] : ["1","2","3","4","5","6","7","8","9","0"]) : ["q"''',
-          )
+          # 2. tiga baris tombol: halaman 1 tetap, halaman 2 ditambahkan
+          PAGE2 = [
+              '["~","`","|","\\\\","^","%","{","}","[","]"]',
+              '["=","€","£","¥","°","©","®","±","×","÷"]',
+              '["<",">","«","»","§","¿","¡"]',
+          ]
+          rows = re.compile(r'(keys:\s*)Kbd\.symbols\s*\?\s*(\[[^\]]*\])(\s*:)')
+          found = rows.findall(s)
+          if len(found) != 3:
+              bail("baris 'keys: Kbd.symbols ? [...]' ketemu %d kali, harapan 3" % len(found))
+          if '"1"' not in found[0][1] or '"@"' not in found[1][1] or '"?"' not in found[2][1]:
+              bail("isi baris simbol tidak sesuai urutan angka / @# / *\"'")
+          it = iter(PAGE2)
 
-          # 3. baris 2: halaman 1 pakai $ (bukan euro), halaman 2 = = euro pound yen ...
-          rep(
-              r'''keys: Kbd.symbols ? ["@","#","€","_","&","-","+","(",")","/"] : ["a"''',
-              r'''keys: Kbd.symbols ? (Kbd.symbols2 ? ["=","€","£","¥","°","©","®","±","×","÷"] : ["@","#","$","_","&","-","+","(",")","/"]) : ["a"''',
-          )
 
-          # 4. baris 3: halaman 2 = < > << >> dst
-          rep(
-              r'''keys: Kbd.symbols ? ["*","\"","'",":",";","!","?"] : ["z"''',
-              r'''keys: Kbd.symbols ? (Kbd.symbols2 ? ["<",">","«","»","§","¿","¡"] : ["*","\"","'",":",";","!","?"]) : ["z"''',
-          )
+          def row(m):
+              p1 = m.group(2).replace("€", "$")
+              return m.group(1) + "Kbd.symbols ? (Kbd.symbols2 ? " + next(it) + " : " + p1 + ")" + m.group(3)
 
-          # 5. tombol kiri baris 3: =\< (ke halaman 2) dan ?123 (kembali)
-          rep(
-              '                label: "=";\n',
-              '                label: Kbd.symbols2 ? "?123" : "=\\\\<";\n',
-          )
-          rep(
-              'if (Kbd.symbols) { Kbd.key("="); } else { Kbd.shift = !Kbd.shift; }',
-              'if (Kbd.symbols) { Kbd.symbols2 = !Kbd.symbols2; } else { Kbd.shift = !Kbd.shift; }',
-          )
 
-          # 6. ?123 / ABC selalu kembali ke halaman simbol pertama
-          rep(
-              'tap => { Kbd.symbols = !Kbd.symbols; Kbd.shift = false; }',
-              'tap => { Kbd.symbols = !Kbd.symbols; Kbd.shift = false; Kbd.symbols2 = false; }',
-          )
+          s = rows.sub(row, s)
+
+          # 3. tombol kiri baris 3: label =\< / ?123
+          lab = re.compile(r'label:\s*"=";')
+          if len(lab.findall(s)) != 1:
+              bail('label: "="; tidak ketemu tepat 1 kali')
+          s = lab.sub(lambda m: 'label: Kbd.symbols2 ? "?123" : "=\\\\<";', s)
+
+          # 4. handler tombol itu: pindah halaman, bukan ketik "="
+          k = re.compile(r'if\s*\(\s*Kbd\.symbols\s*\)\s*\{\s*Kbd\.key\("="\);\s*\}\s*else\s*\{\s*Kbd\.shift\s*=\s*!Kbd\.shift;\s*\}')
+          if len(k.findall(s)) != 1:
+              bail('handler Kbd.key("=") tidak ketemu tepat 1 kali')
+          s = k.sub(lambda m: 'if (Kbd.symbols) { Kbd.symbols2 = !Kbd.symbols2; } else { Kbd.shift = !Kbd.shift; }', s)
+
+          # 5. ?123 / ABC selalu kembali ke halaman simbol pertama
+          t = re.compile(r'tap\s*=>\s*\{\s*Kbd\.symbols\s*=\s*!Kbd\.symbols;\s*Kbd\.shift\s*=\s*false;\s*\}')
+          if len(t.findall(s)) != 1:
+              bail("handler tap ?123/ABC tidak ketemu tepat 1 kali")
+          s = t.sub(lambda m: 'tap => { Kbd.symbols = !Kbd.symbols; Kbd.shift = false; Kbd.symbols2 = false; }', s)
 
           open(path, "w", encoding="utf-8").write(s)
           print("OK: keyboard.slint punya halaman simbol kedua")
           PYEOF
           python3 /tmp/patch_kb.py shell/ui/keyboard.slint
-          grep -n "symbols2" shell/ui/keyboard.slint | head
+          grep -n "symbols2" shell/ui/keyboard.slint | head || true
 
       - name: Nama app tampil di homescreen secara bawaan
         run: |
