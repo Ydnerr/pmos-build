@@ -556,41 +556,85 @@ jobs:
           sudo mkdir -p "$R/etc/runlevels/default"
           sudo ln -sf /etc/init.d/sshd "$R/etc/runlevels/default/sshd"
           if [ -f "$R/etc/ssh/sshd_config" ]; then
-            printf '\nPort 2222\nPasswordAuthentication yes\n' | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
+            printf '\nPort 22\nPort 2222\nPasswordAuthentication yes\n' | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
           fi
 
           # Firewall nftables bawaan pmOS hanya mengizinkan ssh di port 22, jadi
-          # port 2222 diam-diam di-drop (SSH timeout). Buka lewat drop-in.
+          # port 2222 (ssh) dan 8080 (halaman diagnosa) diam-diam di-drop.
+          # Buka lewat drop-in.
           sudo mkdir -p "$R/etc/nftables.d"
-          printf '#!/usr/sbin/nft -f\n\ntable inet filter {\n    chain input {\n        tcp dport 2222 accept comment "ssh 2222"\n    }\n}\n' \
+          printf '#!/usr/sbin/nft -f\n\ntable inet filter {\n    chain input {\n        tcp dport { 2222, 8080 } accept comment "ssh 2222 dan diagnosa 8080"\n    }\n}\n' \
             | sudo tee "$R/etc/nftables.d/50-ssh-2222.nft" > /dev/null
 
-          # Jam: HP ini tidak punya jam baterai, tanggal yang salah merusak HTTPS.
-          # Aktifkan chronyd kalau tersedia di image.
-          if [ -e "$R/etc/init.d/chronyd" ]; then
-            sudo ln -sf /etc/init.d/chronyd "$R/etc/runlevels/default/chronyd"
-            echo "chronyd diaktifkan"
-          else
-            echo "::warning::chronyd tidak ada di image, jam harus diset manual"
-          fi
+          # Diagnosa jaringan SEMENTARA: halaman teks di http://IP-HP:8080/index.txt,
+          # dibuka dari browser HP lain di hotspot yang sama. Hapus kalau masalah beres.
+          sudo mkdir -p "$R/usr/local/sbin"
+          sudo tee "$R/usr/local/sbin/cheip-netdiag" > /dev/null <<'DIAGEOF'
+          #!/bin/sh
+          # DEBUG sementara: ringkasan jaringan di http://IP-HP:8080/index.txt
+          D=/run/netdiag
+          mkdir -p "$D"
+          busybox httpd -p 8080 -h "$D"
+          while :; do
+            {
+              echo "== $(date)  kernel $(uname -r)"
+              echo "== nmcli"
+              nmcli -t device status 2>&1
+              nmcli -t -f NAME,TYPE,DEVICE connection show --active 2>&1
+              nmcli -f GENERAL.STATE,IP4,IP6 device show wlan0 2>&1 | head -n 30
+              echo "== ip"
+              ip -4 addr show 2>&1
+              ip route 2>&1
+              echo "== resolv.conf"
+              cat /etc/resolv.conf 2>&1
+              gw=$(ip route | awk '/^default/ {print $3; exit}')
+              echo "== ping gateway ($gw)"
+              [ -n "$gw" ] && ping -c2 -W2 "$gw" 2>&1
+              echo "== ping 1.1.1.1"
+              ping -c2 -W2 1.1.1.1 2>&1
+              echo "== dns"
+              nslookup google.com 2>&1 | head -n 8
+              echo "== wifi link"
+              iw dev wlan0 link 2>&1
+              iw reg get 2>&1 | head -n 6
+              echo "== waktu"
+              date
+              cat /var/lib/cheip/last-time 2>&1
+              echo "== firewall"
+              nft list ruleset 2>&1 | head -n 80
+              echo "== dmesg wifi"
+              dmesg 2>&1 | grep -iE "wcn|wlan|wcnss|remoteproc|cfg80211|firmware" | tail -n 40
+            } > "$D/index.txt.tmp" 2>&1
+            mv -f "$D/index.txt.tmp" "$D/index.txt"
+            sleep 30
+          done
+          DIAGEOF
+          sudo chmod 755 "$R/usr/local/sbin/cheip-netdiag"
+          sudo tee "$R/etc/init.d/cheip-netdiag" > /dev/null <<'INITEOF'
+          #!/sbin/openrc-run
+          description="Temporary network diagnostics page on port 8080"
+          command=/usr/local/sbin/cheip-netdiag
+          command_background=true
+          pidfile=/run/cheip-netdiag.pid
 
-          # Lantai jam: tanpa RTC jam boot jatuh ke 1970 dan semua TLS ditolak
-          # ("sertifikat belum berlaku"). Naikkan jam ke waktu build image sebelum
-          # jaringan dan shell start; chronyd/NTP menyetel ke waktu tepat nanti.
-          BUILD_YEAR=$(date -u +%Y)
-          BUILD_UTC=$(date -u '+%Y-%m-%d %H:%M:%S')
-          printf '#!/sbin/openrc-run\ndescription="Set the clock to at least the image build time (no RTC)"\n\ndepend() {\n\tbefore chronyd networkmanager cheip-shell\n}\n\nstart() {\n\tif [ "$(date +%%Y)" -lt %s ]; then\n\t\tdate -u -s "%s" >/dev/null && einfo "clock set to image build time"\n\tfi\n\treturn 0\n}\n' \
-            "$BUILD_YEAR" "$BUILD_UTC" | sudo tee "$R/etc/init.d/cheip-timefloor" > /dev/null
-          sudo chmod 755 "$R/etc/init.d/cheip-timefloor"
-          sudo ln -sf /etc/init.d/cheip-timefloor "$R/etc/runlevels/default/cheip-timefloor"
-          echo "lantai jam dipasang: $BUILD_UTC UTC"
-          sudo cat "$R/etc/init.d/cheip-timefloor"
+          depend() {
+            after networkmanager
+          }
+          INITEOF
+          sudo chmod 755 "$R/etc/init.d/cheip-netdiag"
+          sudo ln -sf /etc/init.d/cheip-netdiag "$R/etc/runlevels/default/cheip-netdiag"
+
+          # WiFi wcn36xx: paket hilang banyak dan firmware macet. Matikan MAC acak
+          # saat scan dan power save untuk semua koneksi WiFi.
+          sudo mkdir -p "$R/etc/NetworkManager/conf.d"
+          printf '[device]\nwifi.scan-rand-mac-address=no\n\n[connection]\nwifi.powersave=2\n' \
+            | sudo tee "$R/etc/NetworkManager/conf.d/60-rolex-wifi.conf" > /dev/null
 
           # WiFi auto-konek lewat NetworkManager
           if [ -n "$IN_SSID" ]; then
             CONN="$R/etc/NetworkManager/system-connections/auto-wifi.nmconnection"
             sudo mkdir -p "$R/etc/NetworkManager/system-connections"
-            printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n[ipv4]\nmethod=auto\ndns=1.1.1.1;8.8.8.8;\n\n[ipv6]\nmethod=ignore\n' \
+            printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\nband=bg\npowersave=2\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n[ipv4]\nmethod=auto\ndns=1.1.1.1;8.8.8.8;\n\n[ipv6]\nmethod=ignore\n' \
               "$IN_SSID" "$IN_SSID" "$IN_WPASS" | sudo tee "$CONN" > /dev/null
             sudo chmod 600 "$CONN"
             echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID"
