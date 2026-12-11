@@ -111,6 +111,105 @@ jobs:
           sed -i 's/cortex-a55/cortex-a53/g' scripts/cross-env.sh
           grep -n "cortex-a5" scripts/cross-env.sh
 
+      - name: Terminal app Code penuh layar di HP
+        run: |
+          # Di layar sempit, panel terminal cuma 55% tinggi app (sisanya editor),
+          # lalu keyboard menyempitkannya lagi. Ubah jadi 100% (editor
+          # disembunyikan selagi terminal terbuka).
+          F=apps/code/ui/app.slint
+          grep -n "root.body-y) \* 0.55" "$F"
+          sed -i 's/(root.height - root.body-y) \* 0.55/(root.height - root.body-y)/' "$F"
+          grep -n "property <length> term-h" "$F"
+          if grep -q "root.body-y) \* 0.55" "$F"; then echo "GAGAL: pola 0.55 masih ada"; exit 1; fi
+
+      - name: Keyboard Cheip, tambah halaman simbol kedua (gaya Gboard)
+        run: |
+          # Bawaan cuma 1 halaman simbol: tidak ada > < { } [ ] | \\ ~ ^ % $ `.
+          # Tombol "=\\<" (kiri baris 3 di mode ?123) pindah ke halaman kedua.
+          cat > /tmp/patch_kb.py <<'PYEOF'
+          import sys
+
+          path = sys.argv[1]
+          s = open(path, encoding="utf-8").read()
+
+
+          def rep(old, new, n=1):
+              global s
+              if s.count(old) != n:
+                  sys.exit("GAGAL: pola tidak ketemu %d kali: %s" % (n, old[:70]))
+              s = s.replace(old, new)
+
+
+          # 1. satu properti baru: halaman simbol kedua
+          rep(
+              "    in-out property <bool> symbols: false;\n",
+              "    in-out property <bool> symbols: false;\n"
+              "    // second symbols page (Gboard's =\\<): ~ | \\ ^ { } [ ] < > ...\n"
+              "    in-out property <bool> symbols2: false;\n",
+          )
+
+          # 2. baris 1: halaman 2 = ~ ` | \ ^ % { } [ ]
+          rep(
+              r'''keys: Kbd.symbols ? ["1","2","3","4","5","6","7","8","9","0"] : ["q"''',
+              r'''keys: Kbd.symbols ? (Kbd.symbols2 ? ["~","`","|","\\","^","%","{","}","[","]"] : ["1","2","3","4","5","6","7","8","9","0"]) : ["q"''',
+          )
+
+          # 3. baris 2: halaman 1 pakai $ (bukan euro), halaman 2 = = euro pound yen ...
+          rep(
+              r'''keys: Kbd.symbols ? ["@","#","€","_","&","-","+","(",")","/"] : ["a"''',
+              r'''keys: Kbd.symbols ? (Kbd.symbols2 ? ["=","€","£","¥","°","©","®","±","×","÷"] : ["@","#","$","_","&","-","+","(",")","/"]) : ["a"''',
+          )
+
+          # 4. baris 3: halaman 2 = < > << >> dst
+          rep(
+              r'''keys: Kbd.symbols ? ["*","\"","'",":",";","!","?"] : ["z"''',
+              r'''keys: Kbd.symbols ? (Kbd.symbols2 ? ["<",">","«","»","§","¿","¡"] : ["*","\"","'",":",";","!","?"]) : ["z"''',
+          )
+
+          # 5. tombol kiri baris 3: =\< (ke halaman 2) dan ?123 (kembali)
+          rep(
+              '                label: "=";\n',
+              '                label: Kbd.symbols2 ? "?123" : "=\\\\<";\n',
+          )
+          rep(
+              'if (Kbd.symbols) { Kbd.key("="); } else { Kbd.shift = !Kbd.shift; }',
+              'if (Kbd.symbols) { Kbd.symbols2 = !Kbd.symbols2; } else { Kbd.shift = !Kbd.shift; }',
+          )
+
+          # 6. ?123 / ABC selalu kembali ke halaman simbol pertama
+          rep(
+              'tap => { Kbd.symbols = !Kbd.symbols; Kbd.shift = false; }',
+              'tap => { Kbd.symbols = !Kbd.symbols; Kbd.shift = false; Kbd.symbols2 = false; }',
+          )
+
+          open(path, "w", encoding="utf-8").write(s)
+          print("OK: keyboard.slint punya halaman simbol kedua")
+          PYEOF
+          python3 /tmp/patch_kb.py shell/ui/keyboard.slint
+          grep -n "symbols2" shell/ui/keyboard.slint | head
+
+      - name: Nama app tampil di homescreen secara bawaan
+        run: |
+          # Bawaan Cheip: nama di bawah ikon MATI (harus dinyalakan di
+          # Settings > Wallpaper & home > App names). Untuk pemula, nyalakan
+          # secara bawaan. Yang sudah memilih sendiri tetap dihormati.
+          python3 - <<'PYEOF'
+          import sys
+          def rep(path, old, new):
+              s = open(path, encoding="utf-8").read()
+              if s.count(old) != 1:
+                  sys.exit("GAGAL: pola tidak ketemu di %s: %s" % (path, old))
+              open(path, "w", encoding="utf-8").write(s.replace(old, new))
+          rep("shell/src/controller.rs",
+              'prefs.get("labels").map(|v| v == "1").unwrap_or(false)',
+              'prefs.get("labels").map(|v| v == "1").unwrap_or(true)')
+          rep("shell/ui/data.slint",
+              "in-out property <bool> labels: false;",
+              "in-out property <bool> labels: true;")
+          print("OK: nama app tampil secara bawaan")
+          PYEOF
+          grep -n 'prefs.get("labels")' shell/src/controller.rs | cut -c1-200
+
       - name: Sysroot Alpine edge aarch64
         run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
 
@@ -122,6 +221,296 @@ jobs:
         with:
           workspaces: shell
           shared-key: aarch64-a53
+
+      - name: Patch baterai rolex (hitung persen dari charge/energy)
+        run: |
+          python3 - <<'PYEOF'
+          p = "shell/src/system.rs"
+          s = open(p, encoding="utf-8").read()
+          anchor = "                return Some((cap, charging));\n            }\n"
+          assert s.count(anchor) == 1, "anchor tidak ketemu"
+          add = anchor + '''            let rd = |n: &str| read_trim(d.join(n)).and_then(|v| v.parse::<f64>().ok());
+            let pair = [("charge_now", "charge_full"), ("energy_now", "energy_full")]
+                .iter()
+                .find_map(|&(a, b)| Some((rd(a)?, rd(b)?)))
+                .filter(|&(_, f)| f > 0.0);
+            if let Some((now, full)) = pair {
+                let pct = ((now / full) * 100.0).round().clamp(0.0, 100.0) as i32;
+                let charging = read_trim(d.join("status")).as_deref() == Some("Charging");
+                return Some((pct, charging));
+            }
+          '''
+          open(p, "w", encoding="utf-8").write(s.replace(anchor, add))
+          print("patch baterai OK")
+          PYEOF
+
+      - name: App Galeri dan tombol kirim file via Bluetooth (UI dan Rust)
+        run: |
+          cat > /tmp/patch_gallery.py <<'PYEOF'
+          import sys, os
+
+          root = sys.argv[1] if len(sys.argv) > 1 else "."
+
+
+          def edit(path, pairs):
+              p = os.path.join(root, path)
+              s = open(p, encoding="utf-8").read()
+              for old, new in pairs:
+                  if s.count(old) != 1:
+                      sys.exit("GAGAL %s: pola ketemu %d kali: %r" % (path, s.count(old), old[:80]))
+                  s = s.replace(old, new)
+              open(p, "w", encoding="utf-8").write(s)
+              print("OK:", path)
+
+
+          # ---------- data.slint: BtSend, Files.share-bt, Files.share-bt-viewer ----------
+          edit("shell/ui/data.slint", [
+              (
+                  "// The share menu, as on Android: text or a link to Messages, Novagram,\n",
+                  "// Files and Gallery > Bluetooth: the paired devices a file can be sent to\n"
+                  "export struct BtTarget { mac: string, name: string, connected: bool }\n"
+                  "export global BtSend {\n"
+                  "    in-out property <bool> open: false;\n"
+                  "    in property <[BtTarget]> devices;\n"
+                  "    callback send(string);\n"
+                  "}\n\n"
+                  "// The share menu, as on Android: text or a link to Messages, Novagram,\n",
+              ),
+              (
+                  "    callback remove-selected();\n",
+                  "    callback remove-selected();\n"
+                  "    // send the selected files, or the one in the viewer, over Bluetooth\n"
+                  "    callback share-bt();\n"
+                  "    callback share-bt-viewer();\n",
+              ),
+          ])
+
+          # ---------- main.slint ----------
+          edit("shell/ui/main.slint", [
+              ("export { ShareG, SimG,", "export { ShareG, BtSend, BtTarget, SimG,"),
+              ('Shell.app-id == "files" || Shell.app-id == "clock"',
+               'Shell.app-id == "files" || Shell.app-id == "gallery" || Shell.app-id == "clock"'),
+              ('            if Shell.app-id == "files": FilesApp { }\n',
+               '            if Shell.app-id == "files" || Shell.app-id == "gallery": FilesApp { gallery: Shell.app-id == "gallery"; }\n'),
+              ('            if (Shell.app-id == "files") {\n                if (Files.apk-shown)',
+               '            if (Shell.app-id == "gallery") {\n'
+               '                if (Files.viewer != "") { Files.close-viewer(); return; }\n'
+               '                if (Files.sel-count > 0) { Files.clear-selection(); return; }\n'
+               '            }\n'
+               '            if (Shell.app-id == "files") {\n                if (Files.apk-shown)'),
+          ])
+
+          # ---------- files.slint ----------
+          edit("shell/ui/files.slint", [
+              ('import { Files, FileRow, Shell } from "data.slint";',
+               'import { Files, FileRow, Shell, BtSend } from "data.slint";'),
+              ("export component FilesApp inherits Rectangle {\n",
+               "export component FilesApp inherits Rectangle {\n"
+               "    // the Gallery app: the same screens, opened on the photos\n"
+               "    in property <bool> gallery: false;\n"),
+              ('clicked => { if (Files.view == "folder" && Files.can-up) { Files.up(); } else { Files.open-home(); } }',
+               'clicked => { if (root.gallery) { Shell.close-app(); } else if (Files.view == "folder" && Files.can-up) { Files.up(); } else { Files.open-home(); } }'),
+              ('                { label: @tr("Delete"), icon: Icons.trash, on: true },\n',
+               '                { label: @tr("Bluetooth"), icon: Icons.share, on: true },\n'
+               '                { label: @tr("Delete"), icon: Icons.trash, on: true },\n'),
+              ("tint: i == 3 ? Theme.error", "tint: i == 4 ? Theme.error"),
+              ("                        if (i == 3) { root.confirm = true; }\n",
+               "                        if (i == 3) { Files.share-bt(); }\n"
+               "                        if (i == 4) { root.confirm = true; }\n"),
+              ("            RoundButton {\n"
+               "                x: parent.width - 52px - pos-t.width - 8px; y: 30px; icon: Icons.rotate; outlined: false;\n",
+               "            // send this file over Bluetooth\n"
+               "            RoundButton {\n"
+               "                x: parent.width - 104px - pos-t.width - 8px; y: 30px; icon: Icons.share; outlined: false;\n"
+               "                clicked => { Files.share-bt-viewer(); }\n"
+               "            }\n"
+               "            RoundButton {\n"
+               "                x: parent.width - 52px - pos-t.width - 8px; y: 30px; icon: Icons.rotate; outlined: false;\n"),
+              ("x: 56px; y: 30px; height: 44px; width: parent.width - 196px;",
+               "x: 56px; y: 30px; height: 44px; width: parent.width - 248px;"),
+              ("    if root.creating: NameDialog {\n",
+               '''    // Send over Bluetooth: pick one of the paired devices
+              if BtSend.open: Rectangle {
+                  background: Theme.scrim.with-alpha(0.45);
+                  TouchArea { clicked => { BtSend.open = false; } }
+                  Rectangle {
+                      x: 24px; y: (parent.height - self.height) / 2; width: parent.width - 48px;
+                      height: 124px + max(1, BtSend.devices.length) * 56px;
+                      border-radius: 28px; background: Theme.container-high;
+                      TouchArea { }
+                      Text {
+                          x: 24px; y: 20px; width: parent.width - 48px;
+                          text: @tr("Send via Bluetooth"); color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 500;
+                      }
+                      if BtSend.devices.length == 0: Text {
+                          x: 24px; y: 68px; width: parent.width - 48px; wrap: word-wrap;
+                          text: @tr("No paired devices. Pair one in Settings, Bluetooth, first"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
+                      }
+                      for d[i] in BtSend.devices: Rectangle {
+                          x: 12px; y: 64px + i * 56px; width: parent.width - 24px; height: 52px; border-radius: 20px;
+                          background: bta.pressed ? Theme.state-pressed : transparent;
+                          Text {
+                              x: 16px; width: parent.width - 32px; height: parent.height; vertical-alignment: center; overflow: elide;
+                              text: d.name; color: Theme.on-surface; font-family: Theme.body; font-size: 16px;
+                          }
+                          bta := TouchArea { clicked => { BtSend.send(d.mac); } }
+                      }
+                      HorizontalLayout {
+                          x: 20px; y: parent.height - 60px; width: parent.width - 40px; height: 40px; alignment: end;
+                          PillButton { label: @tr("Cancel"); clicked => { BtSend.open = false; } }
+                      }
+                  }
+              }
+              if root.creating: NameDialog {
+          '''),
+          ])
+
+          # ---------- ctl_files.rs ----------
+          edit("shell/src/ctl_files.rs", [
+              ("#[derive(Default)]\npub struct FilesState {",
+               '''/// The files waiting for a Bluetooth device to be picked
+          static BT_FILES: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+          /// Asks which paired device gets these files
+          fn bt_pick(ui: &AppWindow, files: Vec<PathBuf>) {
+              if files.is_empty() {
+                  crate::controller::toast(ui, "Select files, not folders");
+                  return;
+              }
+              if let Ok(mut g) = BT_FILES.lock() {
+                  *g = files;
+              }
+              let w = ui.as_weak();
+              std::thread::spawn(move || {
+                  let devs: Vec<BtTarget> = crate::system::bt_devices()
+                      .into_iter()
+                      .filter(|d| d.paired)
+                      .take(6)
+                      .map(|d| BtTarget { mac: d.mac.into(), name: d.name.into(), connected: d.connected })
+                      .collect();
+                  let _ = slint::invoke_from_event_loop(move || {
+                      let Some(ui) = w.upgrade() else { return };
+                      let b = ui.global::<BtSend>();
+                      b.set_devices(slint::ModelRc::new(slint::VecModel::from(devs)));
+                      b.set_open(true);
+                  });
+              });
+          }
+
+          /// The Gallery: the photos, newest first
+          fn open_gallery_view(ui: &AppWindow, st: &mut State) {
+              let f = ui.global::<Files>();
+              st.fx.view = "images".into();
+              let mut list = media::filter(&st.fx.all, Category::Images, &files::home());
+              list.sort_by(|a, b| b.modified.cmp(&a.modified));
+              st.fx.list = list;
+              f.set_title("Gallery".into());
+              f.set_view("images".into());
+              push_list(ui, st);
+              let list = st.fx.list.clone();
+              load_meta(ui, st, list);
+          }
+
+          /// Opens the Gallery app: what is indexed now, then the photos again after a new scan
+          pub fn open_gallery(ui: &AppWindow, st: &Shared) {
+              {
+                  let mut s = st.borrow_mut();
+                  s.fx.sel.clear();
+                  open_gallery_view(ui, &mut s);
+              }
+              let home = files::home();
+              ui.global::<Files>().set_scanning(true);
+              let weak = ui.as_weak();
+              crate::bg(move || {
+                  let all = media::scan(&home);
+                  let _ = slint::invoke_from_event_loop(move || {
+                      let (Some(ui), Some(st)) = (weak.upgrade(), crate::controller::shared()) else { return };
+                      let mut s = st.borrow_mut();
+                      s.fx.all = all;
+                      ui.global::<Files>().set_scanning(false);
+                      if s.fx.view == "images" && ui.global::<Files>().get_viewer().is_empty() {
+                          open_gallery_view(&ui, &mut s);
+                      } else {
+                          push_home(&ui, &s);
+                      }
+                  });
+              });
+          }
+
+          #[derive(Default)]
+          pub struct FilesState {'''),
+              ("    f.on_clip(with!(ui, st, |ui, s, mode| {\n",
+               '''    f.on_share_bt(with!(ui, st, |ui, s| {
+                  let files: Vec<PathBuf> = s.fx.sel.iter().filter(|p| p.is_file()).cloned().collect();
+                  bt_pick(&ui, files);
+              }));
+              f.on_share_bt_viewer(with!(ui, st, |ui, s| {
+                  let files: Vec<PathBuf> = s.fx.viewer_list.get(s.fx.viewer_idx).map(|e| e.path.clone()).into_iter().filter(|p| p.is_file()).collect();
+                  bt_pick(&ui, files);
+              }));
+              ui.global::<BtSend>().on_send(|mac| {
+                  let files = BT_FILES.lock().map(|g| g.clone()).unwrap_or_default();
+                  if files.is_empty() {
+                      return;
+                  }
+                  if let Some(ui) = crate::controller::ui_handle() {
+                      ui.global::<BtSend>().set_open(false);
+                      crate::controller::toast(&ui, "Sending over Bluetooth...");
+                  }
+                  let mac = mac.to_string();
+                  std::thread::spawn(move || {
+                      let ok = crate::system::bt_send(&mac, &files);
+                      crate::controller::toast_any(if ok { "Sent over Bluetooth" } else { "Could not send. Is the other device on, and paired?" });
+                  });
+              });
+              f.on_clip(with!(ui, st, |ui, s, mode| {
+          '''),
+          ])
+
+          # ---------- system.rs ----------
+          edit("shell/src/system.rs", [
+              ("pub fn bt_scan(secs: u32) {",
+               '''/// Sends files to a paired device (OBEX Object Push), through the helper (root)
+          pub fn bt_send(mac: &str, files: &[std::path::PathBuf]) -> bool {
+              let list: Vec<String> = files.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+              let mut args: Vec<&str> = vec!["bt-send", mac];
+              args.extend(list.iter().map(|s| s.as_str()));
+              helper(&args)
+          }
+
+          pub fn bt_scan(secs: u32) {'''),
+          ])
+
+          # ---------- controller.rs: the Gallery as a system app ----------
+          edit("shell/src/controller.rs", [
+              ("pub const SYSTEM_APPS: [(&str, &str, bool); 21] = [", "pub const SYSTEM_APPS: [(&str, &str, bool); 22] = ["),
+              ('    ("files", "Files", false),\n', '    ("files", "Files", false),\n    ("gallery", "Gallery", false),\n'),
+              ('        "files" => i.get_app_files(),\n', '        "files" => i.get_app_files(),\n        "gallery" => i.get_picture_f(),\n'),
+              ('matches!(x, "music" | "radio" | "camera" | "files")', 'matches!(x, "music" | "radio" | "camera" | "files" | "gallery")'),
+              ("        let was_recent = s.recents.iter().any(|r| r.id == id.as_str());\n",
+               '''        // the Gallery opens straight on the photos
+                  if s.live && id.as_str() == "gallery" {
+                      let w = ui.as_weak();
+                      slint::Timer::single_shot(std::time::Duration::from_millis(350), move || {
+                          if let (Some(ui), Some(st)) = (w.upgrade(), shared()) {
+                              crate::ctl_files::open_gallery(&ui, &st);
+                          }
+                      });
+                  }
+                  let was_recent = s.recents.iter().any(|r| r.id == id.as_str());\n'''),
+          ])
+
+          edit("shell/src/style.rs", [
+              ('        "files" => (0x4285f4, 0xffffff),\n',
+               '        "files" => (0x4285f4, 0xffffff),\n        "gallery" => (0x8e24aa, 0xffffff),\n'),
+          ])
+
+          edit("shell/apps.json", [
+              ('  "files": {',
+               '  "gallery": {"version": "1.0", "about": "Your photos in a grid, newest first. Swipe and pinch to zoom, select many and send them over Bluetooth.", "new": "First version."},\n  "files": {'),
+          ])
+          PYEOF
+          python3 /tmp/patch_gallery.py .
 
       - name: Build shell
         env:
@@ -154,6 +543,87 @@ jobs:
         with:
           name: shell-aarch64
           path: prebuilt/
+
+      - name: Helper root untuk kirim file via Bluetooth (bt-send)
+        run: |
+          cat > /tmp/patch_bt_helper.py <<'PYEOF'
+          import sys, os
+
+          root = sys.argv[1] if len(sys.argv) > 1 else "."
+
+
+          def edit(path, pairs):
+              p = os.path.join(root, path)
+              s = open(p, encoding="utf-8").read()
+              for old, new in pairs:
+                  if s.count(old) != 1:
+                      sys.exit("GAGAL %s: pola ketemu %d kali: %r" % (path, s.count(old), old[:70]))
+                  s = s.replace(old, new)
+              open(p, "w", encoding="utf-8").write(s)
+              print("OK:", path)
+
+
+          # ---------- cheip-helper ----------
+          HELPER_CASE = r'''@bt-send)
+          @@# Files to a paired device over Bluetooth (OBEX Object Push): obexd and
+          @@# obexctl in a private D-Bus session. bt-send MAC FILE...
+          @@mac="${2:-}"
+          @@shift 2 2>/dev/null || exit 2
+          @@echo "$mac" | grep -qE '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$' || exit 2
+          @@[ $# -ge 1 ] || exit 2
+          @@for f in "$@"; do
+          @@@case "$f" in /*) ;; *) exit 2 ;; esac
+          @@@[ -f "$f" ] || exit 2
+          @@done
+          @@OBEXD=$(command -v obexd 2>/dev/null || echo /usr/libexec/bluetooth/obexd)
+          @@OBEXCTL=$(command -v obexctl 2>/dev/null || echo /usr/libexec/bluetooth/obexctl)
+          @@[ -x "$OBEXD" ] || { echo "obexd missing: apk add bluez-obexd" >&2; exit 3; }
+          @@[ -x "$OBEXCTL" ] || { echo "obexctl missing: apk add bluez-obexd" >&2; exit 3; }
+          @@rfkill unblock bluetooth 2>/dev/null; timeout 8 bluetoothctl power on >/dev/null 2>&1
+          @@cat > /tmp/cheip-btsend.sh <<'BTEOF'
+          OBEXD="$1"; OBEXCTL="$2"; shift 2
+          LOG=/tmp/cheip-btsend.log
+          : > "$LOG"
+          "$OBEXD" -n -a -r /tmp >>"$LOG" 2>&1 &
+          OD=$!
+          sleep 2
+          N=$#
+          {
+            echo "connect $BT_MAC opp"
+            sleep 8
+            k=0
+            for f in "$@"; do
+              k=$((k+1))
+              echo "send $f"
+              t=0
+              while [ $t -lt 90 ]; do
+                sleep 1; t=$((t+1))
+                [ "$(grep -ci 'Status: complete' "$LOG")" -ge $k ] && break
+                grep -qi 'Status: error' "$LOG" && break
+              done
+            done
+            echo quit
+          } | "$OBEXCTL" >>"$LOG" 2>&1
+          kill $OD 2>/dev/null
+          [ "$(grep -ci 'Status: complete' "$LOG")" -ge $N ]
+          BTEOF
+          @@BT_MAC="$mac" timeout 300 dbus-run-session -- sh /tmp/cheip-btsend.sh "$OBEXD" "$OBEXCTL" "$@"
+          @@exit $?
+          @@;;
+          '''
+          # only the lines that start with @ are indented with tabs (the heredoc body stays at column 0)
+          lines = []
+          for ln in HELPER_CASE.split("\n"):
+              n = len(ln) - len(ln.lstrip("@"))
+              lines.append("\t" * n + ln[n:])
+          HELPER_CASE = "\n".join(lines)
+          edit("system/cheip-helper", [
+              ("\tbtctl)\n\t\t# BlueZ as root",
+               HELPER_CASE + "\tbtctl)\n\t\t# BlueZ as root"),
+          ])
+          PYEOF
+          python3 /tmp/patch_bt_helper.py .
+          grep -n "bt-send" system/cheip-helper | head -3
 
       - name: Versi dan shell di dalam source
         env:
@@ -223,7 +693,7 @@ jobs:
 
       - name: Install image
         run: |
-          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano \
+          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd \
             || { tail -n 150 "$WORK/log.txt"; exit 1; }
 
       - name: Patch DTB touchscreen rolex (GPIO_64 rebutan FocalTech vs Goodix)
@@ -556,93 +1026,30 @@ jobs:
           sudo mkdir -p "$R/etc/runlevels/default"
           sudo ln -sf /etc/init.d/sshd "$R/etc/runlevels/default/sshd"
           if [ -f "$R/etc/ssh/sshd_config" ]; then
-            printf '\nPort 22\nPort 2222\nPasswordAuthentication yes\n' | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
+            printf '\nPort 2222\nPasswordAuthentication yes\n' | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
           fi
 
-          # Firewall nftables bawaan pmOS hanya mengizinkan ssh di port 22, jadi
-          # port 2222 (ssh) dan 8080 (halaman diagnosa) diam-diam di-drop.
-          # Buka lewat drop-in.
-          sudo mkdir -p "$R/etc/nftables.d"
-          printf '#!/usr/sbin/nft -f\n\ntable inet filter {\n    chain input {\n        tcp dport { 2222, 8080 } accept comment "ssh 2222 dan diagnosa 8080"\n    }\n}\n' \
-            | sudo tee "$R/etc/nftables.d/50-ssh-2222.nft" > /dev/null
-
-          # Diagnosa jaringan SEMENTARA: halaman teks di http://IP-HP:8080/index.txt,
-          # dibuka dari browser HP lain di hotspot yang sama. Hapus kalau masalah beres.
-          sudo mkdir -p "$R/usr/local/sbin"
-          sudo tee "$R/usr/local/sbin/cheip-netdiag" > /dev/null <<'DIAGEOF'
-          #!/bin/sh
-          # DEBUG sementara: ringkasan jaringan di http://IP-HP:8080/index.txt
-          D=/run/netdiag
-          mkdir -p "$D"
-          busybox httpd -p 8080 -h "$D"
-          while :; do
-            {
-              echo "== $(date)  kernel $(uname -r)"
-              echo "== nmcli"
-              nmcli -t device status 2>&1
-              nmcli -t -f NAME,TYPE,DEVICE connection show --active 2>&1
-              nmcli -f GENERAL.STATE,IP4,IP6 device show wlan0 2>&1 | head -n 30
-              echo "== ip"
-              ip -4 addr show 2>&1
-              ip route 2>&1
-              echo "== resolv.conf"
-              cat /etc/resolv.conf 2>&1
-              gw=$(ip route | awk '/^default/ {print $3; exit}')
-              echo "== ping gateway ($gw)"
-              [ -n "$gw" ] && ping -c2 -W2 "$gw" 2>&1
-              echo "== ping 1.1.1.1"
-              ping -c2 -W2 1.1.1.1 2>&1
-              echo "== dns"
-              nslookup google.com 2>&1 | head -n 8
-              echo "== wifi link"
-              iw dev wlan0 link 2>&1
-              iw reg get 2>&1 | head -n 6
-              echo "== waktu"
-              date
-              cat /var/lib/cheip/last-time 2>&1
-              echo "== statistik wlan0"
-              grep -r . /sys/class/net/wlan0/statistics 2>&1
-              echo "== /proc/net/wireless"
-              cat /proc/net/wireless 2>&1
-              echo "== firmware wcnss"
-              find /lib/firmware -iname '*wcnss*' 2>&1 | head -n 20
-              echo "== rfkill"
-              rfkill list 2>&1
-              echo "== firewall"
-              nft list ruleset 2>&1 | head -n 80
-              echo "== dmesg wifi"
-              dmesg 2>&1 | grep -iE "wcn|wlan|wcnss|remoteproc|cfg80211|firmware" | tail -n 40
-            } > "$D/index.txt.tmp" 2>&1
-            mv -f "$D/index.txt.tmp" "$D/index.txt"
-            sleep 30
-          done
-          DIAGEOF
-          sudo chmod 755 "$R/usr/local/sbin/cheip-netdiag"
-          sudo tee "$R/etc/init.d/cheip-netdiag" > /dev/null <<'INITEOF'
-          #!/sbin/openrc-run
-          description="Temporary network diagnostics page on port 8080"
-          command=/usr/local/sbin/cheip-netdiag
-          command_background=true
-          pidfile=/run/cheip-netdiag.pid
-
-          depend() {
-            after networkmanager
-          }
-          INITEOF
-          sudo chmod 755 "$R/etc/init.d/cheip-netdiag"
-          sudo ln -sf /etc/init.d/cheip-netdiag "$R/etc/runlevels/default/cheip-netdiag"
-
-          # WiFi wcn36xx: paket hilang banyak dan firmware macet. Matikan MAC acak
-          # saat scan dan power save untuk semua koneksi WiFi.
-          sudo mkdir -p "$R/etc/NetworkManager/conf.d"
-          printf '[device]\nwifi.scan-rand-mac-address=no\n\n[connection]\nwifi.powersave=2\n' \
-            | sudo tee "$R/etc/NetworkManager/conf.d/60-rolex-wifi.conf" > /dev/null
+          # Bluetooth: tampil sebagai smartphone (major/minor class), bukan perangkat audio.
+          sudo mkdir -p "$R/etc/bluetooth"
+          BTC="$R/etc/bluetooth/main.conf"
+          if [ -f "$BTC" ]; then
+            if sudo grep -qE '^[#[:space:]]*Class[[:space:]]*=' "$BTC"; then
+              sudo sed -i -E 's|^[#[:space:]]*Class[[:space:]]*=.*|Class = 0x00020c|' "$BTC"
+            elif sudo grep -q '^\[General\]' "$BTC"; then
+              sudo sed -i '0,/^\[General\]/s//[General]\nClass = 0x00020c/' "$BTC"
+            else
+              printf '\n[General]\nClass = 0x00020c\n' | sudo tee -a "$BTC" > /dev/null
+            fi
+          else
+            printf '[General]\nClass = 0x00020c\n' | sudo tee "$BTC" > /dev/null
+          fi
+          sudo grep -n "Class" "$BTC" || echo "WARNING: Class belum masuk main.conf"
 
           # WiFi auto-konek lewat NetworkManager
           if [ -n "$IN_SSID" ]; then
             CONN="$R/etc/NetworkManager/system-connections/auto-wifi.nmconnection"
             sudo mkdir -p "$R/etc/NetworkManager/system-connections"
-            printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\nband=bg\npowersave=2\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n[ipv4]\nmethod=auto\ndns=1.1.1.1;8.8.8.8;\n\n[ipv6]\nmethod=ignore\n' \
+            printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n' \
               "$IN_SSID" "$IN_SSID" "$IN_WPASS" | sudo tee "$CONN" > /dev/null
             sudo chmod 600 "$CONN"
             echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID"
@@ -691,9 +1098,6 @@ jobs:
           [ -f "$SESSION_SCRIPT" ] && sudo grep -n "qcom,msm8" "$SESSION_SCRIPT" || true
           [ -e "$R/var/lib/cheip/gpu-ui-off" ] && echo "OK: /var/lib/cheip/gpu-ui-off ada"
           [ -e "$R/etc/init.d/sshd" ] && echo "OK: /etc/init.d/sshd ada" || echo "WARNING: /etc/init.d/sshd tidak ada"
-          [ -e "$R/etc/init.d/nftables" ] && echo "firewall nftables aktif di image" || echo "nftables tidak ada di image (firewall mungkin tidak dipakai)"
-          sudo cat "$R/etc/nftables.d/50-ssh-2222.nft" || true
-          sudo grep -n "^Port\|^PasswordAuthentication" "$R/etc/ssh/sshd_config" || echo "WARNING: sshd_config belum berisi Port 2222"
           sudo grep -E '^P:(openssh|nano|networkmanager|cheip-shell|postmarketos-ui-cheip)$' "$R/lib/apk/db/installed" || echo "paket relevan tidak terdeteksi"
           sudo sync
           sudo umount "$R"
