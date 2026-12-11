@@ -64,6 +64,18 @@ on:
         type: choice
         options: ["true", "false"]
         default: "true"
+      auto_suspend:
+        description: "Suspend ke RAM otomatis setelah layar mati (hemat baterai, mirip phosh/sxmo)"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "true"
+      suspend_delay:
+        description: "Detik layar mati sebelum suspend"
+        required: false
+        type: choice
+        options: ["15", "30", "60", "120"]
+        default: "30"
 
 env:
   PMOS_DEVICE: qcom-msm89x7
@@ -1004,6 +1016,8 @@ jobs:
           IN_PATCH_MDP: ${{ inputs.patch_mdp_gpu }}
           IN_GPU_UI_OFF: ${{ inputs.gpu_ui_off }}
           IN_SHELL_ENV: ${{ inputs.rolex_shell_env }}
+          IN_AUTO_SUSPEND: ${{ inputs.auto_suspend }}
+          IN_SUSPEND_DELAY: ${{ inputs.suspend_delay }}
         run: |
           RD="$WORK/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -1063,14 +1077,23 @@ jobs:
           fi
           sudo grep -n "Class" "$BTC" || echo "WARNING: Class belum masuk main.conf"
 
-          # WiFi auto-konek lewat NetworkManager
+          # WiFi auto-konek lewat NetworkManager (password kosong = jaringan terbuka)
           if [ -n "$IN_SSID" ]; then
             CONN="$R/etc/NetworkManager/system-connections/auto-wifi.nmconnection"
             sudo mkdir -p "$R/etc/NetworkManager/system-connections"
-            printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n' \
-              "$IN_SSID" "$IN_SSID" "$IN_WPASS" | sudo tee "$CONN" > /dev/null
+            {
+              printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n' "$IN_SSID" "$IN_SSID"
+              if [ -n "$IN_WPASS" ]; then
+                printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$IN_WPASS"
+              fi
+              printf '[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n'
+            } | sudo tee "$CONN" > /dev/null
             sudo chmod 600 "$CONN"
-            echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID"
+            if [ -n "$IN_WPASS" ]; then
+              echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID (WPA-PSK)"
+            else
+              echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID (terbuka, tanpa password)"
+            fi
           fi
 
           # Patch cheip-session agar qcom,msm8917 masuk jalur GPU MDP (linuxkms-skia-mdp)
@@ -1112,9 +1135,74 @@ jobs:
             echo "OK: /var/lib/cheip/gpu-ui-off dibuat"
           fi
 
+          # Auto-suspend: Cheip hanya mematikan backlight saat layar mati, tidak pernah suspend
+          # (tidak ada logind, tidak ada tulis ke /sys/power/state), jadi CPU, WiFi, dan modem
+          # tetap hidup semalaman. Servis ini meniru phosh/sxmo: layar mati -> suspend ke RAM,
+          # bangun lewat tombol power. Penanda layar mati: /run/cheip-screen-off (dari cheip-helper ui).
+          if [ "$IN_AUTO_SUSPEND" = "true" ]; then
+            sudo mkdir -p "$R/usr/local/bin" "$R/etc/init.d" "$R/etc/cheip" "$R/etc/runlevels/default"
+            echo "$IN_SUSPEND_DELAY" | sudo tee "$R/etc/cheip/suspend-delay" > /dev/null
+            sudo tee "$R/usr/local/bin/cheip-autosuspend" > /dev/null <<'SUSPEOF'
+          #!/bin/sh
+          # Suspend ke RAM beberapa detik setelah layar Cheip mati.
+          # Matikan: touch /var/lib/cheip/no-autosuspend
+          # Tetap suspend saat dicas/USB: touch /var/lib/cheip/suspend-on-charge
+          FLAG=/run/cheip-screen-off
+          DELAY=$(cat /etc/cheip/suspend-delay 2>/dev/null || echo 30)
+          case "$DELAY" in ''|*[!0-9]*) DELAY=30 ;; esac
+
+          charging() {
+              [ -e /var/lib/cheip/suspend-on-charge ] && return 1
+              for p in /sys/class/power_supply/*; do
+                  [ -e "$p/type" ] || continue
+                  case "$(cat "$p/type" 2>/dev/null)" in
+                      USB*|Mains) [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && return 0 ;;
+                  esac
+              done
+              return 1
+          }
+
+          audio_running() {
+              grep -qs RUNNING /proc/asound/card*/pcm*/sub*/status 2>/dev/null
+          }
+
+          while :; do
+              sleep 5
+              [ -e /var/lib/cheip/no-autosuspend ] && continue
+              [ -e "$FLAG" ] || continue
+              now=$(date +%s)
+              t=$(stat -c %Y "$FLAG" 2>/dev/null) || continue
+              [ $((now - t)) -ge "$DELAY" ] || continue
+              charging && continue
+              audio_running && continue
+              if grep -qw mem /sys/power/state 2>/dev/null; then M=mem; else M=freeze; fi
+              logger -t cheip-autosuspend "suspend ($M)"
+              if ! echo "$M" > /sys/power/state 2>/dev/null; then
+                  logger -t cheip-autosuspend "suspend gagal, coba lagi 60 detik"
+                  sleep 60
+                  continue
+              fi
+              # baru bangun: beri waktu shell menerima tombol power sebelum cek lagi
+              sleep 8
+          done
+          SUSPEOF
+            sudo chmod 755 "$R/usr/local/bin/cheip-autosuspend"
+            sudo tee "$R/etc/init.d/cheip-autosuspend" > /dev/null <<'INITEOF'
+          #!/sbin/openrc-run
+          description="Suspend ke RAM setelah layar Cheip mati"
+          command="/usr/local/bin/cheip-autosuspend"
+          command_background=true
+          pidfile="/run/cheip-autosuspend.pid"
+          INITEOF
+            sudo chmod 755 "$R/etc/init.d/cheip-autosuspend"
+            sudo ln -sf /etc/init.d/cheip-autosuspend "$R/etc/runlevels/default/cheip-autosuspend"
+            echo "OK: cheip-autosuspend dipasang (delay ${IN_SUSPEND_DELAY}s)"
+          fi
+
           echo "== cek hasil =="
           [ -f "$SESSION_SCRIPT" ] && sudo grep -n "qcom,msm8" "$SESSION_SCRIPT" || true
           [ -e "$R/var/lib/cheip/gpu-ui-off" ] && echo "OK: /var/lib/cheip/gpu-ui-off ada"
+          [ -e "$R/etc/init.d/cheip-autosuspend" ] && echo "OK: cheip-autosuspend ada"
           [ -e "$R/etc/init.d/sshd" ] && echo "OK: /etc/init.d/sshd ada" || echo "WARNING: /etc/init.d/sshd tidak ada"
           sudo grep -E '^P:(openssh|nano|networkmanager|cheip-shell|postmarketos-ui-cheip)$' "$R/lib/apk/db/installed" || echo "paket relevan tidak terdeteksi"
           sudo sync
