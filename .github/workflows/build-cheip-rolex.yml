@@ -731,6 +731,21 @@ jobs:
             || { sleep 60; pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip; } \
             || { tail -n 120 "$WORK/log.txt"; exit 1; }
 
+      - name: Cek config kernel (charger/fuel gauge), hanya baca
+        continue-on-error: true
+        run: |
+          pmbootstrap config device "$PMOS_DEVICE"
+          CFG=$(find "$APORTS" "$WORK/cache_git" -path '*linux-postmarketos-qcom-msm89x7/config-*aarch64' 2>/dev/null | head -1)
+          echo "config: $CFG"
+          if [ -n "$CFG" ]; then
+            grep -iE 'CHARGER|SMB|PM8916|BMS|FUEL|QPNP|PMI8937|TYPEC|EXTCON_QCOM' "$CFG" || true
+            grep -n '^pkgver' "$(dirname "$CFG")/APKBUILD" || true
+          else
+            echo "::warning::config kernel qcom-msm89x7 tidak ketemu"
+          fi
+          echo "== patch kernel =="
+          find "$APORTS" "$WORK/cache_git" -path '*qcom-msm89x7*' -name '*.patch' 2>/dev/null | head -30
+
       - name: Install image
         run: |
           pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd \
