@@ -1034,6 +1034,44 @@ jobs:
           [ -n "$ROOT_PART" ] && sudo umount "$R" || true
           sudo losetup -d "$LOOP"
 
+      - name: Dump node charger/baterai dari DTB rolex (hanya baca)
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -qq device-tree-compiler
+          RD="$WORK/chroot_native/home/pmos/rootfs"
+          IMG=$(sudo find "$RD" -maxdepth 1 -type f -name "$PMOS_DEVICE.img" | head -1)
+          [ -z "$IMG" ] && IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
+          if [ -z "$IMG" ]; then
+            echo "::warning::image tidak ketemu, dump charger dilewati"
+            exit 0
+          fi
+          R=/mnt/rootfs-chk
+          sudo mkdir -p "$R"
+          LOOP=$(sudo losetup -fP --show "$IMG")
+          sudo partprobe "$LOOP" 2>/dev/null || true
+          sleep 2
+          for P in "${LOOP}"p*; do
+            [ -e "$P" ] || continue
+            sudo mount -o ro "$P" "$R" 2>/dev/null || continue
+            DTB=$(sudo find "$R" -maxdepth 4 -type f -name 'msm8917-xiaomi-rolex.dtb' | head -1)
+            if [ -n "$DTB" ]; then
+              echo "== DTB: $DTB (partisi $P) =="
+              sudo dtc -I dtb -O dts -o /tmp/rolex-chk.dts "$DTB" 2>/dev/null || true
+              grep -m2 -E '^\s*(model|compatible)\s*=' /tmp/rolex-chk.dts || true
+              echo "== node/properti charger, baterai, usb, pmic =="
+              grep -nEi 'charger|smbchg|smb1360|smb2|battery|bms|fuel|fg@|pmi8937|pm8937|extcon|usb|monitored' /tmp/rolex-chk.dts | cut -c1-160 | head -120
+            fi
+            if [ -f "$R/etc/os-release" ]; then
+              echo "== kernel + modul power_supply di rootfs (partisi $P) =="
+              ls "$R/lib/modules/" 2>/dev/null
+              sudo find "$R/lib/modules" -path '*drivers/power/supply*' -name '*.ko*' 2>/dev/null | head -40
+              echo "== driver power_supply yang built-in =="
+              sudo find "$R/lib/modules" -name modules.builtin -exec grep -E 'power/supply|smbchg|smb1360|pm8916|qcom_smb' {} \; 2>/dev/null | head -40
+            fi
+            sudo umount "$R"
+          done
+          sudo losetup -d "$LOOP"
+
       - name: WiFi otomatis dan sshd di rootfs
         env:
           IN_SSID: ${{ inputs.wifi_ssid }}
