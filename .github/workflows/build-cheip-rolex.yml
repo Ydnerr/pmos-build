@@ -39,7 +39,7 @@ on:
         required: false
         type: choice
         options: ["focaltech,ft5426", "edt,edt-ft5506", "edt,edt-ft5406", "edt,edt-ft5306"]
-        default: "focaltech,ft5426"
+        default: "edt,edt-ft5306"
       touch_ic:
         description: "IC touch yang DIPAKAI (node satunya di-disable biar GPIO_64 tidak rebutan)"
         required: false
@@ -76,24 +76,30 @@ on:
         type: choice
         options: ["15", "30", "60", "120"]
         default: "30"
-      patch_charger_dtb:
-        description: "Tambah node charger SMB358 (0x57) dan gauge CW2015 (0x62) di i2c@7af5000 pada DTB rolex"
+      patch_charger:
+        description: "Patch DTB: charger SMB358 (I2C 0x57) dan fuel gauge CW2015 (0x62) untuk rolex"
         required: false
         type: choice
         options: ["true", "false"]
         default: "true"
-      charger_compatible:
-        description: "Compatible charger di DTS (pakai summit,smb358 kalau driver kernel mendukung)"
+      charger_float_mv:
+        description: "Tegangan penuh (mV). Pakai 4400 HANYA kalau label baterai 4.4V (HV). Ragu = 4200"
         required: false
         type: choice
-        options: ["summit,smb358", "summit,smb345", "summit,smb347"]
-        default: "summit,smb358"
-      battery_type:
-        description: "Profil baterai CW2015 (cek label baterai: XINWANGDA = atl, SONY/Feimaotui = sony)"
+        options: ["4200", "4350", "4400"]
+        default: "4200"
+      charger_fcc_ma:
+        description: "Arus charge maksimum (mA). Mulai dari 900"
         required: false
         type: choice
-        options: ["atl", "sony"]
-        default: "atl"
+        options: ["600", "900", "1300"]
+        default: "900"
+      cw2015_profile:
+        description: "Profil baterai CW2015 (xinwangda=ATL, feimaotui=Sony, none=pakai isi chip)"
+        required: false
+        type: choice
+        options: ["xinwangda", "feimaotui", "none"]
+        default: "xinwangda"
 
 env:
   PMOS_DEVICE: qcom-msm89x7
@@ -1052,6 +1058,274 @@ jobs:
           [ -n "$ROOT_PART" ] && sudo umount "$R" || true
           sudo losetup -d "$LOOP"
 
+      - name: Patch DTB charger rolex (SMB358 + CW2015 di i2c@7af5000)
+        if: inputs.patch_charger == 'true'
+        env:
+          IN_FLOAT_MV: ${{ inputs.charger_float_mv }}
+          IN_FCC_MA: ${{ inputs.charger_fcc_ma }}
+          IN_CW_PROFILE: ${{ inputs.cw2015_profile }}
+        run: |
+          # Dari kernel vendor rolex: charger = SMB358 eksternal (I2C 0x57, IRQ GPIO61),
+          # fuel gauge = CW2015 (I2C 0x62), bus = i2c_5 (i2c@7af5000, GPIO18/19).
+          # DTB mainline rolex tidak punya node itu. Drivernya sudah ada sebagai modul
+          # (smb347-charger mendukung summit,smb358; cw2015_battery).
+          sudo apt-get install -y -qq device-tree-compiler
+          RD="$WORK/chroot_native/home/pmos/rootfs"
+          IMG=$(sudo find "$RD" -maxdepth 1 -type f -name "$PMOS_DEVICE.img" | head -1)
+          [ -z "$IMG" ] && IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
+          if [ -z "$IMG" ]; then
+            echo "::warning::image rootfs tidak ketemu, patch charger dilewati"
+            exit 0
+          fi
+          R=/mnt/rootfs-chg
+          B=/mnt/bootpart-chg
+          sudo mkdir -p "$R" "$B"
+          LOOP=$(sudo losetup -fP --show "$IMG")
+          sudo partprobe "$LOOP" 2>/dev/null || true
+          sleep 2
+
+          ROOT_PART=""
+          for P in "${LOOP}"p*; do
+            [ -e "$P" ] || continue
+            if sudo mount "$P" "$R" 2>/dev/null; then
+              if [ -f "$R/etc/os-release" ]; then ROOT_PART="$P"; break; fi
+              sudo umount "$R"
+            fi
+          done
+          BOOT_PART=""
+          for P in "${LOOP}"p*; do
+            [ -e "$P" ] || continue
+            [ "$P" = "$ROOT_PART" ] && continue
+            if sudo mount "$P" "$B" 2>/dev/null; then
+              if sudo find "$B" -maxdepth 4 -name '*.dtb' 2>/dev/null | grep -q .; then BOOT_PART="$P"; break; fi
+              sudo umount "$B"
+            fi
+          done
+          if [ -z "$ROOT_PART" ] && [ -z "$BOOT_PART" ]; then
+            echo "::warning::partisi tidak ketemu, patch charger dilewati"
+            sudo losetup -d "$LOOP"
+            exit 0
+          fi
+
+          cat > /tmp/patch_charger.py <<'PYEOF'
+          import re, sys
+
+          path = sys.argv[1]
+          float_mv = int(sys.argv[2])
+          fcc_ma = int(sys.argv[3])
+          profile = sys.argv[4]
+
+          PROFILES = {
+              "xinwangda": "18 03 6a 6b 6d 6a 68 65 60 63 60 54 5d 59 48 40 38 31 27 24 28 31 43 4d 28 49 0b 85 1c 37 57 6e 79 7a 7a 7a 3d 1a 62 3f 0a 44 34 55 82 97 9b 13 41 81 94 c2 74 9c bc cb 2f 7d 72 a5 b5 c1 95 61",
+              "feimaotui": "18 07 6d 6c 6b 6a 65 65 56 78 63 49 67 56 47 3e 38 2d 2b 24 2b 31 44 4e 17 63 0b 85 0d 1a 52 5d 78 74 74 78 3e 1b 5e 22 1c 3f 29 53 81 97 98 23 75 7a 95 c2 7b 99 ba cb 2f 7d 72 a5 b5 c1 58 91",
+          }
+
+          src = open(path, encoding="utf-8", errors="ignore").read()
+          orig = src
+
+
+          def block_end(s, i):
+              depth = 1
+              while i < len(s) and depth:
+                  if s[i] == "{":
+                      depth += 1
+                  elif s[i] == "}":
+                      depth -= 1
+                  i += 1
+              return i - 1
+
+
+          def enclosing_start(s, idx):
+              depth = 0
+              for j in range(idx, -1, -1):
+                  if s[j] == "}":
+                      depth += 1
+                  elif s[j] == "{":
+                      if depth == 0:
+                          return j + 1
+                      depth -= 1
+              return -1
+
+
+          def always_on(s, reg):
+              # CW2015 disuplai l17 (VDD) dan l5 (pull-up I2C); driver upstream tidak punya consumer
+              # regulator, jadi tanpa always-on kernel mematikannya saat late cleanup.
+              # Dicari hanya di dalam blok qcom,rpm-pm8937-regulators kalau ada.
+              lo, hi = 0, len(s)
+              m = re.search(r'compatible\s*=\s*"qcom,rpm-pm8937-regulators"', s)
+              if m:
+                  st = enclosing_start(s, m.start())
+                  if st > 0:
+                      lo, hi = st, block_end(s, st)
+              mn = re.search(r"(?<![\w-])%s\s*\{" % reg, s[lo:hi])
+              if not mn:
+                  print("WARNING: regulator %s tidak ketemu, always-on dilewati" % reg)
+                  return s
+              ns = lo + mn.end()
+              ne = block_end(s, ns)
+              if "regulator-always-on" in s[ns:ne]:
+                  print("regulator %s sudah always-on" % reg)
+                  return s
+              print("regulator %s -> always-on" % reg)
+              return s[:ns] + "\n\t\t\t\tregulator-always-on;" + s[ns:]
+
+
+          def phandle_of(pattern, s):
+              m = re.search(pattern + r"\s*\{[^}]*?phandle\s*=\s*<(0x[0-9a-fA-F]+)>", s)
+              return m.group(1) if m else None
+
+
+          def done(msg):
+              print(msg)
+              sys.exit(0)
+
+
+          # 1. bus I2C: i2c_5 di kernel vendor = i2c@7af5000 (BLSP2 QUP1, GPIO18/19)
+          m_i2c = re.search(r"i2c@7af5000\s*\{", src)
+          if not m_i2c:
+              names = sorted(set(re.findall(r"i2c@[0-9a-f]+", src)))
+              done("WARNING: i2c@7af5000 tidak ketemu, charger tidak dipatch. i2c yang ada: %s" % names)
+
+          tlmm = phandle_of(r"pinctrl@1000000", src)
+          if not tlmm:
+              done("WARNING: phandle tlmm (pinctrl@1000000) tidak ketemu, charger tidak dipatch")
+
+          used = [int(x, 16) for x in re.findall(r"phandle\s*=\s*<(0x[0-9a-fA-F]+)>", src)]
+          nxt = max(used) + 1
+          ph_smbint, ph_bat, ph_chg, ph_i2cpin = ["0x%x" % (nxt + i) for i in range(4)]
+          print("phandle: tlmm=%s smb-int=%s battery=%s charger=%s i2c5-pin=%s" % (tlmm, ph_smbint, ph_bat, ph_chg, ph_i2cpin))
+
+          # 2. kalau bus belum punya pinctrl, tambahkan state GPIO18/19
+          s0 = m_i2c.end()
+          e0 = block_end(src, s0)
+          body = src[s0:e0]
+          if re.search(r"[\w,-]+@57\s*\{", body) or re.search(r"[\w,-]+@62\s*\{", body):
+              done("INFO: node @57/@62 sudah ada di i2c@7af5000, tidak ditimpa")
+          cut = body.find("{")
+          head = body if cut < 0 else body[:cut]
+          has_pin = re.search(r"pinctrl-0\s*=", head) is not None
+          need_i2c_pin = not has_pin
+          print("bus i2c@7af5000: status=%s pinctrl=%s" % (
+              (re.search(r'status\s*=\s*"([^"]*)"', head) or [None, "(tidak ada)"])[1],
+              "sudah ada" if has_pin else "belum ada, ditambahkan"))
+
+          # 3. node child: charger SMB358 dan fuel gauge CW2015
+          float_uv = float_mv * 1000
+          fcc_ua = fcc_ma * 1000
+
+          kids = [
+              "",
+              "\t\t\tcharger@57 {",
+              '\t\t\t\tcompatible = "summit,smb358";',
+              "\t\t\t\treg = <0x57>;",
+              "\t\t\t\tinterrupt-parent = <%s>;" % tlmm,
+              "\t\t\t\tinterrupts = <0x3d 0x02>;",
+              '\t\t\t\tpinctrl-names = "default";',
+              "\t\t\t\tpinctrl-0 = <%s>;" % ph_smbint,
+              "\t\t\t\tmonitored-battery = <%s>;" % ph_bat,
+              "\t\t\t\tsummit,enable-usb-charging;",
+              "\t\t\t\tsummit,enable-mains-charging;",
+              "\t\t\t\tsummit,mains-current-limit-microamp = <1500000>;",
+              "\t\t\t\tsummit,usb-current-limit-microamp = <500000>;",
+              "\t\t\t\tphandle = <%s>;" % ph_chg,
+              "\t\t\t};",
+              "",
+              "\t\t\tbattery@62 {",
+              '\t\t\t\tcompatible = "cellwise,cw2015";',
+              "\t\t\t\treg = <0x62>;",
+              "\t\t\t\tmonitored-battery = <%s>;" % ph_bat,
+              "\t\t\t\tpower-supplies = <%s>;" % ph_chg,
+          ]
+          if profile in PROFILES:
+              kids.append("\t\t\t\tcellwise,battery-profile = [%s];" % PROFILES[profile])
+          kids.append("\t\t\t};")
+
+          new_head = head
+          if re.search(r'status\s*=\s*"[^"]*"\s*;', new_head):
+              new_head = re.sub(r'status\s*=\s*"[^"]*"\s*;', 'status = "okay";', new_head, count=1)
+          if need_i2c_pin:
+              new_head = ('\n\t\t\tpinctrl-names = "default";\n\t\t\tpinctrl-0 = <%s>;' % ph_i2cpin) + new_head
+          src = src[:s0] + new_head + body[len(head):] + "\n".join(kids) + "\n\t\t" + src[e0:]
+
+          # 4. state pinctrl: interrupt SMB358 (GPIO61) dan, kalau perlu, pin I2C5 (GPIO18/19)
+          m_t = re.search(r"pinctrl@1000000\s*\{", src)
+          te = block_end(src, m_t.end())
+          pins = (
+              "\n\t\tsmb-int-state {\n"
+              '\t\t\tpins = "gpio61";\n'
+              '\t\t\tfunction = "gpio";\n'
+              "\t\t\tdrive-strength = <0x02>;\n"
+              "\t\t\tbias-pull-up;\n"
+              "\t\t\tphandle = <%s>;\n"
+              "\t\t};\n"
+          ) % ph_smbint
+          if need_i2c_pin:
+              pins += (
+                  "\n\t\ti2c5-default-state {\n"
+                  '\t\t\tpins = "gpio18", "gpio19";\n'
+                  '\t\t\tfunction = "blsp_i2c5";\n'
+                  "\t\t\tdrive-strength = <0x02>;\n"
+                  "\t\t\tbias-disable;\n"
+                  "\t\t\tphandle = <%s>;\n"
+                  "\t\t};\n"
+              ) % ph_i2cpin
+          src = src[:te] + pins + "\t\t" + src[te:]
+
+          # 5. node baterai (batas pengisian)
+          m_root = re.search(r"^/\s*\{", src, re.M)
+          re_end = block_end(src, m_root.end())
+          bat = (
+              "\n\tbattery-rolex {\n"
+              '\t\tcompatible = "simple-battery";\n'
+              "\t\tvoltage-min-design-microvolt = <3400000>;\n"
+              "\t\tvoltage-max-design-microvolt = <%d>;\n"
+              "\t\tconstant-charge-voltage-max-microvolt = <%d>;\n"
+              "\t\tconstant-charge-current-max-microamp = <%d>;\n"
+              "\t\tcharge-term-current-microamp = <150000>;\n"
+              "\t\tcharge-full-design-microamp-hours = <3030000>;\n"
+              "\t\tphandle = <%s>;\n"
+              "\t};\n"
+          ) % (float_uv, float_uv, fcc_ua, ph_bat)
+          src = src[:re_end] + bat + src[re_end:]
+
+          # 6. regulator CW2015: jangan dimatikan kernel
+          src = always_on(src, "l17")
+          src = always_on(src, "l5")
+
+          open(path, "w", encoding="utf-8").write(src)
+          print("DTS charger OK: SMB358@0x57 + CW2015@0x62, float=%dmV fcc=%dmA profil=%s" % (float_mv, fcc_ma, profile))
+          PYEOF
+
+          PATCHED=0
+          DTB_FILES=$(sudo find "$R/boot" "$B" -type f -name '*xiaomi-rolex*.dtb' 2>/dev/null || true)
+          echo "$DTB_FILES"
+          for DTB in $DTB_FILES; do
+            [ -f "$DTB" ] || continue
+            sudo rm -f /tmp/chg.dts /tmp/chg.dtb
+            dtc -I dtb -O dts -o /tmp/chg.dts "$DTB" 2>/dev/null || continue
+            grep -q 'i2c@7af5000' /tmp/chg.dts || { echo "i2c@7af5000 tidak ada di $DTB"; continue; }
+            echo "Memproses DTB: $DTB (float ${IN_FLOAT_MV}mV, fcc ${IN_FCC_MA}mA, profil $IN_CW_PROFILE)"
+            python3 /tmp/patch_charger.py /tmp/chg.dts "$IN_FLOAT_MV" "$IN_FCC_MA" "$IN_CW_PROFILE" | tee /tmp/chg.log
+            grep -q '^DTS charger OK' /tmp/chg.log || { echo "::warning::patch charger tidak diterapkan di $DTB"; continue; }
+            if dtc -I dts -O dtb -o /tmp/chg.dtb /tmp/chg.dts 2>/tmp/chg.err; then
+              sudo cp "$DTB" "${DTB}.bak"
+              sudo cp /tmp/chg.dtb "$DTB"
+              sudo rm -f "${DTB}.bak"
+              PATCHED=$((PATCHED + 1))
+              echo "OK: DTB charger ter-compile -> $DTB"
+            else
+              echo "::warning::gagal compile DTS charger, DTB asli dibiarkan"
+              head -n 20 /tmp/chg.err
+            fi
+          done
+          echo "Total DTB charger ter-patch: $PATCHED"
+          [ "$PATCHED" -eq 0 ] && echo "::warning::tidak ada DTB yang dapat patch charger"
+
+          sudo sync
+          [ -n "$BOOT_PART" ] && sudo umount "$B" || true
+          [ -n "$ROOT_PART" ] && sudo umount "$R" || true
+          sudo losetup -d "$LOOP"
+
       - name: Dump node charger/baterai dari DTB rolex (hanya baca)
         continue-on-error: true
         run: |
@@ -1090,266 +1364,6 @@ jobs:
           done
           sudo losetup -d "$LOOP"
 
-      - name: Patch DTB charger rolex (SMB358 + gauge CW2015 di i2c@7af5000)
-        if: inputs.patch_charger_dtb == 'true'
-        env:
-          IN_CHG_COMPAT: ${{ inputs.charger_compatible }}
-          IN_BATT: ${{ inputs.battery_type }}
-        run: |
-          sudo apt-get install -y -qq device-tree-compiler
-          RD="$WORK/chroot_native/home/pmos/rootfs"
-          IMG=$(sudo find "$RD" -maxdepth 1 -type f -name "$PMOS_DEVICE.img" | head -1)
-          [ -z "$IMG" ] && IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
-          if [ -z "$IMG" ]; then
-            echo "::warning::image rootfs tidak ketemu, patch charger dilewati"
-            exit 0
-          fi
-          echo "rootfs: $IMG"
-
-          R=/mnt/rootfs-chg
-          B=/mnt/bootpart-chg
-          sudo mkdir -p "$R" "$B"
-          LOOP=$(sudo losetup -fP --show "$IMG")
-          sudo partprobe "$LOOP" 2>/dev/null || true
-          sleep 2
-          lsblk -f "$LOOP" || true
-
-          ROOT_PART=""
-          for P in "${LOOP}"p* "$LOOP"; do
-            [ -e "$P" ] || continue
-            if sudo mount "$P" "$R" 2>/dev/null; then
-              if [ -f "$R/etc/os-release" ]; then
-                echo "rootfs ada di $P"
-                ROOT_PART="$P"
-                break
-              fi
-              sudo umount "$R"
-            fi
-          done
-
-          BOOT_PART=""
-          for P in "${LOOP}"p*; do
-            [ -e "$P" ] || continue
-            [ "$P" = "$ROOT_PART" ] && continue
-            if sudo mount "$P" "$B" 2>/dev/null; then
-              if sudo find "$B" -maxdepth 4 -name '*.dtb' 2>/dev/null | grep -q .; then
-                echo "boot partition ada di $P"
-                BOOT_PART="$P"
-                break
-              fi
-              sudo umount "$B"
-            fi
-          done
-
-          if [ -z "$ROOT_PART" ] && [ -z "$BOOT_PART" ]; then
-            echo "::warning::partisi rootfs/boot tidak ketemu, patch charger dilewati"
-            sudo losetup -d "$LOOP"
-            exit 0
-          fi
-
-          DTB_FILES=$(sudo find "$R/boot" "$B" -type f -name '*xiaomi-rolex*.dtb' 2>/dev/null || true)
-          echo "== DTB rolex =="; echo "$DTB_FILES"
-
-          cat <<'PYEOF' > /tmp/patch_charger.py
-          import re, sys
-
-          path, compat, batt = sys.argv[1], sys.argv[2], sys.argv[3]
-          src = open(path, encoding="utf-8", errors="ignore").read()
-          orig = src
-
-          # Profil CW2015 dari techpack/xiaomi-msm8937/power_supply/cw2015_rolex (kernel vendor rolex)
-          PROFILES = {
-              "atl": "18 03 6A 6B 6D 6A 68 65 60 63 60 54 5D 59 48 40 38 31 27 24 28 31 43 4D 28 49 0B 85 1C 37 57 6E "
-                     "79 7A 7A 7A 3D 1A 62 3F 0A 44 34 55 82 97 9B 13 41 81 94 C2 74 9C BC CB 2F 7D 72 A5 B5 C1 95 61",
-              "sony": "18 07 6D 6C 6B 6A 65 65 56 78 63 49 67 56 47 3E 38 2D 2B 24 2B 31 44 4E 17 63 0B 85 0D 1A 52 5D "
-                      "78 74 74 78 3E 1B 5E 22 1C 3F 29 53 81 97 98 23 75 7A 95 C2 7B 99 BA CB 2F 7D 72 A5 B5 C1 58 91",
-          }
-          profile = PROFILES.get(batt, PROFILES["atl"])
-          assert len(profile.split()) == 64, "profil CW2015 harus 64 byte"
-
-
-          def block_end(s, i):
-              depth = 1
-              while i < len(s) and depth:
-                  if s[i] == "{":
-                      depth += 1
-                  elif s[i] == "}":
-                      depth -= 1
-                  i += 1
-              return i - 1
-
-
-          def enclosing_start(s, idx):
-              depth = 0
-              for j in range(idx, -1, -1):
-                  if s[j] == "}":
-                      depth += 1
-                  elif s[j] == "{":
-                      if depth == 0:
-                          return j + 1
-                      depth -= 1
-              return -1
-
-
-          def phandle_of(pattern, s):
-              m = re.search(pattern + r"\s*\{[^}]*?phandle\s*=\s*<(0x[0-9a-fA-F]+)>", s)
-              return m.group(1) if m else None
-
-
-          def always_on(s, reg):
-              # Gauge CW2015 tidak punya consumer regulator di driver upstream: tanpa always-on, l17/l5
-              # dimatikan kernel saat late cleanup dan gauge hilang dari bus.
-              m = re.search(r'compatible\s*=\s*"qcom,rpm-pm8937-regulators"', s)
-              lo, hi = 0, len(s)
-              if m:
-                  st = enclosing_start(s, m.start())
-                  if st > 0:
-                      lo, hi = st, block_end(s, st)
-              mn = re.search(r"(?<![\w-])%s\s*\{" % reg, s[lo:hi])
-              if not mn:
-                  print("WARNING: regulator %s tidak ketemu" % reg)
-                  return s
-              ns = lo + mn.end()
-              ne = block_end(s, ns)
-              nb = s[ns:ne]
-              if "regulator-always-on" in nb:
-                  print("regulator %s sudah always-on" % reg)
-                  return s
-              print("regulator %s -> always-on" % reg)
-              return s[:ns] + "\n\t\t\t\tregulator-always-on;" + s[ns:]
-
-
-          m_i2c = re.search(r"i2c@7af5000\s*\{", src)
-          if not m_i2c:
-              print("WARNING: i2c@7af5000 tidak ketemu di DTB ini. Bus I2C yang ada:")
-              for mm in re.finditer(r"(i2c@[0-9a-f]+)\s*\{", src):
-                  print("  " + mm.group(1))
-              sys.exit(0)
-
-          tlmm = phandle_of(r"pinctrl@1000000", src)
-          if not tlmm:
-              print("WARNING: tlmm (pinctrl@1000000) tidak ketemu")
-              sys.exit(0)
-
-          start = m_i2c.end()
-          end = block_end(src, start)
-          body = src[start:end]
-          if re.search(r"[\w,-]+@57\s*\{", body) or re.search(r"[\w,-]+@62\s*\{", body):
-              print("INFO: node @57/@62 sudah ada di i2c@7af5000, tidak ditimpa")
-              sys.exit(0)
-
-          used = [int(x, 16) for x in re.findall(r"phandle\s*=\s*<(0x[0-9a-fA-F]+)>", src)]
-          base = max(used) + 1
-          pin_ph, bat_ph, chg_ph = ("0x%x" % (base + i) for i in range(3))
-
-          nodes = '''
-          \t\tcharger@57 {
-          \t\t\tcompatible = "%(compat)s";
-          \t\t\treg = <0x57>;
-          \t\t\tinterrupt-parent = <%(tlmm)s>;
-          \t\t\tinterrupts = <0x3d 0x02>;
-          \t\t\tpinctrl-names = "default";
-          \t\t\tpinctrl-0 = <%(pin)s>;
-          \t\t\tmonitored-battery = <%(bat)s>;
-          \t\t\tsummit,enable-usb-charging;
-          \t\t\tsummit,enable-mains-charging;
-          \t\t\tsummit,usb-current-limit-microamp = <1500000>;
-          \t\t\tsummit,mains-current-limit-microamp = <1500000>;
-          \t\t\tphandle = <%(chg)s>;
-          \t\t};
-
-          \t\tfuel-gauge@62 {
-          \t\t\tcompatible = "cellwise,cw2015";
-          \t\t\treg = <0x62>;
-          \t\t\tcellwise,battery-profile = [%(prof)s];
-          \t\t\tcellwise,monitor-interval-ms = <5000>;
-          \t\t\tmonitored-battery = <%(bat)s>;
-          \t\t\tpower-supplies = <%(chg)s>;
-          \t\t};
-          ''' % dict(compat=compat, tlmm=tlmm, pin=pin_ph, bat=bat_ph, chg=chg_ph, prof=profile)
-
-          # bus aktif
-          head_end = body.find("{")
-          head = body if head_end < 0 else body[:head_end]
-          head2 = re.sub(r'status\s*=\s*"disabled"\s*;', 'status = "okay";', head, count=1)
-          src = src[:start] + head2 + body[len(head):] + nodes + src[end:]
-
-          # pinctrl INT charger: gpio61 pull-up (sama dengan smb_int_default di DTS vendor)
-          m_t = re.search(r"pinctrl@1000000\s*\{", src)
-          te = block_end(src, m_t.end())
-          pin = ('\n\t\tsmb-int-state {\n'
-                 '\t\t\tpins = "gpio61";\n'
-                 '\t\t\tfunction = "gpio";\n'
-                 '\t\t\tdrive-strength = <0x02>;\n'
-                 '\t\t\tbias-pull-up;\n'
-                 '\t\t\tphandle = <%s>;\n'
-                 '\t\t};\n') % pin_ph
-          src = src[:te] + pin + src[te:]
-
-          # node baterai di root
-          m_root = re.search(r"^/\s*\{", src, re.M)
-          re_end = block_end(src, m_root.end())
-          bat = ('\n\tbattery-rolex {\n'
-                 '\t\tcompatible = "simple-battery";\n'
-                 '\t\tdevice-chemistry = "lithium-ion";\n'
-                 '\t\tcharge-full-design-microamp-hours = <3030000>;\n'
-                 '\t\tvoltage-min-design-microvolt = <3400000>;\n'
-                 '\t\tvoltage-max-design-microvolt = <4400000>;\n'
-                 '\t\tconstant-charge-current-max-microamp = <1500000>;\n'
-                 '\t\tconstant-charge-voltage-max-microvolt = <4400000>;\n'
-                 '\t\tcharge-term-current-microamp = <150000>;\n'
-                 '\t\tphandle = <%s>;\n'
-                 '\t};\n') % bat_ph
-          src = src[:re_end] + bat + src[re_end:]
-
-          src = always_on(src, "l17")
-          src = always_on(src, "l5")
-
-          if src != orig:
-              open(path, "w", encoding="utf-8").write(src)
-              print("DTS berhasil dimodifikasi (SMB358@57 + CW2015@62, baterai %s, compatible %s)" % (batt, compat))
-          else:
-              print("Tidak ada perubahan pada DTS ini")
-          PYEOF
-
-          PATCHED_COUNT=0
-          for DTB in $DTB_FILES; do
-            [ -f "$DTB" ] || continue
-            DTS_TMP="/tmp/chg_patch.dts"
-            DTB_TMP="/tmp/chg_patched.dtb"
-            sudo rm -f "$DTS_TMP" "$DTB_TMP"
-            dtc -I dtb -O dts -o "$DTS_TMP" "$DTB" 2>/dev/null || continue
-            grep -q 'i2c@7af5000' "$DTS_TMP" || { echo "i2c@7af5000 tidak ada di $DTB"; continue; }
-            echo "Memproses DTB: $DTB (charger: $IN_CHG_COMPAT, baterai: $IN_BATT)"
-            sudo cp "$DTB" "${DTB}.bak"
-            python3 /tmp/patch_charger.py "$DTS_TMP" "$IN_CHG_COMPAT" "$IN_BATT"
-            if dtc -I dts -O dtb -o "$DTB_TMP" "$DTS_TMP" 2>/tmp/dtc_chg.err; then
-              sudo cp "$DTB_TMP" "$DTB"
-              PATCHED_COUNT=$((PATCHED_COUNT + 1))
-              echo "OK: DTB ter-compile ulang -> $DTB"
-              dtc -I dtb -O dts "$DTB" 2>/dev/null | grep -nE 'smb3|cw2015|battery-rolex|regulator-always-on' | head -20 || true
-            else
-              echo "::warning::gagal compile ulang DTB charger, backup dikembalikan"
-              cat /tmp/dtc_chg.err | head -20
-              sudo cp "${DTB}.bak" "$DTB"
-            fi
-            sudo rm -f "${DTB}.bak"
-          done
-          echo "Total DTB ter-patch charger: $PATCHED_COUNT"
-          [ "$PATCHED_COUNT" -eq 0 ] && echo "::warning::tidak ada DTB rolex yang ter-patch charger"
-
-          # muat driver walau udev tidak auto-load lewat alias OF
-          if [ -n "$ROOT_PART" ]; then
-            sudo mkdir -p "$R/etc/modules-load.d"
-            printf 'smb347-charger\ncw2015_battery\n' | sudo tee "$R/etc/modules-load.d/cheip-charger.conf" > /dev/null
-            echo "OK: modules-load.d/cheip-charger.conf dipasang"
-          fi
-
-          sudo sync
-          [ -n "$BOOT_PART" ] && sudo umount "$B" || true
-          [ -n "$ROOT_PART" ] && sudo umount "$R" || true
-          sudo losetup -d "$LOOP"
-
       - name: WiFi otomatis dan sshd di rootfs
         env:
           IN_SSID: ${{ inputs.wifi_ssid }}
@@ -1359,6 +1373,7 @@ jobs:
           IN_SHELL_ENV: ${{ inputs.rolex_shell_env }}
           IN_AUTO_SUSPEND: ${{ inputs.auto_suspend }}
           IN_SUSPEND_DELAY: ${{ inputs.suspend_delay }}
+          IN_PATCH_CHARGER: ${{ inputs.patch_charger }}
         run: |
           RD="$WORK/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -1538,6 +1553,13 @@ jobs:
             sudo chmod 755 "$R/etc/init.d/cheip-autosuspend"
             sudo ln -sf /etc/init.d/cheip-autosuspend "$R/etc/runlevels/default/cheip-autosuspend"
             echo "OK: cheip-autosuspend dipasang (delay ${IN_SUSPEND_DELAY}s)"
+          fi
+
+          # Modul charger SMB358 (smb347-charger) dan fuel gauge CW2015: muat saat boot
+          if [ "$IN_PATCH_CHARGER" = "true" ]; then
+            sudo mkdir -p "$R/etc/modules-load.d"
+            printf 'smb347-charger\ncw2015_battery\n' | sudo tee "$R/etc/modules-load.d/cheip-charger.conf" > /dev/null
+            echo "OK: modules-load.d charger dipasang"
           fi
 
           echo "== cek hasil =="
