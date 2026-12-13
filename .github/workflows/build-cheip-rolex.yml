@@ -83,11 +83,11 @@ on:
         options: ["true", "false"]
         default: "true"
       charger_autoload:
-        description: "Muat otomatis modul charger saat boot. false = di-blacklist, muat manual lewat SSH (buat debug bootloop)"
+        description: "Cara muat modul charger: delayed = dimuat 30 detik setelah boot dengan pengaman bootloop (disarankan); false = tidak dimuat (manual lewat SSH); true = dimuat saat boot (pernah bootloop)"
         required: false
         type: choice
-        options: ["true", "false"]
-        default: "true"
+        options: ["delayed", "false", "true"]
+        default: "delayed"
       charger_float_mv:
         description: "Tegangan penuh (mV). Pakai 4400 HANYA kalau label baterai 4.4V (HV). Ragu = 4200"
         required: false
@@ -1562,17 +1562,62 @@ jobs:
             echo "OK: cheip-autosuspend dipasang (delay ${IN_SUSPEND_DELAY}s)"
           fi
 
-          # Modul charger SMB358 (smb347-charger) dan fuel gauge CW2015: muat saat boot
+          # Modul charger SMB358 (smb347-charger) dan fuel gauge CW2015
           if [ "$IN_PATCH_CHARGER" = "true" ]; then
-            if [ "$IN_CHARGER_AUTOLOAD" = "true" ]; then
-              sudo mkdir -p "$R/etc/modules-load.d"
-              printf 'smb347-charger\ncw2015_battery\n' | sudo tee "$R/etc/modules-load.d/cheip-charger.conf" > /dev/null
-              echo "OK: modules-load.d charger dipasang"
-            else
-              # blacklist menahan autoload lewat udev/alias; modprobe manual tetap jalan
-              sudo mkdir -p "$R/etc/modprobe.d"
-              printf 'blacklist smb347_charger\nblacklist cw2015_battery\n' | sudo tee "$R/etc/modprobe.d/cheip-charger-blacklist.conf" > /dev/null
-              echo "OK: modul charger di-blacklist (muat manual: modprobe cw2015_battery; modprobe smb347-charger)"
+            case "$IN_CHARGER_AUTOLOAD" in
+              true)
+                sudo mkdir -p "$R/etc/modules-load.d"
+                printf 'smb347-charger\ncw2015_battery\n' | sudo tee "$R/etc/modules-load.d/cheip-charger.conf" > /dev/null
+                echo "OK: modules-load.d charger dipasang (dimuat saat boot)"
+                ;;
+              *)
+                # blacklist menahan autoload lewat udev/alias; modprobe manual tetap jalan
+                sudo mkdir -p "$R/etc/modprobe.d"
+                printf 'blacklist smb347_charger\nblacklist cw2015_battery\n' | sudo tee "$R/etc/modprobe.d/cheip-charger-blacklist.conf" > /dev/null
+                echo "OK: modul charger di-blacklist"
+                ;;
+            esac
+            if [ "$IN_CHARGER_AUTOLOAD" = "delayed" ]; then
+              # Dimuat 30 detik setelah boot. Pengaman: kalau HP restart saat memuat,
+              # penanda /var/lib/cheip/charger-try tertinggal dan boot berikutnya melewati modul.
+              # Urutan penting: smb347-charger dulu, baru cw2015_battery (cw2015 butuh charger).
+              sudo mkdir -p "$R/usr/local/bin" "$R/etc/init.d" "$R/etc/runlevels/default"
+              sudo tee "$R/usr/local/bin/cheip-charger-load" > /dev/null <<'LOADEOF'
+          #!/bin/sh
+          # Reset setelah crash: rm /var/lib/cheip/charger-try
+          # Matikan permanen: touch /var/lib/cheip/no-charger-load
+          D=/var/lib/cheip
+          F=$D/charger-try
+          mkdir -p "$D"
+          [ -e "$D/no-charger-load" ] && exit 0
+          if [ -e "$F" ]; then
+              logger -t cheip-charger "percobaan sebelumnya tidak selesai, modul dilewati (hapus $F untuk coba lagi)"
+              exit 0
+          fi
+          sleep 30
+          touch "$F"; sync
+          modprobe smb347-charger
+          modprobe cw2015_battery
+          sleep 5
+          rm -f "$F"
+          logger -t cheip-charger "modul charger dimuat"
+          LOADEOF
+              sudo chmod 755 "$R/usr/local/bin/cheip-charger-load"
+              sudo tee "$R/etc/init.d/cheip-charger" > /dev/null <<'CINITEOF'
+          #!/sbin/openrc-run
+          description="Muat modul charger SMB358/CW2015 setelah boot (pengaman bootloop)"
+          depend() {
+              after *
+          }
+          start() {
+              ebegin "Memuat modul charger (tertunda)"
+              /usr/local/bin/cheip-charger-load >/dev/null 2>&1 &
+              eend 0
+          }
+          CINITEOF
+              sudo chmod 755 "$R/etc/init.d/cheip-charger"
+              sudo ln -sf /etc/init.d/cheip-charger "$R/etc/runlevels/default/cheip-charger"
+              echo "OK: cheip-charger-load (tertunda 30 detik, dengan pengaman) dipasang"
             fi
           fi
 
