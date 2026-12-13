@@ -1240,7 +1240,9 @@ jobs:
               '\t\t\t\tcompatible = "cellwise,cw2015";',
               "\t\t\t\treg = <0x62>;",
               "\t\t\t\tmonitored-battery = <%s>;" % ph_bat,
-              "\t\t\t\tpower-supplies = <%s>;" % ph_chg,
+              # JANGAN tambah power-supplies di sini: charger SMB358 mendaftarkan 2 power_supply
+          # (mains+usb) dari satu node, sehingga num_supplies jadi 2 untuk array 1 elemen dan
+          # power_supply_am_i_supplied() crash (strcmp NULL) di cw_bat_work.
           ]
           if profile in PROFILES:
               kids.append("\t\t\t\tcellwise,battery-profile = [%s];" % PROFILES[profile])
