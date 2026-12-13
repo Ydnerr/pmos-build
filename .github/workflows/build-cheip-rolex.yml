@@ -82,6 +82,12 @@ on:
         type: choice
         options: ["true", "false"]
         default: "true"
+      charger_autoload:
+        description: "Muat otomatis modul charger saat boot. false = di-blacklist, muat manual lewat SSH (buat debug bootloop)"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "true"
       charger_float_mv:
         description: "Tegangan penuh (mV). Pakai 4400 HANYA kalau label baterai 4.4V (HV). Ragu = 4200"
         required: false
@@ -1374,6 +1380,7 @@ jobs:
           IN_AUTO_SUSPEND: ${{ inputs.auto_suspend }}
           IN_SUSPEND_DELAY: ${{ inputs.suspend_delay }}
           IN_PATCH_CHARGER: ${{ inputs.patch_charger }}
+          IN_CHARGER_AUTOLOAD: ${{ inputs.charger_autoload }}
         run: |
           RD="$WORK/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -1557,9 +1564,16 @@ jobs:
 
           # Modul charger SMB358 (smb347-charger) dan fuel gauge CW2015: muat saat boot
           if [ "$IN_PATCH_CHARGER" = "true" ]; then
-            sudo mkdir -p "$R/etc/modules-load.d"
-            printf 'smb347-charger\ncw2015_battery\n' | sudo tee "$R/etc/modules-load.d/cheip-charger.conf" > /dev/null
-            echo "OK: modules-load.d charger dipasang"
+            if [ "$IN_CHARGER_AUTOLOAD" = "true" ]; then
+              sudo mkdir -p "$R/etc/modules-load.d"
+              printf 'smb347-charger\ncw2015_battery\n' | sudo tee "$R/etc/modules-load.d/cheip-charger.conf" > /dev/null
+              echo "OK: modules-load.d charger dipasang"
+            else
+              # blacklist menahan autoload lewat udev/alias; modprobe manual tetap jalan
+              sudo mkdir -p "$R/etc/modprobe.d"
+              printf 'blacklist smb347_charger\nblacklist cw2015_battery\n' | sudo tee "$R/etc/modprobe.d/cheip-charger-blacklist.conf" > /dev/null
+              echo "OK: modul charger di-blacklist (muat manual: modprobe cw2015_battery; modprobe smb347-charger)"
+            fi
           fi
 
           echo "== cek hasil =="
