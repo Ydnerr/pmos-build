@@ -93,12 +93,18 @@ on:
         type: choice
         options: ["true", "false"]
         default: "true"
-      charger_autoload:
-        description: "Cara muat modul charger: delayed = dimuat 30 detik setelah boot dengan pengaman bootloop (disarankan); false = tidak dimuat (manual lewat SSH); true = dimuat saat boot (pernah bootloop)"
+      patch_kernel_charger:
+        description: "Patch & compile kernel: hapus smb347-mains palsu di SMB358 + EPROBE_DEFER di CW2015 (fix link charger & autoload saat boot)"
         required: false
         type: choice
-        options: ["delayed", "false", "true"]
-        default: "delayed"
+        options: ["true", "false"]
+        default: "true"
+      charger_autoload:
+        description: "Cara muat modul charger: true = langsung saat boot (aman dengan fix kernel); delayed = 30 detik setelah boot; false = manual"
+        required: false
+        type: choice
+        options: ["true", "delayed", "false"]
+        default: "true"
       charger_float_mv:
         description: "Tegangan penuh (mV). Pakai 4400 HANYA kalau label baterai 4.4V (HV). Ragu = 4200"
         required: false
@@ -118,11 +124,11 @@ on:
         options: ["500", "700", "1000", "1500"]
         default: "500"
       cw2015_link_charger:
-        description: "Hubungkan status baterai ke charger (power-supplies). Aktifkan HANYA setelah ls /sys/class/power_supply/ menunjukkan satu entry smb347 (tanpa mains)"
+        description: "Hubungkan status baterai CW2015 ke charger SMB358 (aman set true jika patch_kernel_charger aktif)"
         required: false
         type: choice
-        options: ["false", "true"]
-        default: "false"
+        options: ["true", "false"]
+        default: "true"
       cw2015_profile:
         description: "Profil baterai CW2015 (xinwangda=ATL, feimaotui=Sony, none=pakai isi chip)"
         required: false
@@ -310,7 +316,7 @@ jobs:
                     .unwrap_or(false);
                 let is_charging = charging || usb_online;
                 let mut pct = cap;
-                if is_charging {
+                if !charging && usb_online {
                     if let Some(v_uv) = std::fs::read_to_string(d.join("voltage_now"))
                         .ok()
                         .and_then(|v| v.trim().parse::<f64>().ok())
@@ -829,6 +835,133 @@ jobs:
           fi
           echo "== patch kernel =="
           find "$APORTS" "$WORK/cache_git" -path '*qcom-msm89x7*' -name '*.patch' 2>/dev/null | head -30
+
+      - name: Patch & build kernel rolex (hapus smb347-mains palsu + EPROBE_DEFER cw2015)
+        if: inputs.patch_charger == 'true' && inputs.patch_kernel_charger == 'true'
+        run: |
+          pmbootstrap config device "$PMOS_DEVICE"
+          KDIR=$(find "$APORTS" "$WORK/cache_git" -maxdepth 4 -type d -name 'linux-postmarketos-qcom-msm89x7' 2>/dev/null | head -1)
+          if [ -z "$KDIR" ] || [ ! -f "$KDIR/APKBUILD" ]; then
+            echo "::error::direktori linux-postmarketos-qcom-msm89x7 tidak ketemu"
+            exit 1
+          fi
+          echo "Kernel aport: $KDIR"
+
+          cat > "$KDIR/patch_kernel_charger.py" <<'PYEOF'
+          import os, re, sys
+
+          bdir = sys.argv[1]
+
+          # 1. Patch drivers/power/supply/smb347-charger.c:
+          #    SMB358 hanya punya input USBIN (tidak ada DCIN). Jangan daftarkan smb347-mains
+          #    jika summit,enable-mains-charging tidak aktif di DTB, dan guard power_supply_changed(smb->mains).
+          smb_path = os.path.join(bdir, "drivers/power/supply/smb347-charger.c")
+          smb = open(smb_path, encoding="utf-8").read()
+          assert smb.count("smb->mains") >= 3, f"smb->mains terlalu sedikit di {smb_path}"
+
+          pat_reg = re.compile(
+              r'(?P<indent>[ \t]*)smb->mains\s*=\s*devm_power_supply_register\s*\([^;]+;\s*'
+              r'if\s*\(\s*IS_ERR\s*\(\s*smb->mains\s*\)\s*\)\s*'
+              r'return\s+dev_err_probe\s*\([^;]+;'
+          )
+          m_reg = pat_reg.search(smb)
+          if not m_reg:
+              sys.exit("GAGAL: blok devm_power_supply_register smb->mains tidak ketemu di smb347-charger.c")
+
+          ind = m_reg.group("indent")
+          ind_in = ind + "\t"
+          inner = "\n".join(
+              (ind_in + ln[len(ind):]) if ln.startswith(ind) else ln
+              for ln in m_reg.group(0).splitlines()
+          )
+          wrapped = f"{ind}if (smb->enable_mains_charging) {{\n{inner}\n{ind}}}"
+          smb = smb[:m_reg.start()] + wrapped + smb[m_reg.end():]
+
+          smb_new, n_chg = re.subn(
+              r'power_supply_changed\s*\(\s*smb->mains\s*\)\s*;',
+              'if (smb->mains) power_supply_changed(smb->mains);',
+              smb,
+          )
+          assert n_chg >= 1, "GAGAL: power_supply_changed(smb->mains) tidak ketemu"
+          open(smb_path, "w", encoding="utf-8").write(smb_new)
+          print(f"OK: smb347-charger.c dipatch (guard {n_chg}x power_supply_changed, skip mains tanpa enable-mains-charging)")
+
+          # 2. Patch drivers/power/supply/cw2015_battery.c:
+          #    Jika DT punya properti power-supplies, tunda probe (-EPROBE_DEFER) sampai charger
+          #    selesai mendaftarkan power_supply-nya agar aman saat dimuat bersamaan waktu boot.
+          cw_path = os.path.join(bdir, "drivers/power/supply/cw2015_battery.c")
+          cw = open(cw_path, encoding="utf-8").read()
+          m_probe = re.search(r'static\s+int\s+cw_bat_probe\s*\([^{]+\{', cw)
+          assert m_probe, "GAGAL: cw_bat_probe tidak ketemu di cw2015_battery.c"
+          m_alloc = re.search(r'cw_bat\s*=\s*devm_kzalloc\s*\([^;]+;\s*if\s*\(\s*!cw_bat\s*\)\s*return\s+-ENOMEM\s*;', cw[m_probe.end():])
+          assert m_alloc, "GAGAL: devm_kzalloc cw_bat tidak ketemu di cw_bat_probe"
+          ins_pos = m_probe.end() + m_alloc.end()
+          defer_code = (
+              '\n\n\tif (device_property_present(&client->dev, "power-supplies")) {\n'
+              '\t\tstruct power_supply *sup = power_supply_get_by_phandle(client->dev.of_node, "power-supplies");\n'
+              '\t\tif (IS_ERR_OR_NULL(sup))\n'
+              '\t\t\treturn -EPROBE_DEFER;\n'
+              '\t\tpower_supply_put(sup);\n'
+              '\t}'
+          )
+          cw = cw[:ins_pos] + defer_code + cw[ins_pos:]
+          open(cw_path, "w", encoding="utf-8").write(cw)
+          print("OK: cw2015_battery.c dipatch (-EPROBE_DEFER saat power-supplies belum siap)")
+          PYEOF
+
+          python3 - "$KDIR/APKBUILD" <<'PYEOF'
+          import re, sys
+
+          p = sys.argv[1]
+          s = open(p, encoding="utf-8").read()
+
+          # Bump pkgrel supaya paket lokal selalu dipilih dibanding repo upstream
+          s, n_rel = re.subn(
+              r'^pkgrel=(\d+)',
+              lambda m: f"pkgrel={int(m.group(1)) + 1}",
+              s,
+              count=1,
+              flags=re.M,
+          )
+          assert n_rel == 1, "pkgrel tidak ketemu di APKBUILD"
+
+          # Tambahkan patch_kernel_charger.py ke source="..."
+          m_src = re.search(r'(?ms)^source=".*?\n"', s)
+          assert m_src, 'blok source="..." tidak ketemu di APKBUILD'
+          blk = m_src.group(0)
+          if "patch_kernel_charger.py" not in blk:
+              blk_new = blk[:-2] + '\n\tpatch_kernel_charger.py\n"'
+              s = s[:m_src.start()] + blk_new + s[m_src.end():]
+
+          # Panggil patch_kernel_charger.py tepat setelah default_prepare
+          prep_section = s[s.find("prepare()"):] if "prepare()" in s else ""
+          if "patch_kernel_charger.py" not in prep_section:
+              if "default_prepare" in s:
+                  s = s.replace(
+                      "default_prepare",
+                      'default_prepare\n\tpython3 "$srcdir/patch_kernel_charger.py" "$builddir"',
+                      1,
+                  )
+              else:
+                  s = s.replace(
+                      "build() {",
+                      'prepare() {\n\tdefault_prepare\n\tpython3 "$srcdir/patch_kernel_charger.py" "$builddir"\n}\n\nbuild() {',
+                      1,
+                  )
+
+          open(p, "w", encoding="utf-8").write(s)
+          print("OK: APKBUILD kernel diperbarui")
+          PYEOF
+
+          grep -nE 'pkgver|pkgrel|patch_kernel_charger' "$KDIR/APKBUILD"
+          pmbootstrap chroot -- chmod 755 /home/pmos || true
+          sudo find "$WORK" -maxdepth 3 -path '*/home/pmos' -type d -exec chmod 755 {} + 2>/dev/null || true
+          pmbootstrap checksum linux-postmarketos-qcom-msm89x7 \
+            || { echo "::error::checksum kernel gagal"; tail -n 80 "$WORK/log.txt"; exit 1; }
+          pmbootstrap build --arch aarch64 linux-postmarketos-qcom-msm89x7 \
+            || { tail -n 120 "$WORK/log.txt"; exit 1; }
+          echo "OK: paket kernel linux-postmarketos-qcom-msm89x7 selesai di-build"
+          ls -lh "$WORK/packages/edge/aarch64/"*linux-postmarketos-qcom-msm89x7* || true
 
       - name: Install image
         run: |
