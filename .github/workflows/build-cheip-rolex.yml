@@ -100,6 +100,18 @@ on:
         type: choice
         options: ["600", "900", "1300"]
         default: "900"
+      charger_usb_limit_ma:
+        description: "Batas arus input charger (mA). 500 aman; naikkan ke 900 lalu 1500 hanya kalau pengisian terlalu lambat dan bodi tidak panas"
+        required: false
+        type: choice
+        options: ["500", "900", "1500"]
+        default: "500"
+      cw2015_link_charger:
+        description: "Hubungkan status baterai ke charger (power-supplies). Aktifkan HANYA setelah ls /sys/class/power_supply/ menunjukkan satu entry smb347 (tanpa mains)"
+        required: false
+        type: choice
+        options: ["false", "true"]
+        default: "false"
       cw2015_profile:
         description: "Profil baterai CW2015 (xinwangda=ATL, feimaotui=Sony, none=pakai isi chip)"
         required: false
@@ -1070,6 +1082,8 @@ jobs:
           IN_FLOAT_MV: ${{ inputs.charger_float_mv }}
           IN_FCC_MA: ${{ inputs.charger_fcc_ma }}
           IN_CW_PROFILE: ${{ inputs.cw2015_profile }}
+          IN_USB_MA: ${{ inputs.charger_usb_limit_ma }}
+          IN_LINK: ${{ inputs.cw2015_link_charger }}
         run: |
           # Dari kernel vendor rolex: charger = SMB358 eksternal (I2C 0x57, IRQ GPIO61),
           # fuel gauge = CW2015 (I2C 0x62), bus = i2c_5 (i2c@7af5000, GPIO18/19).
@@ -1120,6 +1134,8 @@ jobs:
           float_mv = int(sys.argv[2])
           fcc_ma = int(sys.argv[3])
           profile = sys.argv[4]
+          usb_ma = int(sys.argv[5]) if len(sys.argv) > 5 else 500
+          link = (sys.argv[6] if len(sys.argv) > 6 else "false") == "true"
 
           PROFILES = {
               "xinwangda": "18 03 6a 6b 6d 6a 68 65 60 63 60 54 5d 59 48 40 38 31 27 24 28 31 43 4d 28 49 0b 85 1c 37 57 6e 79 7a 7a 7a 3d 1a 62 3f 0a 44 34 55 82 97 9b 13 41 81 94 c2 74 9c bc cb 2f 7d 72 a5 b5 c1 95 61",
@@ -1229,10 +1245,10 @@ jobs:
               '\t\t\t\tpinctrl-names = "default";',
               "\t\t\t\tpinctrl-0 = <%s>;" % ph_smbint,
               "\t\t\t\tmonitored-battery = <%s>;" % ph_bat,
+              # SMB358 hanya punya input USBIN; bit DCIN_UV (IRQSTAT_E bit4) selalu 0, jadi kalau mains
+              # diaktifkan driver mengira charger dinding SELALU terpasang (online=1 palsu).
               "\t\t\t\tsummit,enable-usb-charging;",
-              "\t\t\t\tsummit,enable-mains-charging;",
-              "\t\t\t\tsummit,mains-current-limit-microamp = <1500000>;",
-              "\t\t\t\tsummit,usb-current-limit-microamp = <500000>;",
+              "\t\t\t\tsummit,usb-current-limit-microamp = <%d>;" % (usb_ma * 1000),
               "\t\t\t\tphandle = <%s>;" % ph_chg,
               "\t\t\t};",
               "",
@@ -1244,6 +1260,9 @@ jobs:
           # (mains+usb) dari satu node, sehingga num_supplies jadi 2 untuk array 1 elemen dan
           # power_supply_am_i_supplied() crash (strcmp NULL) di cw_bat_work.
           ]
+          if link:
+              # aman hanya kalau charger mendaftarkan SATU power_supply (tanpa mains)
+              kids.append("\t\t\t\tpower-supplies = <%s>;" % ph_chg)
           if profile in PROFILES:
               kids.append("\t\t\t\tcellwise,battery-profile = [%s];" % PROFILES[profile])
           kids.append("\t\t\t};")
@@ -1301,7 +1320,7 @@ jobs:
           src = always_on(src, "l5")
 
           open(path, "w", encoding="utf-8").write(src)
-          print("DTS charger OK: SMB358@0x57 + CW2015@0x62, float=%dmV fcc=%dmA profil=%s" % (float_mv, fcc_ma, profile))
+          print("DTS charger OK: SMB358@0x57 + CW2015@0x62, float=%dmV fcc=%dmA usb=%dmA link=%s profil=%s" % (float_mv, fcc_ma, usb_ma, link, profile))
           PYEOF
 
           PATCHED=0
@@ -1313,7 +1332,7 @@ jobs:
             dtc -I dtb -O dts -o /tmp/chg.dts "$DTB" 2>/dev/null || continue
             grep -q 'i2c@7af5000' /tmp/chg.dts || { echo "i2c@7af5000 tidak ada di $DTB"; continue; }
             echo "Memproses DTB: $DTB (float ${IN_FLOAT_MV}mV, fcc ${IN_FCC_MA}mA, profil $IN_CW_PROFILE)"
-            python3 /tmp/patch_charger.py /tmp/chg.dts "$IN_FLOAT_MV" "$IN_FCC_MA" "$IN_CW_PROFILE" | tee /tmp/chg.log
+            python3 /tmp/patch_charger.py /tmp/chg.dts "$IN_FLOAT_MV" "$IN_FCC_MA" "$IN_CW_PROFILE" "$IN_USB_MA" "$IN_LINK" | tee /tmp/chg.log
             grep -q '^DTS charger OK' /tmp/chg.log || { echo "::warning::patch charger tidak diterapkan di $DTB"; continue; }
             if dtc -I dts -O dtb -o /tmp/chg.dtb /tmp/chg.dts 2>/tmp/chg.err; then
               sudo cp "$DTB" "${DTB}.bak"
