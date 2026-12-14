@@ -64,6 +64,17 @@ on:
         type: choice
         options: ["true", "false"]
         default: "true"
+      install_rolex_firmware:
+        description: "Pasang firmware-xiaomi-rolex-0.1-r1.apk (fix WiFi wcn36xx 100% packet loss)"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "true"
+      rolex_firmware_url:
+        description: "URL paket firmware-xiaomi-rolex .apk"
+        required: false
+        type: string
+        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk"
       auto_suspend:
         description: "Suspend ke RAM otomatis setelah layar mati (hemat baterai, mirip phosh/sxmo)"
         required: false
@@ -1402,6 +1413,8 @@ jobs:
           IN_SUSPEND_DELAY: ${{ inputs.suspend_delay }}
           IN_PATCH_CHARGER: ${{ inputs.patch_charger }}
           IN_CHARGER_AUTOLOAD: ${{ inputs.charger_autoload }}
+          IN_INSTALL_FW: ${{ inputs.install_rolex_firmware }}
+          IN_FW_URL: ${{ inputs.rolex_firmware_url }}
         run: |
           RD="$WORK/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -1436,6 +1449,40 @@ jobs:
             echo "::warning::partisi rootfs tidak ketemu, step ini dilewati"
             sudo losetup -d "$LOOP"
             exit 0
+          fi
+
+          # Pasang firmware-xiaomi-rolex-0.1-r1.apk (kalibrasi WCNSS_qcom_wlan_nv.bin / wcn36xx rolex)
+          if [ "$IN_INSTALL_FW" = "true" ] && [ -n "$IN_FW_URL" ]; then
+            FW_APK="/tmp/firmware-xiaomi-rolex.apk"
+            rm -f "$FW_APK"
+            echo "Mengunduh firmware rolex: $IN_FW_URL"
+            if curl -fL --retry 4 --retry-delay 5 -o "$FW_APK" "$IN_FW_URL" && file "$FW_APK" | grep -qi gzip; then
+              APK_STATIC=$(sudo find "$WORK" -maxdepth 3 -name 'apk.static' -type f 2>/dev/null | head -1)
+              FW_OK=0
+              if [ -n "$APK_STATIC" ] && sudo "$APK_STATIC" --root "$R" --arch aarch64 add --no-network --allow-untrusted --force-overwrite "$FW_APK"; then
+                echo "OK: firmware-xiaomi-rolex terpasang via apk.static"
+                FW_OK=1
+              else
+                sudo cp "$FW_APK" "$R/tmp/firmware-xiaomi-rolex.apk"
+                if sudo chroot "$R" /sbin/apk add --no-network --allow-untrusted --force-overwrite /tmp/firmware-xiaomi-rolex.apk 2>/dev/null; then
+                  echo "OK: firmware-xiaomi-rolex terpasang via chroot apk"
+                  FW_OK=1
+                fi
+                sudo rm -f "$R/tmp/firmware-xiaomi-rolex.apk"
+              fi
+              if [ "$FW_OK" != "1" ]; then
+                echo "INFO: fallback ekstrak langsung isi firmware-xiaomi-rolex.apk ke rootfs"
+                sudo tar -xzf "$FW_APK" -C "$R" --exclude='.PKGINFO' --exclude='.SIGN*' --exclude='.trigger' --exclude='.post-*' --exclude='.pre-*'
+                echo "OK: file firmware-xiaomi-rolex diekstrak ke $R"
+              fi
+              sudo find "$R/lib/firmware" -iname '*wcn*' -o -iname '*wlan*' 2>/dev/null | head -20 || true
+              rm -f "$FW_APK"
+            else
+              echo "::error::gagal mengunduh atau file bukan apk valid dari $IN_FW_URL"
+              sudo umount "$R"
+              sudo losetup -d "$LOOP"
+              exit 1
+            fi
           fi
 
           # sshd di port 2222: dropbear milik Cheip (172.16.42.1:22) tidak bentrok
@@ -1647,7 +1694,7 @@ jobs:
           [ -e "$R/var/lib/cheip/gpu-ui-off" ] && echo "OK: /var/lib/cheip/gpu-ui-off ada"
           [ -e "$R/etc/init.d/cheip-autosuspend" ] && echo "OK: cheip-autosuspend ada"
           [ -e "$R/etc/init.d/sshd" ] && echo "OK: /etc/init.d/sshd ada" || echo "WARNING: /etc/init.d/sshd tidak ada"
-          sudo grep -E '^P:(openssh|nano|networkmanager|cheip-shell|postmarketos-ui-cheip)$' "$R/lib/apk/db/installed" || echo "paket relevan tidak terdeteksi"
+          sudo grep -E '^P:(openssh|nano|networkmanager|cheip-shell|postmarketos-ui-cheip|firmware-xiaomi-rolex)$' "$R/lib/apk/db/installed" || echo "paket relevan tidak terdeteksi"
           sudo sync
           sudo umount "$R"
           sudo losetup -d "$LOOP"
