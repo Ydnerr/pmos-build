@@ -112,10 +112,10 @@ on:
         options: ["600", "900", "1300"]
         default: "900"
       charger_usb_limit_ma:
-        description: "Batas arus input charger (mA). 500 aman; naikkan ke 900 lalu 1500 hanya kalau pengisian terlalu lambat dan bodi tidak panas"
+        description: "Batas arus input charger SMB358 (mA). 500 aman; naikkan ke 700/1000/1500 kalau pengisian lambat dan bodi tidak panas"
         required: false
         type: choice
-        options: ["500", "900", "1500"]
+        options: ["500", "700", "1000", "1500"]
         default: "500"
       cw2015_link_charger:
         description: "Hubungkan status baterai ke charger (power-supplies). Aktifkan HANYA setelah ls /sys/class/power_supply/ menunjukkan satu entry smb347 (tanpa mains)"
@@ -297,21 +297,47 @@ jobs:
           workspaces: shell
           shared-key: aarch64-a53
 
-      - name: Patch baterai rolex (hitung persen dari charge/energy)
+      - name: Patch baterai rolex (status smb347-usb + persen live dari voltage_now)
         run: |
           python3 - <<'PYEOF'
           p = "shell/src/system.rs"
           s = open(p, encoding="utf-8").read()
           anchor = "                return Some((cap, charging));\n            }\n"
           assert s.count(anchor) == 1, "anchor tidak ketemu"
-          add = anchor + '''            let rd = |n: &str| read_trim(d.join(n)).and_then(|v| v.parse::<f64>().ok());
+          replacement = '''                let usb_online = std::fs::read_to_string("/sys/class/power_supply/smb347-usb/online")
+                    .ok()
+                    .map(|v| v.trim() == "1")
+                    .unwrap_or(false);
+                let is_charging = charging || usb_online;
+                let mut pct = cap;
+                if is_charging {
+                    if let Some(v_uv) = std::fs::read_to_string(d.join("voltage_now"))
+                        .ok()
+                        .and_then(|v| v.trim().parse::<f64>().ok())
+                    {
+                        let v_pct = (((v_uv - 3_500_000.0) / 700_000.0) * 100.0)
+                            .round()
+                            .clamp(0.0, 100.0) as i32;
+                        if v_pct > pct {
+                            pct = v_pct;
+                        }
+                    }
+                }
+                return Some((pct, is_charging));
+            }
+          '''
+          add = replacement + '''            let rd = |n: &str| read_trim(d.join(n)).and_then(|v| v.parse::<f64>().ok());
             let pair = [("charge_now", "charge_full"), ("energy_now", "energy_full")]
                 .iter()
                 .find_map(|&(a, b)| Some((rd(a)?, rd(b)?)))
                 .filter(|&(_, f)| f > 0.0);
             if let Some((now, full)) = pair {
                 let pct = ((now / full) * 100.0).round().clamp(0.0, 100.0) as i32;
-                let charging = read_trim(d.join("status")).as_deref() == Some("Charging");
+                let usb_online = std::fs::read_to_string("/sys/class/power_supply/smb347-usb/online")
+                    .ok()
+                    .map(|v| v.trim() == "1")
+                    .unwrap_or(false);
+                let charging = read_trim(d.join("status")).as_deref() == Some("Charging") || usb_online;
                 return Some((pct, charging));
             }
           '''
