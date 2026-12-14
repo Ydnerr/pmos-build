@@ -76,11 +76,11 @@ on:
         type: string
         default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk"
       auto_suspend:
-        description: "Suspend ke RAM otomatis setelah layar mati (hemat baterai, mirip phosh/sxmo)"
+        description: "Mode hemat daya layar mati: smart = freeze + bangun RTC tiap 3 menit cek notif (disarankan); freeze = tidur penuh sampai tombol power ditekan; false = layar mati + CPU powersave saja (notif 100% real-time)"
         required: false
         type: choice
-        options: ["true", "false"]
-        default: "true"
+        options: ["smart", "freeze", "false"]
+        default: "smart"
       suspend_delay:
         description: "Detik layar mati sebelum suspend"
         required: false
@@ -777,6 +777,11 @@ jobs:
           cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
           pmbootstrap config device "$PMOS_DEVICE" || { tail -n 40 "$WORK/log.txt"; exit 1; }
           pmbootstrap config ui cheip
+          # Workaround BusyBox 1.38 (Alpine edge): adduser membuat /home/pmos dengan mode 0700
+          # sehingga pmbootstrap checksum (cp non-root) kena Permission denied.
+          pmbootstrap chroot -- chmod 755 /home/pmos
+          pmbootstrap chroot --arch aarch64 -- chmod 755 /home/pmos || true
+          sudo find "$WORK" -maxdepth 3 -path '*/home/pmos' -type d -exec chmod 755 {} + 2>/dev/null || true
           for pk in cheip-shell postmarketos-ui-cheip; do
             pmbootstrap checksum "$pk" || { echo "::error::checksum $pk"; tail -n 60 "$WORK/log.txt"; exit 1; }
           done
@@ -1043,7 +1048,41 @@ jobs:
                      '\t\t};\n') % pin_ph
               src = src[:te] + pin + src[te:]
 
+          def enclosing_start(s, idx):
+              depth = 0
+              for j in range(idx, -1, -1):
+                  if s[j] == "}":
+                      depth += 1
+                  elif s[j] == "{":
+                      if depth == 0:
+                          return j + 1
+                      depth -= 1
+              return -1
+
+          def always_on(s, reg):
+              # Jaga regulator layar sentuh (l10=2.8V VCC, l5=1.8V IOVCC) tetap menyala saat sleep
+              # agar IC FocalTech tidak mengalami latch-up dan touch tetap hidup setelah bangun.
+              lo, hi = 0, len(s)
+              m = re.search(r'compatible\s*=\s*"qcom,rpm-pm8937-regulators"', s)
+              if m:
+                  st = enclosing_start(s, m.start())
+                  if st > 0:
+                      lo, hi = st, block_end(s, st)
+              mn = re.search(r"(?<![\w-])%s\s*\{" % reg, s[lo:hi])
+              if not mn:
+                  print("WARNING: regulator %s tidak ketemu, always-on dilewati" % reg)
+                  return s
+              ns = lo + mn.end()
+              ne = block_end(s, ns)
+              if "regulator-always-on" in s[ns:ne]:
+                  print("regulator %s sudah always-on" % reg)
+                  return s
+              print("regulator %s -> always-on" % reg)
+              return s[:ns] + "\n\t\t\t\tregulator-always-on;" + s[ns:]
+
           src = set_status(src, "5d", "disabled")
+          src = always_on(src, "l10")
+          src = always_on(src, "l5")
 
           if src != orig:
               open(path, "w", encoding="utf-8").write(src)
@@ -1508,12 +1547,23 @@ jobs:
           fi
           sudo grep -n "Class" "$BTC" || echo "WARNING: Class belum masuk main.conf"
 
+          # Matikan WiFi power-save secara global (cegah wcn36xx lemot/putus saat idle)
+          sudo mkdir -p "$R/etc/NetworkManager/conf.d" "$R/etc/udev/rules.d"
+          sudo tee "$R/etc/NetworkManager/conf.d/wifi-powersave-off.conf" > /dev/null <<'NMEOF'
+          [connection]
+          wifi.powersave = 2
+          NMEOF
+          sudo tee "$R/etc/udev/rules.d/70-wifi-powersave-off.rules" > /dev/null <<'UDEVEOF'
+          ACTION=="add", SUBSYSTEM=="net", KERNEL=="wlan*", RUN+="/bin/sh -c 'command -v iw >/dev/null && iw dev $name set power_save off || true'"
+          UDEVEOF
+          echo "OK: WiFi powersave dimatikan secara global (NetworkManager + udev)"
+
           # WiFi auto-konek lewat NetworkManager (password kosong = jaringan terbuka)
           if [ -n "$IN_SSID" ]; then
             CONN="$R/etc/NetworkManager/system-connections/auto-wifi.nmconnection"
             sudo mkdir -p "$R/etc/NetworkManager/system-connections"
             {
-              printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n' "$IN_SSID" "$IN_SSID"
+              printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\npowersave=2\n\n' "$IN_SSID" "$IN_SSID"
               if [ -n "$IN_WPASS" ]; then
                 printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$IN_WPASS"
               fi
@@ -1566,21 +1616,46 @@ jobs:
             echo "OK: /var/lib/cheip/gpu-ui-off dibuat"
           fi
 
-          # Auto-suspend: Cheip hanya mematikan backlight saat layar mati, tidak pernah suspend
-          # (tidak ada logind, tidak ada tulis ke /sys/power/state), jadi CPU, WiFi, dan modem
-          # tetap hidup semalaman. Servis ini meniru phosh/sxmo: layar mati -> suspend ke RAM,
-          # bangun lewat tombol power. Penanda layar mati: /run/cheip-screen-off (dari cheip-helper ui).
-          if [ "$IN_AUTO_SUSPEND" = "true" ]; then
-            sudo mkdir -p "$R/usr/local/bin" "$R/etc/init.d" "$R/etc/cheip" "$R/etc/runlevels/default"
-            echo "$IN_SUSPEND_DELAY" | sudo tee "$R/etc/cheip/suspend-delay" > /dev/null
-            sudo tee "$R/usr/local/bin/cheip-autosuspend" > /dev/null <<'SUSPEOF'
+          # Smart power-saving saat layar mati:
+          # - Menurunkan governor CPU ke powersave saat layar mati (kembali ke schedutil saat menyala)
+          # - Mode smart: masuk ke freeze (s2idle, tombol power 1x tekan langsung bangun, touch aman)
+          #   dan bangun otomatis tiap 3 menit lewat RTC untuk menarik notifikasi chat (Novagram).
+          # - Mode freeze/true: tidur penuh sampai tombol power ditekan.
+          # - Mode false: hanya turunkan governor CPU saat layar mati tanpa sleep (notif 100% real-time).
+          sudo mkdir -p "$R/usr/local/bin" "$R/etc/init.d" "$R/etc/cheip" "$R/etc/runlevels/default"
+          echo "$IN_AUTO_SUSPEND" | sudo tee "$R/etc/cheip/suspend-mode" > /dev/null
+          echo "$IN_SUSPEND_DELAY" | sudo tee "$R/etc/cheip/suspend-delay" > /dev/null
+          echo "180" | sudo tee "$R/etc/cheip/rtc-wake-interval" > /dev/null
+          sudo tee "$R/usr/local/bin/cheip-autosuspend" > /dev/null <<'SUSPEOF'
           #!/bin/sh
-          # Suspend ke RAM beberapa detik setelah layar Cheip mati.
-          # Matikan: touch /var/lib/cheip/no-autosuspend
-          # Tetap suspend saat dicas/USB: touch /var/lib/cheip/suspend-on-charge
+          # Manajemen daya layar mati untuk Redmi 4A (rolex).
+          # Ubah mode kapan saja di /etc/cheip/suspend-mode: smart | freeze | false
+          # Matikan sleep darurat: touch /var/lib/cheip/no-autosuspend
+          # Tetap sleep saat dicas/USB: touch /var/lib/cheip/suspend-on-charge
           FLAG=/run/cheip-screen-off
-          DELAY=$(cat /etc/cheip/suspend-delay 2>/dev/null || echo 30)
-          case "$DELAY" in ''|*[!0-9]*) DELAY=30 ;; esac
+          CPU_STATE=""
+          HANDLED_FLAG_ID=""
+
+          set_cpu_gov() {
+              want="$1"
+              [ "$CPU_STATE" = "$want" ] && return 0
+              for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+                  [ -w "$g" ] || continue
+                  avail=$(cat "$(dirname "$g")/scaling_available_governors" 2>/dev/null || true)
+                  if [ "$want" = "powersave" ]; then
+                      case " $avail " in
+                          *" powersave "*) echo powersave > "$g" 2>/dev/null || true ;;
+                      esac
+                  else
+                      for cand in schedutil ondemand interactive performance; do
+                          case " $avail " in
+                              *" $cand "*) echo "$cand" > "$g" 2>/dev/null && break ;;
+                          esac
+                      done
+                  fi
+              done
+              CPU_STATE="$want"
+          }
 
           charging() {
               [ -e /var/lib/cheip/suspend-on-charge ] && return 1
@@ -1598,37 +1673,73 @@ jobs:
           }
 
           while :; do
-              sleep 5
+              sleep 4
+              if [ ! -e "$FLAG" ]; then
+                  HANDLED_FLAG_ID=""
+                  set_cpu_gov active
+                  continue
+              fi
+
+              # Layar mati: langsung turunkan CPU ke powersave untuk hemat baterai
+              set_cpu_gov powersave
+
               [ -e /var/lib/cheip/no-autosuspend ] && continue
-              [ -e "$FLAG" ] || continue
+              MODE=$(cat /etc/cheip/suspend-mode 2>/dev/null || echo smart)
+              case "$MODE" in
+                  false|off|0) continue ;;
+                  true) MODE=freeze ;;
+              esac
+
+              DELAY=$(cat /etc/cheip/suspend-delay 2>/dev/null || echo 30)
+              case "$DELAY" in ''|*[!0-9]*) DELAY=30 ;; esac
+
               now=$(date +%s)
               t=$(stat -c %Y "$FLAG" 2>/dev/null) || continue
               [ $((now - t)) -ge "$DELAY" ] || continue
               charging && continue
               audio_running && continue
-              if grep -qw mem /sys/power/state 2>/dev/null; then M=mem; else M=freeze; fi
-              logger -t cheip-autosuspend "suspend ($M)"
+
+              CUR_ID=$(stat -c '%i:%Y' "$FLAG" 2>/dev/null) || continue
+              if [ "$MODE" = "freeze" ] && [ "$CUR_ID" = "$HANDLED_FLAG_ID" ]; then
+                  # Sudah pernah tidur pada siklus layar mati ini; jangan tidur lagi sebelum layar menyala
+                  continue
+              fi
+
+              if [ "$MODE" = "smart" ] && [ -w /sys/class/rtc/rtc0/wakealarm ]; then
+                  WAKE_SEC=$(cat /etc/cheip/rtc-wake-interval 2>/dev/null || echo 180)
+                  case "$WAKE_SEC" in ''|*[!0-9]*) WAKE_SEC=180 ;; esac
+                  echo 0 > /sys/class/rtc/rtc0/wakealarm 2>/dev/null || true
+                  echo "+${WAKE_SEC}" > /sys/class/rtc/rtc0/wakealarm 2>/dev/null || true
+              fi
+
+              if grep -qw freeze /sys/power/state 2>/dev/null; then M=freeze; else M=mem; fi
+              logger -t cheip-autosuspend "suspend ($M, mode=$MODE)"
               if ! echo "$M" > /sys/power/state 2>/dev/null; then
                   logger -t cheip-autosuspend "suspend gagal, coba lagi 60 detik"
                   sleep 60
                   continue
               fi
-              # baru bangun: beri waktu shell menerima tombol power sebelum cek lagi
-              sleep 8
+
+              [ -w /sys/class/rtc/rtc0/wakealarm ] && echo 0 > /sys/class/rtc/rtc0/wakealarm 2>/dev/null || true
+              HANDLED_FLAG_ID="$CUR_ID"
+
+              # Jeda 12 detik setelah bangun:
+              # - Jika tombol power ditekan user, shell menghapus $FLAG dan CPU kembali aktif.
+              # - Jika bangun dari RTC alarm (mode smart), beri waktu 12 detik untuk sinkronisasi notifikasi.
+              sleep 12
           done
           SUSPEOF
-            sudo chmod 755 "$R/usr/local/bin/cheip-autosuspend"
-            sudo tee "$R/etc/init.d/cheip-autosuspend" > /dev/null <<'INITEOF'
+          sudo chmod 755 "$R/usr/local/bin/cheip-autosuspend"
+          sudo tee "$R/etc/init.d/cheip-autosuspend" > /dev/null <<'INITEOF'
           #!/sbin/openrc-run
-          description="Suspend ke RAM setelah layar Cheip mati"
+          description="Smart power saving saat layar Cheip mati"
           command="/usr/local/bin/cheip-autosuspend"
           command_background=true
           pidfile="/run/cheip-autosuspend.pid"
           INITEOF
-            sudo chmod 755 "$R/etc/init.d/cheip-autosuspend"
-            sudo ln -sf /etc/init.d/cheip-autosuspend "$R/etc/runlevels/default/cheip-autosuspend"
-            echo "OK: cheip-autosuspend dipasang (delay ${IN_SUSPEND_DELAY}s)"
-          fi
+          sudo chmod 755 "$R/etc/init.d/cheip-autosuspend"
+          sudo ln -sf /etc/init.d/cheip-autosuspend "$R/etc/runlevels/default/cheip-autosuspend"
+          echo "OK: cheip-autosuspend dipasang (mode=${IN_AUTO_SUSPEND}, delay=${IN_SUSPEND_DELAY}s)"
 
           # Modul charger SMB358 (smb347-charger) dan fuel gauge CW2015
           if [ "$IN_PATCH_CHARGER" = "true" ]; then
