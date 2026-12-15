@@ -808,9 +808,23 @@ jobs:
               fi
             fi
           done
-          pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip \
-            || { sleep 60; pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip; } \
-            || { tail -n 120 "$WORK/log.txt"; exit 1; }
+          # Alpine edge kadang tidak konsisten sesaat (mis. so:libxml2.so.2 hilang saat soname naik)
+          # atau mirror CDN belum sinkron. Coba lagi beberapa kali dengan jeda dan segarkan index.
+          BUILD_OK=0
+          for try in 1 2 3 4; do
+            if pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip; then BUILD_OK=1; break; fi
+            [ "$try" = "4" ] && break
+            WAIT=$((try * 180))
+            echo "::warning::build percobaan $try gagal, tunggu ${WAIT} detik lalu segarkan index"
+            tail -n 25 "$WORK/log.txt" | grep -aE 'ERROR|unable to select|required by|no such package' | head -8 || true
+            sleep "$WAIT"
+            pmbootstrap update || true
+          done
+          if [ "$BUILD_OK" != "1" ]; then
+            echo "::error::build gagal setelah 4 percobaan. Kalau errornya 'unable to select packages' / 'no such package', itu repo Alpine edge yang sedang tidak konsisten: jalankan ulang beberapa jam lagi."
+            tail -n 120 "$WORK/log.txt"
+            exit 1
+          fi
 
       - name: Cek config kernel (charger/fuel gauge), hanya baca
         continue-on-error: true
