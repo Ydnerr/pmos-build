@@ -77,21 +77,27 @@ on:
         options: ["15", "30", "60", "120"]
         default: "30"
       wifi_fw_install:
-        description: "Pasang firmware WiFi rolex dari apk (hanya file lib/firmware; file lama dicadangkan ke /var/lib/cheip/fw-backup)"
+        description: "Pasang paket apk tambahan (firmware WiFi dll). Hanya file berprefix yang diizinkan; file lama dicadangkan ke /var/lib/cheip/fw-backup"
         required: false
         type: choice
         options: ["false", "true"]
         default: "false"
       wifi_fw_url:
-        description: "URL apk firmware (https, mirror resmi postmarketOS/nura)"
+        description: "URL apk (https), pisahkan dengan spasi kalau lebih dari satu"
         required: false
         type: string
-        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk"
-      wifi_fw_sha256:
-        description: "(Opsional) sha256 apk; kosong = hanya dicetak di log"
+        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk https://mirror.nura.eco/postmarketos/v26.06/aarch64/device-qcom-msm89x7-8-r0.apk"
+      apk_extract_prefixes:
+        description: "Prefix path yang dipasang dari apk, pisahkan spasi. Akhiran * = awalan nama. Default: hanya firmware WiFi (NV + wcnss), tanpa audio/adsp"
         required: false
         type: string
-        default: ""
+        default: "lib/firmware/postmarketos/wlan lib/firmware/postmarketos/wcnss*"
+      wifi_nv_replace_all:
+        description: "Ganti SEMUA file NV WiFi (*wlan_nv*) di image dengan NV rolex dari apk (aman: cadangan di /var/lib/cheip/fw-backup). Untuk NV bawaan milik HP lain (cedric/montana)"
+        required: false
+        type: choice
+        options: ["false", "true"]
+        default: "false"
       autosuspend_touch_rebind:
         description: "Nyalakan ulang driver touch setelah bangun dari suspend (kalau touch mati setelah layar mati lama). Hanya berlaku kalau auto_suspend=true"
         required: false
@@ -1424,43 +1430,75 @@ jobs:
           done
           sudo losetup -d "$LOOP"
 
-      - name: Firmware WiFi rolex dari apk (opsional)
+      - name: Paket apk tambahan (firmware WiFi dll, opsional)
         if: inputs.wifi_fw_install == 'true'
         continue-on-error: true
         env:
           IN_FW_URL: ${{ inputs.wifi_fw_url }}
-          IN_FW_SHA: ${{ inputs.wifi_fw_sha256 }}
+          IN_FW_PREFIXES: ${{ inputs.apk_extract_prefixes }}
+          IN_NV_REPLACE: ${{ inputs.wifi_nv_replace_all }}
         run: |
-          # Hanya mengekstrak file di lib/firmware (skrip pasang apk TIDAK dijalankan).
-          # File yang ditimpa dicadangkan ke /var/lib/cheip/fw-backup di rootfs.
-          case "$IN_FW_URL" in
-            https://*.apk) ;;
-            *) echo "::error::URL harus https dan berakhiran .apk"; exit 1 ;;
-          esac
-          curl -fL --retry 3 --connect-timeout 20 --max-time 180 -o /tmp/fw.apk "$IN_FW_URL" \
-            || { echo "::warning::download firmware gagal, dilewati"; exit 0; }
-          SHA=$(sha256sum /tmp/fw.apk | cut -d' ' -f1)
-          echo "sha256: $SHA"
-          if [ -n "$IN_FW_SHA" ] && [ "$IN_FW_SHA" != "$SHA" ]; then
-            echo "::error::sha256 tidak cocok (diharapkan $IN_FW_SHA)"; exit 1
+          # Hanya mengekstrak file yang path-nya diawali prefix yang diizinkan. Skrip pasang apk TIDAK
+          # dijalankan. File yang ditimpa dicadangkan ke /var/lib/cheip/fw-backup di rootfs.
+          # Prefix: direktori (mis. lib/firmware/postmarketos/wlan) atau awalan nama dengan * di akhir
+          # (mis. lib/firmware/postmarketos/wcnss*). Hanya akar yang ada di daftar putih ini yang boleh.
+          PFX_RE=""
+          for p in $IN_FW_PREFIXES; do
+            case "$p" in
+              /*|*..*|*[!A-Za-z0-9_./*-]*) echo "::error::prefix tidak valid: $p"; exit 1 ;;
+            esac
+            B="${p%\*}"
+            case "$B" in
+              *\**) echo "::error::tanda * hanya boleh di akhir prefix: $p"; exit 1 ;;
+            esac
+            case "$B" in
+              lib/firmware*|usr/lib/firmware*|etc/modprobe.d*|usr/lib/modprobe.d*|usr/share/alsa*|usr/share/deviceinfo*|etc/udev/rules.d*|usr/lib/udev/rules.d*) ;;
+              *) echo "::error::prefix di luar daftar yang diizinkan: $p"; exit 1 ;;
+            esac
+            case "$p" in
+              *\*) ITEM="$B" ;;
+              *) ITEM="${B%/}/" ;;
+            esac
+            ITEM=$(printf '%s' "$ITEM" | sed 's/\./\\./g')
+            PFX_RE="${PFX_RE:+$PFX_RE|}$ITEM"
+          done
+          [ -n "$PFX_RE" ] || { echo "::error::apk_extract_prefixes kosong"; exit 1; }
+          N=0
+          for URL in $IN_FW_URL; do
+            N=$((N+1))
+            case "$URL" in
+              https://*.apk) ;;
+              *) echo "::error::URL harus https dan berakhiran .apk: $URL"; exit 1 ;;
+            esac
+            curl -fL --retry 3 --connect-timeout 20 --max-time 180 -o "/tmp/fw$N.apk" "$URL" \
+              || { echo "::warning::download gagal: $URL"; continue; }
+            SHA=$(sha256sum "/tmp/fw$N.apk" | cut -d' ' -f1)
+            echo "[$N] $URL"
+            echo "sha256: $SHA"
+            echo "== .PKGINFO [$N] =="
+            tar -xzOf "/tmp/fw$N.apk" .PKGINFO 2>/dev/null | head -30 || true
+            tar -tvzf "/tmp/fw$N.apk" 2>/dev/null > "/tmp/fw$N.tv" || true
+            if grep -qE '^[lh]' "/tmp/fw$N.tv"; then
+              echo "::error::paket [$N] berisi symlink/hardlink, tidak diekstrak demi keamanan"
+              grep -E '^[lh]' "/tmp/fw$N.tv" | head -20
+              exit 1
+            fi
+            tar -tzf "/tmp/fw$N.apk" 2>/dev/null | grep -vE '^\.|/$' | grep -vE '(^|/)\.\.(/|$)' > "/tmp/fw$N.members" || true
+            grep -E "^($PFX_RE)" "/tmp/fw$N.members" > "/tmp/fw$N.list" || true
+            echo "== isi paket [$N]: $(wc -l < "/tmp/fw$N.members") file, cocok prefix: $(wc -l < "/tmp/fw$N.list") =="
+            head -80 "/tmp/fw$N.members" | sed 's/^/  /'
+            echo "-- yang akan dipasang [$N] --"
+            cat "/tmp/fw$N.list"
+          done
+          if ! cat /tmp/fw*.list 2>/dev/null | grep -q . && [ "$IN_NV_REPLACE" != "true" ]; then
+            echo "::warning::tidak ada file yang cocok prefix ($IN_FW_PREFIXES), tidak ada yang dipasang. Daftar isi ada di atas."
+            exit 0
           fi
-          echo "== .PKGINFO =="
-          tar -xzOf /tmp/fw.apk .PKGINFO 2>/dev/null | head -30 || true
-          tar -tvzf /tmp/fw.apk 2>/dev/null > /tmp/fw.tv || true
-          if grep -qE '^[lh]' /tmp/fw.tv; then
-            echo "::error::paket berisi symlink/hardlink, tidak diekstrak demi keamanan"
-            grep -E '^[lh]' /tmp/fw.tv | head -20
-            exit 1
-          fi
-          tar -tzf /tmp/fw.apk 2>/dev/null | grep -E '^(usr/)?lib/firmware/' | grep -vE '(^|/)\.\.(/|$)' | grep -v '/$' > /tmp/fw.list || true
-          echo "== file firmware yang akan dipasang =="
-          cat /tmp/fw.list
-          [ -s /tmp/fw.list ] || { echo "::warning::tidak ada file di lib/firmware, dilewati"; exit 0; }
           RD="$WORK/chroot_native/home/pmos/rootfs"
           IMG=$(sudo find "$RD" -maxdepth 1 -type f -name "$PMOS_DEVICE.img" | head -1)
           [ -z "$IMG" ] && IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
           if [ -z "$IMG" ]; then
-            echo "::warning::image rootfs tidak ketemu, firmware dilewati"
+            echo "::warning::image rootfs tidak ketemu, paket dilewati"
             exit 0
           fi
           R=/mnt/rootfs-fw
@@ -1477,31 +1515,73 @@ jobs:
             fi
           done
           if [ "$MOUNTED" != "1" ]; then
-            echo "::warning::partisi rootfs tidak ketemu, firmware dilewati"
+            echo "::warning::partisi rootfs tidak ketemu, paket dilewati"
             sudo losetup -d "$LOOP"
             exit 0
           fi
           # pastikan tujuan tidak keluar dari rootfs lewat symlink absolut
           BAD=0
-          while IFS= read -r f; do
-            case "$(realpath -m "$R/$f")" in
-              "$R"/*) ;;
-              *) echo "::error::tujuan keluar dari rootfs: $f"; BAD=1 ;;
-            esac
-          done < /tmp/fw.list
+          for L in /tmp/fw*.list; do
+            while IFS= read -r f; do
+              case "$(realpath -m "$R/$f")" in
+                "$R"/*) ;;
+                *) echo "::error::tujuan keluar dari rootfs: $f"; BAD=1 ;;
+              esac
+            done < "$L"
+          done
           if [ "$BAD" = "1" ]; then
             sudo umount "$R"; sudo losetup -d "$LOOP"; exit 1
           fi
           sudo mkdir -p "$R/var/lib/cheip/fw-backup"
-          while IFS= read -r f; do
-            if [ -e "$R/$f" ] || [ -L "$R/$f" ]; then
-              (cd "$R" && sudo cp -a --parents "$f" var/lib/cheip/fw-backup/)
-              echo "cadangan: $f"
+          for i in $(seq 1 "$N"); do
+            [ -s "/tmp/fw$i.list" ] || continue
+            while IFS= read -r f; do
+              if { [ -e "$R/$f" ] || [ -L "$R/$f" ]; } && [ ! -e "$R/var/lib/cheip/fw-backup/$f" ]; then
+                (cd "$R" && sudo cp -a --parents "$f" var/lib/cheip/fw-backup/)
+                echo "cadangan: $f"
+              fi
+            done < "/tmp/fw$i.list"
+            sudo tar -xzf "/tmp/fw$i.apk" -C "$R" --no-same-owner -T "/tmp/fw$i.list"
+            while IFS= read -r f; do sudo chmod a+r "$R/$f"; done < "/tmp/fw$i.list"
+            echo "OK: paket [$i] $(wc -l < "/tmp/fw$i.list") file dipasang"
+          done
+          if [ "$IN_NV_REPLACE" = "true" ]; then
+            NVSRC=""
+            for i in $(seq 1 "$N"); do
+              NVM=$(grep -E '(^|/)WCNSS_qcom_wlan_nv\.bin$' "/tmp/fw$i.members" 2>/dev/null | head -1)
+              if [ -n "$NVM" ]; then
+                tar -xzOf "/tmp/fw$i.apk" "$NVM" > /tmp/nvsrc.bin 2>/dev/null
+                [ -s /tmp/nvsrc.bin ] && { NVSRC=/tmp/nvsrc.bin; break; }
+              fi
+            done
+            if [ -z "$NVSRC" ]; then
+              echo "::warning::NV rolex (WCNSS_qcom_wlan_nv.bin) tidak ada di paket, penggantian NV dilewati"
+            else
+              echo "NV sumber: $(sha256sum /tmp/nvsrc.bin | cut -c1-64)"
+              sudo find "$R/lib/firmware" "$R/usr/lib/firmware" -iname '*wlan_nv*' \( -type f -o -type l \) 2>/dev/null > /tmp/nv.targets || true
+              if [ ! -s /tmp/nv.targets ]; then
+                echo "tidak ada NV di image, membuat lokasi bawaan wcn36xx"
+                sudo mkdir -p "$R/lib/firmware/wlan/prima"
+                echo "$R/lib/firmware/wlan/prima/WCNSS_qcom_wlan_nv.bin" > /tmp/nv.targets
+              fi
+              echo "== NV yang diganti =="
+              cat /tmp/nv.targets
+              while IFS= read -r t; do
+                case "$(realpath -m "$(dirname "$t")")" in
+                  "$R"/*) ;;
+                  *) echo "::error::NV di luar rootfs, dilewati: $t"; continue ;;
+                esac
+                rel="${t#"$R"/}"
+                if { [ -e "$t" ] || [ -L "$t" ]; } && [ ! -e "$R/var/lib/cheip/fw-backup/$rel" ] && [ ! -L "$R/var/lib/cheip/fw-backup/$rel" ]; then
+                  (cd "$R" && sudo cp -a --parents "$rel" var/lib/cheip/fw-backup/)
+                  echo "cadangan NV: $rel"
+                fi
+                sudo cp --remove-destination /tmp/nvsrc.bin "$t"
+                sudo chmod 644 "$t"
+              done < /tmp/nv.targets
+              echo "OK: NV rolex menggantikan $(wc -l < /tmp/nv.targets) file NV"
             fi
-          done < /tmp/fw.list
-          sudo tar -xzf /tmp/fw.apk -C "$R" --no-same-owner -T /tmp/fw.list
-          while IFS= read -r f; do sudo chmod a+r "$R/$f"; done < /tmp/fw.list
-          echo "OK: $(wc -l < /tmp/fw.list) file firmware dipasang"
+          fi
           sudo sync
           sudo umount "$R"
           sudo losetup -d "$LOOP"
