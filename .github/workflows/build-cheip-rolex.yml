@@ -76,6 +76,22 @@ on:
         type: choice
         options: ["15", "30", "60", "120"]
         default: "30"
+      wifi_fw_install:
+        description: "Pasang firmware WiFi rolex dari apk (hanya file lib/firmware; file lama dicadangkan ke /var/lib/cheip/fw-backup)"
+        required: false
+        type: choice
+        options: ["false", "true"]
+        default: "false"
+      wifi_fw_url:
+        description: "URL apk firmware (https, mirror resmi postmarketOS/nura)"
+        required: false
+        type: string
+        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk"
+      wifi_fw_sha256:
+        description: "(Opsional) sha256 apk; kosong = hanya dicetak di log"
+        required: false
+        type: string
+        default: ""
       autosuspend_touch_rebind:
         description: "Nyalakan ulang driver touch setelah bangun dari suspend (kalau touch mati setelah layar mati lama). Hanya berlaku kalau auto_suspend=true"
         required: false
@@ -773,7 +789,18 @@ jobs:
           pmbootstrap config device "$PMOS_DEVICE" || { tail -n 40 "$WORK/log.txt"; exit 1; }
           pmbootstrap config ui cheip
           for pk in cheip-shell postmarketos-ui-cheip; do
-            pmbootstrap checksum "$pk" || { echo "::error::checksum $pk"; tail -n 60 "$WORK/log.txt"; exit 1; }
+            if ! pmbootstrap checksum "$pk"; then
+              # pmbootstrap terbaru gagal menyalin APKBUILD dari chroot (Permission denied, file milik uid pmos).
+              # abuild sudah menulis sha512sums di chroot, jadi salin manual pakai sudo.
+              SRC="$WORK/chroot_native/home/pmos/build/APKBUILD"
+              if sudo grep -q '^sha512sums=' "$SRC" 2>/dev/null; then
+                sudo cp "$SRC" "$APORTS/cheip/$pk/APKBUILD"
+                sudo chown "$(id -u):$(id -g)" "$APORTS/cheip/$pk/APKBUILD"
+                echo "::warning::checksum $pk disalin manual (workaround permission)"
+              else
+                echo "::error::checksum $pk"; tail -n 60 "$WORK/log.txt"; exit 1
+              fi
+            fi
           done
           pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip \
             || { sleep 60; pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip; } \
@@ -1395,6 +1422,88 @@ jobs:
             fi
             sudo umount "$R"
           done
+          sudo losetup -d "$LOOP"
+
+      - name: Firmware WiFi rolex dari apk (opsional)
+        if: inputs.wifi_fw_install == 'true'
+        continue-on-error: true
+        env:
+          IN_FW_URL: ${{ inputs.wifi_fw_url }}
+          IN_FW_SHA: ${{ inputs.wifi_fw_sha256 }}
+        run: |
+          # Hanya mengekstrak file di lib/firmware (skrip pasang apk TIDAK dijalankan).
+          # File yang ditimpa dicadangkan ke /var/lib/cheip/fw-backup di rootfs.
+          case "$IN_FW_URL" in
+            https://*.apk) ;;
+            *) echo "::error::URL harus https dan berakhiran .apk"; exit 1 ;;
+          esac
+          curl -fL --retry 3 --connect-timeout 20 --max-time 180 -o /tmp/fw.apk "$IN_FW_URL" \
+            || { echo "::warning::download firmware gagal, dilewati"; exit 0; }
+          SHA=$(sha256sum /tmp/fw.apk | cut -d' ' -f1)
+          echo "sha256: $SHA"
+          if [ -n "$IN_FW_SHA" ] && [ "$IN_FW_SHA" != "$SHA" ]; then
+            echo "::error::sha256 tidak cocok (diharapkan $IN_FW_SHA)"; exit 1
+          fi
+          echo "== .PKGINFO =="
+          tar -xzOf /tmp/fw.apk .PKGINFO 2>/dev/null | head -30 || true
+          tar -tvzf /tmp/fw.apk 2>/dev/null > /tmp/fw.tv || true
+          if grep -qE '^[lh]' /tmp/fw.tv; then
+            echo "::error::paket berisi symlink/hardlink, tidak diekstrak demi keamanan"
+            grep -E '^[lh]' /tmp/fw.tv | head -20
+            exit 1
+          fi
+          tar -tzf /tmp/fw.apk 2>/dev/null | grep -E '^(usr/)?lib/firmware/' | grep -vE '(^|/)\.\.(/|$)' | grep -v '/$' > /tmp/fw.list || true
+          echo "== file firmware yang akan dipasang =="
+          cat /tmp/fw.list
+          [ -s /tmp/fw.list ] || { echo "::warning::tidak ada file di lib/firmware, dilewati"; exit 0; }
+          RD="$WORK/chroot_native/home/pmos/rootfs"
+          IMG=$(sudo find "$RD" -maxdepth 1 -type f -name "$PMOS_DEVICE.img" | head -1)
+          [ -z "$IMG" ] && IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
+          if [ -z "$IMG" ]; then
+            echo "::warning::image rootfs tidak ketemu, firmware dilewati"
+            exit 0
+          fi
+          R=/mnt/rootfs-fw
+          sudo mkdir -p "$R"
+          LOOP=$(sudo losetup -fP --show "$IMG")
+          sudo partprobe "$LOOP" 2>/dev/null || true
+          sleep 2
+          MOUNTED=0
+          for P in "${LOOP}"p*; do
+            [ -e "$P" ] || continue
+            if sudo mount "$P" "$R" 2>/dev/null; then
+              if [ -f "$R/etc/os-release" ]; then MOUNTED=1; break; fi
+              sudo umount "$R"
+            fi
+          done
+          if [ "$MOUNTED" != "1" ]; then
+            echo "::warning::partisi rootfs tidak ketemu, firmware dilewati"
+            sudo losetup -d "$LOOP"
+            exit 0
+          fi
+          # pastikan tujuan tidak keluar dari rootfs lewat symlink absolut
+          BAD=0
+          while IFS= read -r f; do
+            case "$(realpath -m "$R/$f")" in
+              "$R"/*) ;;
+              *) echo "::error::tujuan keluar dari rootfs: $f"; BAD=1 ;;
+            esac
+          done < /tmp/fw.list
+          if [ "$BAD" = "1" ]; then
+            sudo umount "$R"; sudo losetup -d "$LOOP"; exit 1
+          fi
+          sudo mkdir -p "$R/var/lib/cheip/fw-backup"
+          while IFS= read -r f; do
+            if [ -e "$R/$f" ] || [ -L "$R/$f" ]; then
+              (cd "$R" && sudo cp -a --parents "$f" var/lib/cheip/fw-backup/)
+              echo "cadangan: $f"
+            fi
+          done < /tmp/fw.list
+          sudo tar -xzf /tmp/fw.apk -C "$R" --no-same-owner -T /tmp/fw.list
+          while IFS= read -r f; do sudo chmod a+r "$R/$f"; done < /tmp/fw.list
+          echo "OK: $(wc -l < /tmp/fw.list) file firmware dipasang"
+          sudo sync
+          sudo umount "$R"
           sudo losetup -d "$LOOP"
 
       - name: WiFi otomatis dan sshd di rootfs
