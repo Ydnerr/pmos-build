@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "Channel pmaports (edge = main)"
+        description: "Channel pmaports (edge = main). v25.12/v25.06 = kernel 6.x, untuk tes WiFi"
         required: false
         type: choice
-        options: ["edge", "v26.06"]
+        options: ["edge", "v26.06", "v25.12", "v25.06"]
         default: "edge"
       device:
         description: "Device pmbootstrap (generic msm89x7, dipakai rolex)"
@@ -61,7 +61,7 @@ on:
         required: false
         type: choice
         options: ["focaltech,ft5426", "edt,edt-ft5506", "edt,edt-ft5406", "edt,edt-ft5306"]
-        default: "focaltech,ft5426"
+        default: "edt,edt-ft5306"
       touch_ic:
         description: "IC touch yang DIPAKAI (node satunya di-disable biar GPIO_64 tidak rebutan)"
         required: false
@@ -112,8 +112,15 @@ jobs:
           echo "default branch: $DEF, dipakai: $BRANCH"
           git -C "$PM" fetch origin "$DEF"
           if [ "$BRANCH" != "$DEF" ]; then
+            if ! git -C "$PM" rev-parse --verify -q "origin/$BRANCH" > /dev/null; then
+              echo "::error::branch $BRANCH tidak ada di pmaports Nura. Branch yang tersedia:"
+              git -C "$PM" branch -r | grep -E 'v[0-9]{2}\.[0-9]{2}' || git -C "$PM" branch -r
+              exit 1
+            fi
             git -C "$PM" checkout -B "$BRANCH" "origin/$BRANCH"
           fi
+          echo "== versi kernel msm89x7 di channel ini =="
+          grep -h '^pkgver=' "$PM"/device/*/linux-postmarketos-qcom-msm89x7/APKBUILD 2>/dev/null || echo "APKBUILD kernel msm89x7 tidak ketemu"
           echo "== branch =="; git -C "$PM" branch -a | head -20
           echo "== channels.cfg (origin/main) =="
           git -C "$PM" show "origin/$DEF:channels.cfg" | head -30 || true
@@ -200,23 +207,25 @@ jobs:
 
           MOUNTED=0
           BOOT_MOUNTED=0
-          for P in "${LOOP}"p*; do
+          ROOT_PART=""
+          for P in "${LOOP}"p* "$LOOP"; do
             [ -e "$P" ] || continue
             if [ "$MOUNTED" != "1" ] && sudo mount "$P" "$R" 2>/dev/null; then
               if [ -f "$R/etc/os-release" ]; then
                 echo "rootfs ada di $P"
                 MOUNTED=1
-                continue
+                ROOT_PART="$P"
+                break
               fi
               sudo umount "$R"
             fi
           done
 
+          # Partisi boot = partisi lain yang berisi .dtb. Partisi rootfs wajib dilewati: kalau ikut
+          # di-mount ke $B, yang ter-patch DTB di /boot rootfs, bukan DTB yang dibaca lk2nd.
           for P in "${LOOP}"p*; do
             [ -e "$P" ] || continue
-            if mountpoint -q "$P" 2>/dev/null; then
-              continue
-            fi
+            [ "$P" = "$ROOT_PART" ] && continue
             if sudo mount "$P" "$B" 2>/dev/null; then
               if sudo find "$B" -maxdepth 4 -name '*.dtb' 2>/dev/null | grep -q .; then
                 echo "boot partition ada di $P"
@@ -451,6 +460,8 @@ jobs:
               sudo rm -f "${DTB}.bak"
             done
             echo "Total DTB ter-patch: $PATCHED_COUNT"
+            [ "$PATCHED_COUNT" -eq 0 ] && echo "::warning::tidak ada DTB rolex yang ter-patch, touch kemungkinan masih rebutan GPIO_64"
+            [ "$BOOT_MOUNTED" != "1" ] && echo "::warning::partisi boot tidak ketemu, DTB yang dibaca lk2nd mungkin tidak ter-patch"
           fi
 
           # Deteksi init system dari target symlink /sbin/init (paling akurat).
@@ -719,14 +730,6 @@ jobs:
           fi
           sudo umount "$R"
           sudo losetup -d "$LOOP"
-
-      - name: Rebuild initramfs jika DTB dipatch
-        if: inputs.patch_touch_dtb == 'true'
-        env:
-          IN_DEVICE: ${{ inputs.device }}
-        run: |
-          pmbootstrap chroot --suffix="rootfs_${IN_DEVICE}" -- mkinitfs || true
-          pmbootstrap chroot --suffix="native" -- mkinitfs || true
 
       - name: Export hasil
         run: |
