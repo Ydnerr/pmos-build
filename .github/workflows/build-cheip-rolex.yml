@@ -86,7 +86,7 @@ on:
         description: "URL apk (https), pisahkan dengan spasi kalau lebih dari satu"
         required: false
         type: string
-        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk https://mirror.nura.eco/postmarketos/v26.06/aarch64/device-qcom-msm89x7-8-r0.apk"
+        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk"
       apk_extract_prefixes:
         description: "Prefix path yang dipasang dari apk, pisahkan spasi. Akhiran * = awalan nama. Default: hanya firmware WiFi (NV + wcnss), tanpa audio/adsp"
         required: false
