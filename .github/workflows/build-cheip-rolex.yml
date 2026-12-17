@@ -85,7 +85,7 @@ on:
         description: "URL apk (https), pisahkan dengan spasi kalau lebih dari satu"
         required: false
         type: string
-        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk https://mirror.nura.eco/postmarketos/v26.06/aarch64/device-qcom-msm89x7-8-r0.apk"
+        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk"
       apk_extract_prefixes:
         description: "Prefix path yang dipasang dari apk, pisahkan spasi. Akhiran * = awalan nama. Default: hanya NV WiFi (wcnss berasal dari partisi modem HP lewat msm-firmware-loader, adsp = audio, jadi tidak ikut)"
         required: false
@@ -1722,10 +1722,16 @@ jobs:
             echo "== .PKGINFO [$N] =="
             tar -xzOf "/tmp/fw$N.apk" .PKGINFO 2>/dev/null | head -30 || true
             tar -tvzf "/tmp/fw$N.apk" 2>/dev/null > "/tmp/fw$N.tv" || true
-            if grep -qE '^[lh]' "/tmp/fw$N.tv"; then
-              echo "::error::paket [$N] berisi symlink/hardlink, tidak diekstrak demi keamanan"
-              grep -E '^[lh]' "/tmp/fw$N.tv" | head -20
+            # Symlink/hardlink hanya ditolak kalau ada di path yang akan dipasang. Di luar prefix
+            # (mis. usr/share/deviceinfo di paket device) cukup diabaikan karena tidak diekstrak.
+            awk '/^[lh]/ { print $6 }' "/tmp/fw$N.tv" > "/tmp/fw$N.links"
+            if grep -qE "^($PFX_RE)" "/tmp/fw$N.links"; then
+              echo "::error::paket [$N] berisi symlink/hardlink di path yang akan dipasang, tidak diekstrak demi keamanan"
+              grep -E "^($PFX_RE)" "/tmp/fw$N.links" | head -20
               exit 1
+            elif [ -s "/tmp/fw$N.links" ]; then
+              echo "::notice::paket [$N] punya symlink di luar prefix, diabaikan (tidak diekstrak):"
+              head -10 "/tmp/fw$N.links" | sed 's/^/  /'
             fi
             tar -tzf "/tmp/fw$N.apk" 2>/dev/null | grep -vE '^\.|/$' | grep -vE '(^|/)\.\.(/|$)' > "/tmp/fw$N.members" || true
             grep -E "^($PFX_RE)" "/tmp/fw$N.members" > "/tmp/fw$N.list" || true
