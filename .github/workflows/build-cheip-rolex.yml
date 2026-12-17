@@ -664,6 +664,7 @@ jobs:
       - name: Kernel msm89x7 dengan patch WiFi wcn36xx (opsional, lama)
         env:
           IN_WCN_PATCH: ${{ inputs.wcn36xx_patch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           pmbootstrap config device "$PMOS_DEVICE"
           # Kernel dibuild dari source pmaports dengan patch kecil di driver wcn36xx, lalu dipakai
@@ -764,14 +765,30 @@ jobs:
             esac
             if [ -s "$DIST/$name" ]; then echo "sudah ada di cache: $name"; continue; fi
             ok=0
-            for wait in 0 60 120 240 480; do
+            # Cadangan tanpa 429: release "kernel-src" di repo workflow ini. Nama file boleh
+            # persis "$name" atau nama bawaan download GitHub (mis. linux-7.1.3-r1.tar.gz).
+            TAG="${url##*/}"; TAG="${TAG%.tar.gz}"; TAG="${TAG#v}"
+            RD=$(mktemp -d)
+            if gh release download kernel-src -R "$GITHUB_REPOSITORY" -D "$RD" -p "$name" 2>/dev/null \
+               || gh release download kernel-src -R "$GITHUB_REPOSITORY" -D "$RD" -p "*${TAG}*.tar.gz" 2>/dev/null; then
+              f=$(ls "$RD"/*.tar.gz | head -1)
+              if [ -n "$f" ] && gzip -t "$f"; then
+                sudo mv "$f" "$DIST/$name"; ok=1
+                echo "OK: $name dari release kernel-src ($(basename "$f"))"
+              else
+                echo "::warning::file di release kernel-src rusak atau kosong, coba GitHub langsung"
+              fi
+            else
+              echo "release kernel-src tidak ada (atau tanpa file $TAG), download langsung dari GitHub"
+            fi
+            [ "$ok" = 1 ] || for wait in 0 60 120 240 480; do
               [ "$wait" -gt 0 ] && { echo "tunggu ${wait} detik lalu coba lagi"; sleep "$wait"; }
               if sudo curl -fL --retry 3 --retry-delay 30 --retry-all-errors -o "$DIST/$name.part" "$url"; then
                 sudo mv "$DIST/$name.part" "$DIST/$name"; ok=1; break
               fi
             done
             if [ "$ok" != 1 ]; then
-              echo "::error::gagal mengunduh $url (GitHub membatasi unduhan, 429). Jalankan ulang workflow beberapa saat lagi."
+              echo "::error::gagal mengunduh $url (GitHub membatasi unduhan, 429). Jalankan ulang nanti, atau upload file itu ke release 'kernel-src' di repo ini."
               exit 1
             fi
             sudo chmod a+r "$DIST/$name"
@@ -1044,7 +1061,9 @@ jobs:
           ls -la kernel-wcn36xx/
           ls kernel-wcn36xx/*.apk > /dev/null || { echo "::error::artifact kernel-wcn36xx tanpa .apk"; exit 1; }
           # paket kernel ditandatangani kunci pmbootstrap job kernel: kunci publiknya dipercaya di sini
-          cp kernel-wcn36xx/*.rsa.pub "$WORK/config_apk_keys/"
+          sudo mkdir -p "$WORK/config_apk_keys"
+          sudo cp kernel-wcn36xx/*.rsa.pub "$WORK/config_apk_keys/"
+          sudo chmod 644 "$WORK/config_apk_keys/"*.rsa.pub
           REPO="$WORK/packages/edge/aarch64"
           sudo mkdir -p "$REPO"
           sudo cp kernel-wcn36xx/*.apk "$REPO/"
