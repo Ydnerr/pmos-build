@@ -335,6 +335,76 @@ jobs:
           print("patch baterai OK")
           PYEOF
 
+      - name: Volume speaker rolex (RX2, bukan RX3 Lumia)
+        run: |
+          # rolex: speaker = penguat AW8738 yang diumpan HPHR (RX2). Jalur RX3
+          # (speaker Lumia) tidak dipakai. Slider mengatur RX1/RX2; batas atas
+          # +20 dB untuk speaker, -4 dB kalau headphone tercolok (telinga aman).
+          python3 - <<'PYEOF'
+          p = "shell/src/system.rs"
+          s = open(p, encoding="utf-8").read()
+
+          def rep(old, new):
+              global s
+              assert s.count(old) == 1, "anchor tidak ketemu: " + old[:60]
+              s = s.replace(old, new)
+
+          rep("const SPK_TOP_DB: i32 = -12;\n",
+              "const SPK_TOP_DB: i32 = -12;\n" + """
+          /// Xiaomi Redmi 4A (rolex): the speaker is an AW8738 amplifier fed from
+          /// HPHR (RX2); RX3 is not used. Headphones share RX1/RX2, so the top of the
+          /// slider is high only while no headphones are plugged in
+          const ROLEX_SPK_TOP_DB: i32 = 20;
+
+          fn rolex_card() -> bool {
+              std::fs::read("/proc/device-tree/compatible")
+                  .map(|c| c.windows(12).any(|w| w == b"xiaomi,rolex"))
+                  .unwrap_or(false)
+          }
+
+          /// Top of the slider on rolex: unknown jack state counts as headphones
+          fn rolex_top_db() -> i32 {
+              let out = Command::new("amixer")
+                  .args(["-c", "0", "cget", "iface=CARD,name=Headphone Jack"])
+                  .output();
+              match out {
+                  Ok(o) if o.status.success() => {
+                      let t = String::from_utf8_lossy(&o.stdout);
+                      if t.contains("values=off") { ROLEX_SPK_TOP_DB } else { HP_TOP_DB }
+                  }
+                  _ => HP_TOP_DB,
+              }
+          }
+          """)
+
+          rep("""    let ctl = mixer_control()?;
+              if ctl.starts_with("RX4 Digital") || ctl.starts_with("RX3 Digital") {
+                  // Codec digital gain (WCD9306/9302)""",
+              """    let ctl = mixer_control()?;
+              if ctl.starts_with("RX3 Digital") && rolex_card() {
+                  let out = Command::new("amixer").args(["get", "RX2 Digital"]).output().ok()?;
+                  return parse_db(&String::from_utf8_lossy(&out.stdout)).map(|db| db_to_level(db - rolex_top_db() as f32));
+              }
+              if ctl.starts_with("RX4 Digital") || ctl.starts_with("RX3 Digital") {
+                  // Codec digital gain (WCD9306/9302)""")
+
+          rep("""    let Some(ctl) = mixer_control() else { return };
+              if ctl.starts_with("RX4 Digital") || ctl.starts_with("RX3 Digital") {""",
+              """    let Some(ctl) = mixer_control() else { return };
+              if ctl.starts_with("RX3 Digital") && rolex_card() {
+                  let raw = level_to_db(v);
+                  let d = if raw <= -84 { -84 } else { raw + rolex_top_db() };
+                  for c in ["RX1 Digital", "RX2 Digital"] {
+                      run("amixer", &["-q", "--", "set", c, &format!("{d}dB")]);
+                  }
+                  return;
+              }
+              if ctl.starts_with("RX4 Digital") || ctl.starts_with("RX3 Digital") {""")
+
+          open(p, "w", encoding="utf-8").write(s)
+          print("patch volume rolex OK")
+          PYEOF
+
       - name: Diagnosa controller.rs (sebelum patch galeri)
         run: |
           grep -n 'SYSTEM_APPS' shell/src/controller.rs | head
@@ -2017,6 +2087,39 @@ jobs:
           if [ -f "$R/etc/ssh/sshd_config" ]; then
             printf '\nPort 2222\nPasswordAuthentication yes\n' | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
           fi
+
+          # Audio rolex: jalur speaker (UCM HiFi + Speaker) dinyalakan sekali tiap boot,
+          # Cheip tidak punya sound server yang melakukannya. Penjaga headphone: speaker
+          # boleh sampai +20 dB, jadi begitu headphone dicolok RX1/RX2 diturunkan ke -4 dB.
+          sudo mkdir -p "$R/etc/local.d"
+          sudo tee "$R/etc/local.d/rolex-audio.start" > /dev/null <<'AUDEOF'
+          #!/bin/sh
+          # Cheip OS rolex: route the sound card to the speaker (UCM), once per boot
+          i=0
+          while [ $i -lt 15 ]; do
+          	grep -q xiaomi-rolex /proc/asound/cards 2>/dev/null && break
+          	i=$((i + 1)); sleep 2
+          done
+          alsaucm -c xiaomi-rolex set _verb HiFi set _enadev Speaker > /var/log/cheip-rolex-audio.txt 2>&1
+          # headphones in: RX1/RX2 not above -4 dB (the speaker top is +20 dB)
+          guard() {
+          	amixer -c 0 cget "iface=CARD,name=Headphone Jack" 2>/dev/null | grep -q "values=on" || return 0
+          	for c in "RX1 Digital" "RX2 Digital"; do
+          		db=$(amixer get "$c" 2>/dev/null | sed -n 's/.*\[\(-\{0,1\}[0-9.]*\)dB\].*/\1/p' | head -n 1)
+          		[ -n "$db" ] && awk "BEGIN { exit !($db > -4) }" && amixer -q -- set "$c" -4dB
+          	done
+          }
+          (
+          	guard
+          	alsactl monitor hw:0 2>/dev/null | while read -r l; do
+          		case "$l" in *"Headphone Jack"*) guard ;; esac
+          	done
+          ) > /dev/null 2>&1 &
+          exit 0
+          AUDEOF
+          sudo chmod 755 "$R/etc/local.d/rolex-audio.start"
+          [ -e "$R/etc/init.d/local" ] && sudo ln -sf /etc/init.d/local "$R/etc/runlevels/default/local"
+          echo "audio rolex: local.d/rolex-audio.start dipasang"
 
           # Bluetooth: tampil sebagai smartphone (major/minor class), bukan perangkat audio.
           sudo mkdir -p "$R/etc/bluetooth"
