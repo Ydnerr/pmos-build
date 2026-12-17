@@ -896,8 +896,10 @@ jobs:
           HELPER_CASE = r'''@bt-send)
           @@# Files to a paired device over Bluetooth (OBEX Object Push): a private
           @@# obexd (server plugins off, so it does not clash with the user's obexd
-          @@# that receives files) in its own D-Bus session, driven with gdbus.
-          @@# bt-send MAC FILE...  Log: /tmp/cheip-btsend.log
+          @@# that receives files) in its own D-Bus session, driven by one python
+          @@# process (obexd drops a session when its creator leaves the bus, so
+          @@# one-shot gdbus calls cannot work). bt-send MAC FILE...
+          @@# Log: /tmp/cheip-btsend.log
           @@mac="${2:-}"
           @@shift 2 2>/dev/null || exit 2
           @@echo "$mac" | grep -qE '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$' || exit 2
@@ -911,48 +913,96 @@ jobs:
           @@@if [ -n "$o" ] && [ -x "$o" ]; then OBEXD="$o"; break; fi
           @@done
           @@[ -n "$OBEXD" ] || { echo "obexd missing: apk add bluez-obexd" > /tmp/cheip-btsend.log; exit 3; }
-          @@command -v gdbus >/dev/null 2>&1 || { echo "gdbus missing: apk add glib" > /tmp/cheip-btsend.log; exit 3; }
+          @@python3 -c 'import dbus, gi' 2>/dev/null || { echo "python D-Bus missing: apk add py3-dbus py3-gobject3" > /tmp/cheip-btsend.log; exit 3; }
           @@rfkill unblock bluetooth 2>/dev/null; timeout 8 bluetoothctl power on >/dev/null 2>&1
+          @@cat > /tmp/cheip-btsend.py <<'PYBT'
+          #!/usr/bin/env python3
+          # Cheip rolex: send files over Bluetooth (OBEX Object Push) through obexd.
+          # One process keeps the session: obexd drops a session as soon as the
+          # D-Bus client that created it goes away.
+          # Usage: cheip-btsend.py MAC FILE...   (exit 0 = every file sent)
+          import sys
+          import dbus
+          import dbus.mainloop.glib
+          from gi.repository import GLib
+
+          if len(sys.argv) < 3:
+              print("usage: cheip-btsend.py MAC FILE...", file=sys.stderr)
+              sys.exit(2)
+          mac, files = sys.argv[1], sys.argv[2:]
+
+          dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+          bus = dbus.SessionBus()
+          client = dbus.Interface(bus.get_object("org.bluez.obex", "/org/bluez/obex"),
+                                  "org.bluez.obex.Client1")
+          loop = GLib.MainLoop()
+          state = {"status": None}
+
+
+          def changed(iface, props, invalidated, path=None):
+              st = props.get("Status")
+              if st is not None and path == state.get("transfer"):
+                  print("status %s: %s" % (path, st), flush=True)
+                  if st in ("complete", "error"):
+                      state["status"] = str(st)
+                      loop.quit()
+
+
+          bus.add_signal_receiver(changed, dbus_interface="org.freedesktop.DBus.Properties",
+                                  signal_name="PropertiesChanged", bus_name="org.bluez.obex",
+                                  path_keyword="path")
+
+          try:
+              session = client.CreateSession(mac, {"Target": "opp"}, timeout=60)
+          except dbus.DBusException as e:
+              print("CreateSession failed: %s" % e, flush=True)
+              sys.exit(5)
+          print("session:", session, flush=True)
+          opp = dbus.Interface(bus.get_object("org.bluez.obex", session), "org.bluez.obex.ObjectPush1")
+
+          rc = 0
+          for f in files:
+              try:
+                  transfer, props = opp.SendFile(f, timeout=60)
+              except dbus.DBusException as e:
+                  print("SendFile %s failed: %s" % (f, e), flush=True)
+                  rc = 6
+                  break
+              print("send %s -> %s" % (f, transfer), flush=True)
+              state.update(transfer=str(transfer), status=None)
+              if str(props.get("Status", "")) in ("complete", "error"):
+                  state["status"] = str(props["Status"])
+              else:
+                  # 10 minutes per file at most (the other phone has to accept it)
+                  timer = GLib.timeout_add_seconds(600, loop.quit)
+                  loop.run()
+                  GLib.source_remove(timer) if state["status"] else None
+              print("result %s: %s" % (f, state["status"] or "timeout"), flush=True)
+              if state["status"] != "complete":
+                  rc = 7
+                  break
+
+          try:
+              client.RemoveSession(session)
+          except dbus.DBusException:
+              pass
+          sys.exit(rc)
+          PYBT
           @@cat > /tmp/cheip-btsend.sh <<'BTEOF'
           OBEXD="$1"; shift
           LOG=/tmp/cheip-btsend.log
-          MON=/tmp/cheip-btsend.mon
-          : > "$LOG"; : > "$MON"
+          : > "$LOG"
           "$OBEXD" -n -d -P '*' >>"$LOG" 2>&1 &
           OD=$!
-          G="gdbus call --session --dest org.bluez.obex"
           i=0
-          until $G --object-path /org/bluez/obex --method org.freedesktop.DBus.Introspectable.Introspect >/dev/null 2>&1; do
+          until gdbus call --session --dest org.bluez.obex --object-path /org/bluez/obex --method org.freedesktop.DBus.Introspectable.Introspect >/dev/null 2>&1; do
             i=$((i+1))
             if [ $i -ge 20 ]; then echo "obexd did not start" >>"$LOG"; kill $OD 2>/dev/null; exit 4; fi
             sleep 0.5
           done
-          gdbus monitor --session --dest org.bluez.obex >"$MON" 2>&1 &
-          MP=$!
-          S=$($G --object-path /org/bluez/obex --method org.bluez.obex.Client1.CreateSession "$BT_MAC" "{'Target': <'opp'>}" 2>>"$LOG" | sed -n "s/.*objectpath '\([^']*\)'.*/\1/p")
-          echo "session: $S" >>"$LOG"
-          rc=0
-          if [ -z "$S" ]; then
-            rc=5
-          else
-            k=0
-            for f in "$@"; do
-              T=$($G --object-path "$S" --method org.bluez.obex.ObjectPush1.SendFile "$f" 2>>"$LOG" | sed -n "s/^(objectpath '\([^']*\)'.*/\1/p")
-              echo "send $f -> $T" >>"$LOG"
-              if [ -z "$T" ]; then rc=6; break; fi
-              k=$((k+1)); t=0; st=""
-              while [ $t -lt 1200 ]; do
-                [ "$(grep -c "'Status': <'complete'>" "$MON")" -ge $k ] && { st=complete; break; }
-                grep -q "'Status': <'error'>" "$MON" && { st=error; break; }
-                sleep 0.5; t=$((t+1))
-              done
-              echo "status $f: ${st:-timeout}" >>"$LOG"
-              [ "$st" = complete ] || { rc=7; break; }
-            done
-            $G --object-path /org/bluez/obex --method org.bluez.obex.Client1.RemoveSession "$S" >/dev/null 2>&1
-          fi
-          cat "$MON" >>"$LOG"
-          kill $MP $OD 2>/dev/null
+          python3 /tmp/cheip-btsend.py "$BT_MAC" "$@" >>"$LOG" 2>&1
+          rc=$?
+          kill $OD 2>/dev/null
           exit $rc
           BTEOF
           @@BT_MAC="$mac" timeout 900 dbus-run-session -- sh /tmp/cheip-btsend.sh "$OBEXD" "$@"
@@ -1146,7 +1196,7 @@ jobs:
 
       - name: Install image
         run: |
-          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib \
+          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib,py3-dbus,py3-gobject3 \
             || { tail -n 150 "$WORK/log.txt"; exit 1; }
 
       - name: Patch DTB touchscreen rolex (GPIO_64 rebutan FocalTech vs Goodix)
