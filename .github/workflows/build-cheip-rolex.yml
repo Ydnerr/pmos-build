@@ -46,18 +46,12 @@ on:
         type: choice
         options: ["focaltech", "goodix"]
         default: "focaltech"
-      patch_mdp_gpu:
-        description: "Patch cheip-session agar msm8917 memakai backend GPU MDP (linuxkms-skia-mdp)"
+      wcn36xx_patch:
+        description: "Build kernel sendiri dengan patch WiFi wcn36xx (build jauh lebih lama). btc-ra = BTC_EXECUTION_MODE 2 + DYNAMIC_RA_START_RATE 0 (fix packet loss WCN3610 di LKML)"
         required: false
         type: choice
-        options: ["true", "false"]
-        default: "false"
-      gpu_ui_off:
-        description: "Matikan GPU UI (/var/lib/cheip/gpu-ui-off, paksa software renderer)"
-        required: false
-        type: choice
-        options: ["true", "false"]
-        default: "false"
+        options: ["none", "btc-ra", "btc-ra-no-ampdu", "no-rx-ampdu"]
+        default: "none"
       rolex_shell_env:
         description: "Pasang /var/lib/cheip/shell.env untuk rolex (layar DRM msm, tanpa backend *-mdp, skala 2x)"
         required: false
@@ -76,6 +70,11 @@ on:
         type: choice
         options: ["15", "30", "60", "120"]
         default: "30"
+      drop_depends:
+        description: "Buang paket dari depends APKBUILD (spasi, boleh pola *). Pakai kalau repo Alpine edge rusak (so:libxml2.so.2): gst-plugins-bad gst-plugins-good librsvg* ffmpeg* yt-dlp"
+        required: false
+        type: string
+        default: ""
       wifi_fw_install:
         description: "Pasang paket apk tambahan (firmware WiFi dll). Hanya file berprefix yang diizinkan; file lama dicadangkan ke /var/lib/cheip/fw-backup"
         required: false
@@ -86,12 +85,12 @@ on:
         description: "URL apk (https), pisahkan dengan spasi kalau lebih dari satu"
         required: false
         type: string
-        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk"
+        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk https://mirror.nura.eco/postmarketos/v26.06/aarch64/device-qcom-msm89x7-8-r0.apk"
       apk_extract_prefixes:
-        description: "Prefix path yang dipasang dari apk, pisahkan spasi. Akhiran * = awalan nama. Default: hanya firmware WiFi (NV + wcnss), tanpa audio/adsp"
+        description: "Prefix path yang dipasang dari apk, pisahkan spasi. Akhiran * = awalan nama. Default: hanya NV WiFi (wcnss berasal dari partisi modem HP lewat msm-firmware-loader, adsp = audio, jadi tidak ikut)"
         required: false
         type: string
-        default: "lib/firmware/postmarketos/wlan lib/firmware/postmarketos/wcnss*"
+        default: "lib/firmware/postmarketos/wlan"
       wifi_nv_replace_all:
         description: "Ganti SEMUA file NV WiFi (*wlan_nv*) di image dengan NV rolex dari apk (aman: cadangan di /var/lib/cheip/fw-backup). Untuk NV bawaan milik HP lain (cedric/montana)"
         required: false
@@ -787,9 +786,33 @@ jobs:
           sudo chown -R 12345:12345 "$WORK/config_abuild"
 
       - name: Paket Cheip OS
+        env:
+          IN_DROP_DEPENDS: ${{ inputs.drop_depends }}
         run: |
           mkdir -p "$APORTS/cheip"
           cp -r packaging/cheip-shell packaging/postmarketos-ui-cheip "$APORTS/cheip/"
+          if [ -n "$IN_DROP_DEPENDS" ]; then
+            # Buang paket tertentu dari depends/makedepends (repo edge sedang rusak). Fitur yang bergantung
+            # padanya (mis. plugin GStreamer) hilang di image sampai dipasang lagi: apk add <paket>.
+            python3 - "$IN_DROP_DEPENDS" "$APORTS/cheip/cheip-shell/APKBUILD" "$APORTS/cheip/postmarketos-ui-cheip/APKBUILD" <<'PYEOF'
+          import re, sys, fnmatch
+          pats = sys.argv[1].split()
+          for path in sys.argv[2:]:
+              s = open(path, encoding="utf-8").read()
+              name = path.split("/")[-2]
+
+              def fix(m):
+                  toks = m.group(2).split()
+                  keep = [t for t in toks if not any(fnmatch.fnmatch(t, p) for p in pats)]
+                  drop = [t for t in toks if t not in keep]
+                  if drop:
+                      print("%s: %s dibuang: %s" % (name, m.group(1).rstrip("="), " ".join(drop)))
+                  return m.group(1) + '"' + " ".join(keep) + '"'
+
+              s2 = re.sub(r'^((?:make)?depends=)"([^"]*)"', fix, s, flags=re.M)
+              open(path, "w", encoding="utf-8").write(s2)
+          PYEOF
+          fi
           git archive --format=tar.gz --prefix="cheip-os-$VER/" -o "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" HEAD
           cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
           pmbootstrap config device "$PMOS_DEVICE" || { tail -n 40 "$WORK/log.txt"; exit 1; }
@@ -840,6 +863,102 @@ jobs:
           fi
           echo "== patch kernel =="
           find "$APORTS" "$WORK/cache_git" -path '*qcom-msm89x7*' -name '*.patch' 2>/dev/null | head -30
+
+      - name: Kernel msm89x7 dengan patch WiFi wcn36xx (opsional, lama)
+        if: inputs.wcn36xx_patch != 'none'
+        env:
+          IN_WCN_PATCH: ${{ inputs.wcn36xx_patch }}
+        run: |
+          # Kernel dibuild dari source pmaports dengan patch kecil di driver wcn36xx, lalu dipakai
+          # oleh "Install image" (pkgrel dinaikkan supaya menang dari kernel di repo).
+          KAPK=$(find "$APORTS" -type f -path '*/linux-postmarketos-qcom-msm89x7/APKBUILD' | head -1)
+          [ -n "$KAPK" ] || { echo "::error::APKBUILD kernel msm89x7 tidak ketemu"; exit 1; }
+          KDIR=$(dirname "$KAPK")
+          echo "kernel: $KDIR"; grep -E '^(pkgver|pkgrel)=' "$KAPK"
+
+          # Skrip ini dijalankan dari prepare() di dalam source kernel (cwd = builddir)
+          cat > "$KDIR/cheip-wcn36xx.sh" <<'SHEOF'
+          #!/bin/sh
+          set -e
+          MODE="$1"
+          D=drivers/net/wireless/ath/wcn36xx
+
+          btc_ra() {
+          	# Tabel konfigurasi default (dipakai WCN3620) di smd.c:
+          	#   ENABLE_DYNAMIC_RA_START_RATE 133 -> 0 (seperti driver prima downstream)
+          	#   BTC_EXECUTION_MODE -> 2 (PTA_ONLY), firmware tidak lagi kirim event BTC (SMD 312)
+          	# Sumber: seri "wifi: wcn36xx: Add support for WCN3610" (LKML, Maret 2026).
+          	F=$D/smd.c
+          	grep -q 'WCN36XX_HAL_CFG_BTC_EXECUTION_MODE' $D/hal.h
+          	grep -q 'WCN36XX_HAL_CFG_ENABLE_DYNAMIC_RA_START_RATE' $D/hal.h
+          	grep -q '^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\] = {' "$F"
+          	awk '
+          	/^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\] = \{/ { t = 1 }
+          	t && /WCN36XX_CFG_VAL\(ENABLE_DYNAMIC_RA_START_RATE,/ { sub(/ENABLE_DYNAMIC_RA_START_RATE,[ \t]*[0-9]+/, "ENABLE_DYNAMIC_RA_START_RATE, 0"); ra = 1 }
+          	t && /WCN36XX_CFG_VAL\(BTC_EXECUTION_MODE,/ { sub(/BTC_EXECUTION_MODE,[ \t]*[0-9]+/, "BTC_EXECUTION_MODE, 2"); btc = 1 }
+          	t && /^};/ {
+          		if (!ra) print "\tWCN36XX_CFG_VAL(ENABLE_DYNAMIC_RA_START_RATE, 0), /* cheip rolex */"
+          		if (!btc) print "\tWCN36XX_CFG_VAL(BTC_EXECUTION_MODE, 2), /* cheip rolex */"
+          		t = 0; done = 1
+          	}
+          	{ print }
+          	END { if (!done) exit 1 }
+          	' "$F" > "$F.cheip"
+          	mv "$F.cheip" "$F"
+          	echo "== cheip btc-ra: wcn36xx_cfg_vals =="
+          	awk '/^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\]/,/^};/' "$F" | grep -nE 'BTC_EXECUTION_MODE|DYNAMIC_RA_START_RATE'
+          }
+
+          no_rx_ampdu() {
+          	# Sesi RX A-MPDU ditolak lewat pembungkus .ampdu_action (fungsi asli tidak diubah)
+          	F=$D/main.c
+          	grep -q '\.ampdu_action[[:space:]]*=[[:space:]]*wcn36xx_ampdu_action' "$F"
+          	grep -q '^static const struct ieee80211_ops' "$F"
+          	sed -i 's/\.ampdu_action[[:space:]]*=[[:space:]]*wcn36xx_ampdu_action/.ampdu_action = cheip_ampdu_action/' "$F"
+          	sed -i '/^static const struct ieee80211_ops/i static int cheip_ampdu_action(struct ieee80211_hw *hw, struct ieee80211_vif *vif, struct ieee80211_ampdu_params *params);' "$F"
+          	cat >> "$F" <<'CEOF'
+
+          /* Cheip OS rolex test: refuse RX A-MPDU sessions */
+          static int cheip_ampdu_action(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+          			      struct ieee80211_ampdu_params *params)
+          {
+          	if (params->action == IEEE80211_AMPDU_RX_START)
+          		return -EOPNOTSUPP;
+          	return wcn36xx_ampdu_action(hw, vif, params);
+          }
+          CEOF
+          	echo "== cheip no-rx-ampdu =="; grep -n 'cheip_ampdu_action' "$F"
+          }
+
+          case "$MODE" in
+          	btc-ra) btc_ra ;;
+          	btc-ra-no-ampdu) btc_ra; no_rx_ampdu ;;
+          	no-rx-ampdu) no_rx_ampdu ;;
+          	*) echo "cheip-wcn36xx: mode tidak dikenal: $MODE"; exit 1 ;;
+          esac
+          SHEOF
+
+          python3 - "$KAPK" "$IN_WCN_PATCH" <<'PY'
+          import re, sys
+          p, mode = sys.argv[1], sys.argv[2]
+          s = open(p).read()
+          if "cheip-wcn36xx.sh" not in s:
+              s, n = re.subn(r"^(\s*)default_prepare\s*$",
+                             r'\g<0>\n\1sh "$startdir/cheip-wcn36xx.sh" %s' % mode, s, count=1, flags=re.M)
+              if n != 1:
+                  sys.exit("default_prepare tidak ketemu di APKBUILD kernel")
+          s, n = re.subn(r"^pkgrel=(\d+)", lambda m: "pkgrel=%d" % (int(m.group(1)) + 1), s, count=1, flags=re.M)
+          if n != 1:
+              sys.exit("pkgrel tidak ketemu")
+          open(p, "w").write(s)
+          PY
+          grep -n -A3 'default_prepare' "$KAPK"; grep '^pkgrel=' "$KAPK"
+
+          # file .sh bukan bagian source=, jadi checksum tidak berubah
+          pmbootstrap build --arch aarch64 --force linux-postmarketos-qcom-msm89x7 \
+            || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          grep -a -n -E 'cheip|BTC_EXECUTION_MODE|DYNAMIC_RA_START_RATE' "$WORK/log.txt" | head -20 || true
+          ls -la "$WORK/packages/"*/aarch64/linux-postmarketos-qcom-msm89x7-* 2>/dev/null || true
 
       - name: Install image
         run: |
@@ -1572,7 +1691,13 @@ jobs:
               echo "::warning::NV rolex (WCNSS_qcom_wlan_nv.bin) tidak ada di paket, penggantian NV dilewati"
             else
               echo "NV sumber: $(sha256sum /tmp/nvsrc.bin | cut -c1-64)"
-              sudo find "$R/lib/firmware" "$R/usr/lib/firmware" -iname '*wlan_nv*' \( -type f -o -type l \) 2>/dev/null > /tmp/nv.targets || true
+              sudo find "$R/lib/firmware" "$R/usr/lib/firmware" -iname '*wlan_nv*' \( -type f -o -type l \) 2>/dev/null > /tmp/nv.raw || true
+              # kanonikalkan path (rootfs usr-merge: lib -> usr/lib) supaya satu file tidak diproses dua kali
+              : > /tmp/nv.targets
+              while IFS= read -r t; do
+                echo "$(realpath -m "$(dirname "$t")")/$(basename "$t")" >> /tmp/nv.targets
+              done < /tmp/nv.raw
+              sort -u /tmp/nv.targets -o /tmp/nv.targets
               if [ ! -s /tmp/nv.targets ]; then
                 echo "tidak ada NV di image, membuat lokasi bawaan wcn36xx"
                 sudo mkdir -p "$R/lib/firmware/wlan/prima"
@@ -1604,8 +1729,6 @@ jobs:
         env:
           IN_SSID: ${{ inputs.wifi_ssid }}
           IN_WPASS: ${{ inputs.wifi_pass }}
-          IN_PATCH_MDP: ${{ inputs.patch_mdp_gpu }}
-          IN_GPU_UI_OFF: ${{ inputs.gpu_ui_off }}
           IN_SHELL_ENV: ${{ inputs.rolex_shell_env }}
           IN_AUTO_SUSPEND: ${{ inputs.auto_suspend }}
           IN_SUSPEND_DELAY: ${{ inputs.suspend_delay }}
@@ -1671,6 +1794,17 @@ jobs:
           fi
           sudo grep -n "Class" "$BTC" || echo "WARNING: Class belum masuk main.conf"
 
+          # Power save WiFi sudah dimatikan Cheip sendiri (cheip-wifi.conf), jadi tidak ditulis ulang di sini.
+          # WCN36xx di rolex kehilangan sebagian paket masuk (bug driver/firmware), sehingga DNS dari
+          # hotspot sering gagal ("DNS: transient error"). Pakai DNS publik + resolver lebih sabar.
+          # Batal: hapus /etc/NetworkManager/conf.d/dns.conf lalu reboot.
+          sudo mkdir -p "$R/etc/NetworkManager/conf.d"
+          sudo rm -f "$R/etc/NetworkManager/conf.d/wifi-powersave.conf"
+          printf '[main]\ndns=none\n' | sudo tee "$R/etc/NetworkManager/conf.d/dns.conf" > /dev/null
+          sudo rm -f "$R/etc/resolv.conf"
+          printf 'nameserver 8.8.8.8\nnameserver 1.1.1.1\noptions timeout:2 attempts:5\n' | sudo tee "$R/etc/resolv.conf" > /dev/null
+          echo "OK: DNS tetap 8.8.8.8 / 1.1.1.1 (NetworkManager tidak menimpa resolv.conf)"
+
           # WiFi auto-konek lewat NetworkManager (password kosong = jaringan terbuka)
           if [ -n "$IN_SSID" ]; then
             CONN="$R/etc/NetworkManager/system-connections/auto-wifi.nmconnection"
@@ -1687,17 +1821,6 @@ jobs:
               echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID (WPA-PSK)"
             else
               echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID (terbuka, tanpa password)"
-            fi
-          fi
-
-          # Patch cheip-session agar qcom,msm8917 masuk jalur GPU MDP (linuxkms-skia-mdp)
-          SESSION_SCRIPT="$R/usr/libexec/cheip/cheip-session"
-          if [ "$IN_PATCH_MDP" = "true" ] && [ -f "$SESSION_SCRIPT" ]; then
-            if sudo grep -q "qcom,msm8(2|9)26" "$SESSION_SCRIPT"; then
-              sudo sed -i "s/qcom,msm8(2|9)26/qcom,msm8(2|9)26|qcom,msm8917/g" "$SESSION_SCRIPT"
-              echo "OK: cheip-session dipatch untuk qcom,msm8917 (jalur linuxkms-skia-mdp)"
-            else
-              echo "::warning::pola qcom,msm8(2|9)26 tidak ditemukan di cheip-session"
             fi
           fi
 
@@ -1720,13 +1843,6 @@ jobs:
           export SLINT_BACKEND SLINT_SCALE_FACTOR
           ENVEOF
             echo "OK: /var/lib/cheip/shell.env rolex dipasang"
-          fi
-
-          # Nonaktifkan GPU UI (paksa linuxkms-software jika dipilih)
-          if [ "$IN_GPU_UI_OFF" = "true" ]; then
-            sudo mkdir -p "$R/var/lib/cheip"
-            sudo touch "$R/var/lib/cheip/gpu-ui-off"
-            echo "OK: /var/lib/cheip/gpu-ui-off dibuat"
           fi
 
           # Auto-suspend: Cheip hanya mematikan backlight saat layar mati, tidak pernah suspend
