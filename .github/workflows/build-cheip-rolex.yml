@@ -1147,6 +1147,22 @@ jobs:
           grep -n "bt-send" system/cheip-helper | head -3
           grep -n -A3 "receive files over Bluetooth" system/cheip-session
 
+      - name: WiFi power save tetap mati saat layar mati (rolex)
+        run: |
+          # cheip-helper "ui off" menyalakan power save wcn36xx saat layar mati (hemat baterai
+          # di Lumia). Di rolex WiFi putus kalau layar lama mati, jadi power save dibiarkan off.
+          python3 - <<'PYEOF'
+          p = "system/cheip-helper"
+          s = open(p, encoding="utf-8").read()
+          old = '\t\t\t\tif [ "${2}" = off ]; then ps=on; else ps=off; fi\n'
+          new = ('\t\t\t\t# rolex: off always, Wi-Fi dropped after a long screen-off with it on\n'
+                 '\t\t\t\tif [ "${2}" = off ] && ! grep -q "xiaomi,rolex" /proc/device-tree/compatible 2>/dev/null; then ps=on; else ps=off; fi\n')
+          assert s.count(old) == 1, "baris power save di cheip-helper tidak ketemu"
+          open(p, "w", encoding="utf-8").write(s.replace(old, new))
+          print("patch power save rolex OK")
+          PYEOF
+          sh -n system/cheip-helper
+
       - name: Versi dan shell di dalam source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
