@@ -47,11 +47,11 @@ on:
         options: ["focaltech", "goodix"]
         default: "focaltech"
       wcn36xx_patch:
-        description: "Build kernel sendiri dengan patch WiFi wcn36xx (build jauh lebih lama). btc-ra = BTC_EXECUTION_MODE 2 + DYNAMIC_RA_START_RATE 0 (fix packet loss WCN3610 di LKML)"
+        description: "Kernel dengan patch WiFi wcn36xx (build lebih lama). btc-ra = BTC_EXECUTION_MODE 2 + DYNAMIC_RA_START_RATE 0: packet loss rolex hilang (teruji 0% loss). none = kernel repo, WiFi loss berat"
         required: false
         type: choice
-        options: ["none", "btc-ra", "btc-ra-no-ampdu", "no-rx-ampdu"]
-        default: "none"
+        options: ["btc-ra", "none", "btc-ra-no-ampdu", "no-rx-ampdu"]
+        default: "btc-ra"
       rolex_shell_env:
         description: "Pasang /var/lib/cheip/shell.env untuk rolex (layar DRM msm, tanpa backend *-mdp, skala 2x)"
         required: false
@@ -859,8 +859,10 @@ jobs:
 
           # ---------- cheip-helper ----------
           HELPER_CASE = r'''@bt-send)
-          @@# Files to a paired device over Bluetooth (OBEX Object Push): obexd and
-          @@# obexctl in a private D-Bus session. bt-send MAC FILE...
+          @@# Files to a paired device over Bluetooth (OBEX Object Push): a private
+          @@# obexd (server plugins off, so it does not clash with the user's obexd
+          @@# that receives files) in its own D-Bus session, driven with gdbus.
+          @@# bt-send MAC FILE...  Log: /tmp/cheip-btsend.log
           @@mac="${2:-}"
           @@shift 2 2>/dev/null || exit 2
           @@echo "$mac" | grep -qE '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$' || exit 2
@@ -869,39 +871,56 @@ jobs:
           @@@case "$f" in /*) ;; *) exit 2 ;; esac
           @@@[ -f "$f" ] || exit 2
           @@done
-          @@OBEXD=$(command -v obexd 2>/dev/null || echo /usr/libexec/bluetooth/obexd)
-          @@OBEXCTL=$(command -v obexctl 2>/dev/null || echo /usr/libexec/bluetooth/obexctl)
-          @@[ -x "$OBEXD" ] || { echo "obexd missing: apk add bluez-obexd" >&2; exit 3; }
-          @@[ -x "$OBEXCTL" ] || { echo "obexctl missing: apk add bluez-obexd" >&2; exit 3; }
+          @@OBEXD=""
+          @@for o in "$(command -v obexd 2>/dev/null)" /usr/lib/bluetooth/obexd /usr/libexec/bluetooth/obexd; do
+          @@@if [ -n "$o" ] && [ -x "$o" ]; then OBEXD="$o"; break; fi
+          @@done
+          @@[ -n "$OBEXD" ] || { echo "obexd missing: apk add bluez-obexd" > /tmp/cheip-btsend.log; exit 3; }
+          @@command -v gdbus >/dev/null 2>&1 || { echo "gdbus missing: apk add glib" > /tmp/cheip-btsend.log; exit 3; }
           @@rfkill unblock bluetooth 2>/dev/null; timeout 8 bluetoothctl power on >/dev/null 2>&1
           @@cat > /tmp/cheip-btsend.sh <<'BTEOF'
-          OBEXD="$1"; OBEXCTL="$2"; shift 2
+          OBEXD="$1"; shift
           LOG=/tmp/cheip-btsend.log
-          : > "$LOG"
-          "$OBEXD" -n -a -r /tmp >>"$LOG" 2>&1 &
+          MON=/tmp/cheip-btsend.mon
+          : > "$LOG"; : > "$MON"
+          "$OBEXD" -n -d -P '*' >>"$LOG" 2>&1 &
           OD=$!
-          sleep 2
-          N=$#
-          {
-            echo "connect $BT_MAC opp"
-            sleep 8
+          G="gdbus call --session --dest org.bluez.obex"
+          i=0
+          until $G --object-path /org/bluez/obex --method org.freedesktop.DBus.Introspectable.Introspect >/dev/null 2>&1; do
+            i=$((i+1))
+            if [ $i -ge 20 ]; then echo "obexd did not start" >>"$LOG"; kill $OD 2>/dev/null; exit 4; fi
+            sleep 0.5
+          done
+          gdbus monitor --session --dest org.bluez.obex >"$MON" 2>&1 &
+          MP=$!
+          S=$($G --object-path /org/bluez/obex --method org.bluez.obex.Client1.CreateSession "$BT_MAC" "{'Target': <'opp'>}" 2>>"$LOG" | sed -n "s/.*objectpath '\([^']*\)'.*/\1/p")
+          echo "session: $S" >>"$LOG"
+          rc=0
+          if [ -z "$S" ]; then
+            rc=5
+          else
             k=0
             for f in "$@"; do
-              k=$((k+1))
-              echo "send $f"
-              t=0
-              while [ $t -lt 90 ]; do
-                sleep 1; t=$((t+1))
-                [ "$(grep -ci 'Status: complete' "$LOG")" -ge $k ] && break
-                grep -qi 'Status: error' "$LOG" && break
+              T=$($G --object-path "$S" --method org.bluez.obex.ObjectPush1.SendFile "$f" 2>>"$LOG" | sed -n "s/^(objectpath '\([^']*\)'.*/\1/p")
+              echo "send $f -> $T" >>"$LOG"
+              if [ -z "$T" ]; then rc=6; break; fi
+              k=$((k+1)); t=0; st=""
+              while [ $t -lt 1200 ]; do
+                [ "$(grep -c "'Status': <'complete'>" "$MON")" -ge $k ] && { st=complete; break; }
+                grep -q "'Status': <'error'>" "$MON" && { st=error; break; }
+                sleep 0.5; t=$((t+1))
               done
+              echo "status $f: ${st:-timeout}" >>"$LOG"
+              [ "$st" = complete ] || { rc=7; break; }
             done
-            echo quit
-          } | "$OBEXCTL" >>"$LOG" 2>&1
-          kill $OD 2>/dev/null
-          [ "$(grep -ci 'Status: complete' "$LOG")" -ge $N ]
+            $G --object-path /org/bluez/obex --method org.bluez.obex.Client1.RemoveSession "$S" >/dev/null 2>&1
+          fi
+          cat "$MON" >>"$LOG"
+          kill $MP $OD 2>/dev/null
+          exit $rc
           BTEOF
-          @@BT_MAC="$mac" timeout 300 dbus-run-session -- sh /tmp/cheip-btsend.sh "$OBEXD" "$OBEXCTL" "$@"
+          @@BT_MAC="$mac" timeout 900 dbus-run-session -- sh /tmp/cheip-btsend.sh "$OBEXD" "$@"
           @@exit $?
           @@;;
           '''
@@ -915,9 +934,28 @@ jobs:
               ("\tbtctl)\n\t\t# BlueZ as root",
                HELPER_CASE + "\tbtctl)\n\t\t# BlueZ as root"),
           ])
+
+          # ---------- cheip-session: receive files over Bluetooth ----------
+          # obexd in the user's D-Bus session: files sent from another phone
+          # (OBEX Object Push) are accepted and saved in ~/Bluetooth
+          BUS_BLOCK = ('if [ ! -S "$XDG_RUNTIME_DIR/bus" ] && command -v dbus-daemon >/dev/null; then\n'
+                       '\tdbus-daemon --session --fork --nopidfile --address="$DBUS_SESSION_BUS_ADDRESS" >/dev/null 2>&1\n'
+                       'fi\n')
+          OBEX_START = ('# Cheip rolex: receive files over Bluetooth (OBEX Object Push) into ~/Bluetooth\n'
+                        'for o in /usr/lib/bluetooth/obexd /usr/libexec/bluetooth/obexd; do\n'
+                        '\tif [ -x "$o" ]; then\n'
+                        '\t\tif ! pgrep -u "$(id -u)" -x obexd >/dev/null 2>&1; then\n'
+                        '\t\t\tmkdir -p "$HOME/Bluetooth"\n'
+                        '\t\t\t"$o" -n -a -r "$HOME/Bluetooth" >/dev/null 2>&1 &\n'
+                        '\t\tfi\n'
+                        '\t\tbreak\n'
+                        '\tfi\n'
+                        'done\n')
+          edit("system/cheip-session", [(BUS_BLOCK, BUS_BLOCK + OBEX_START)])
           PYEOF
           python3 /tmp/patch_bt_helper.py .
           grep -n "bt-send" system/cheip-helper | head -3
+          grep -n -A3 "receive files over Bluetooth" system/cheip-session
 
       - name: Versi dan shell di dalam source
         env:
@@ -1073,7 +1111,7 @@ jobs:
 
       - name: Install image
         run: |
-          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd \
+          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib \
             || { tail -n 150 "$WORK/log.txt"; exit 1; }
 
       - name: Patch DTB touchscreen rolex (GPIO_64 rebutan FocalTech vs Goodix)
