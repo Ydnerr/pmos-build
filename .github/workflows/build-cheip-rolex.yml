@@ -426,6 +426,20 @@ jobs:
           print("patch tombol panel cepat OK")
           PYEOF
 
+      - name: Ikon tile lebar (Internet, Bluetooth) tetap kelihatan saat nyala
+        run: |
+          # QsTile: with-alpha() MENGGANTI alpha, bukan mengalikan. (on-primary 12%).with-alpha(wide)
+          # jadi on-primary penuh saat tile lebar, sama dengan warna ikonnya: ikon hilang.
+          python3 - <<'PYEOF'
+          p = "shell/ui/screens.slint"
+          s = open(p, encoding="utf-8").read()
+          old = "background: (root.on ? Theme.on-primary.with-alpha(0.12) : Theme.container-highest).with-alpha(root.wide);"
+          new = "background: root.on ? Theme.on-primary.with-alpha(0.12 * root.wide) : Theme.container-highest.with-alpha(root.wide);"
+          assert s.count(old) == 1, "latar ikon QsTile tidak ketemu"
+          open(p, "w", encoding="utf-8").write(s.replace(old, new))
+          print("patch ikon tile lebar OK")
+          PYEOF
+
       - name: Diagnosa controller.rs (sebelum patch galeri)
         run: |
           grep -n 'SYSTEM_APPS' shell/src/controller.rs | head
