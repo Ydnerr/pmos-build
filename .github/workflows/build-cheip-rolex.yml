@@ -766,24 +766,8 @@ jobs:
             esac
             if [ -s "$DIST/$name" ]; then echo "sudah ada di cache: $name"; continue; fi
             ok=0
-            # Cadangan tanpa 429: release "kernel-src" di repo workflow ini. Nama file boleh
-            # persis "$name" atau nama bawaan download GitHub (mis. linux-7.1.3-r1.tar.gz).
-            TAG="${url##*/}"; TAG="${TAG%.tar.gz}"; TAG="${TAG#v}"
-            RD=$(mktemp -d)
-            if gh release download kernel-src -R "$GITHUB_REPOSITORY" -D "$RD" -p "$name" 2>/dev/null \
-               || gh release download kernel-src -R "$GITHUB_REPOSITORY" -D "$RD" -p "*${TAG}*.tar.gz" 2>/dev/null; then
-              f=$(ls "$RD"/*.tar.gz | head -1)
-              if [ -n "$f" ] && gzip -t "$f"; then
-                sudo mv "$f" "$DIST/$name"; ok=1
-                echo "OK: $name dari release kernel-src ($(basename "$f"))"
-              else
-                echo "::warning::file di release kernel-src rusak atau kosong, coba GitHub langsung"
-              fi
-            else
-              echo "release kernel-src tidak ada (atau tanpa file $TAG), download langsung dari GitHub"
-            fi
-            # Cadangan kedua tanpa codeload: git clone dangkal (jalur git, bukan unduhan arsip
-            # yang kena 429), lalu dibungkus ulang jadi tar.gz dengan folder yang sama seperti
+            # Jalur utama: git clone dangkal (jalur git, bukan unduhan arsip codeload
+            # yang sering kena 429), lalu dibungkus ulang jadi tar.gz dengan folder yang sama seperti
             # arsip GitHub (REPO-TAG tanpa v). Checksum APKBUILD lalu dihitung ulang.
             if [ "$ok" != 1 ]; then
               case "$url" in
@@ -809,6 +793,23 @@ jobs:
                   rm -rf "$GD"
                   ;;
               esac
+            fi
+            # Cadangan: release "kernel-src" di repo workflow ini (kalau git clone gagal)
+            if [ "$ok" != 1 ]; then
+              TAG="${url##*/}"; TAG="${TAG%.tar.gz}"; TAG="${TAG#v}"
+              RD=$(mktemp -d)
+              if gh release download kernel-src -R "$GITHUB_REPOSITORY" -D "$RD" -p "$name" 2>/dev/null \
+                 || gh release download kernel-src -R "$GITHUB_REPOSITORY" -D "$RD" -p "*${TAG}*.tar.gz" 2>/dev/null; then
+                f=$(ls "$RD"/*.tar.gz | head -1)
+                if [ -n "$f" ] && gzip -t "$f"; then
+                  sudo mv "$f" "$DIST/$name"; ok=1
+                  echo "OK: $name dari release kernel-src ($(basename "$f"))"
+                else
+                  echo "::warning::file di release kernel-src rusak atau kosong, coba GitHub langsung"
+                fi
+              else
+                echo "release kernel-src tidak ada (atau tanpa file $TAG), download langsung dari GitHub"
+              fi
             fi
             [ "$ok" = 1 ] || for wait in 0 60 120 240 480; do
               [ "$wait" -gt 0 ] && { echo "tunggu ${wait} detik lalu coba lagi"; sleep "$wait"; }
