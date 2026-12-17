@@ -756,6 +756,7 @@ jobs:
           # lewat abuild, satu kali "429 Too Many Requests" dari codeload.github.com membatalkan build.
           DIST="$WORK/cache_distfiles"
           sudo mkdir -p "$DIST"
+          RESUM=0
           SRCS=$(cd "$KDIR" && bash -c 'CARCH=aarch64; srcdir=/tmp; startdir=$PWD; . ./APKBUILD >/dev/null 2>&1; echo "$source"')
           for src in $SRCS; do
             case "$src" in
@@ -781,6 +782,34 @@ jobs:
             else
               echo "release kernel-src tidak ada (atau tanpa file $TAG), download langsung dari GitHub"
             fi
+            # Cadangan kedua tanpa codeload: git clone dangkal (jalur git, bukan unduhan arsip
+            # yang kena 429), lalu dibungkus ulang jadi tar.gz dengan folder yang sama seperti
+            # arsip GitHub (REPO-TAG tanpa v). Checksum APKBUILD lalu dihitung ulang.
+            if [ "$ok" != 1 ]; then
+              case "$url" in
+                https://github.com/*/archive/*.tar.gz)
+                  OWNREPO=$(echo "$url" | sed -E 's#https://github.com/([^/]+/[^/]+)/archive/.*#\1#')
+                  REF=$(echo "$url" | sed -E 's#.*/archive/(refs/(tags|heads)/)?##; s#\.tar\.gz$##')
+                  PFX="${OWNREPO#*/}-${REF#v}"
+                  GD=$(mktemp -d)
+                  echo "coba git clone $OWNREPO @ $REF"
+                  for wait in 0 60 180; do
+                    [ "$wait" -gt 0 ] && { echo "tunggu ${wait} detik lalu clone lagi"; sleep "$wait"; }
+                    rm -rf "$GD/src"
+                    if git -c http.extraHeader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+                         clone -q --depth 1 --branch "$REF" "https://github.com/$OWNREPO.git" "$GD/src"; then
+                      (cd "$GD/src" && git archive --format=tar --prefix="$PFX/" HEAD) | gzip -n > "$GD/$name"
+                      if gzip -t "$GD/$name"; then
+                        sudo mv "$GD/$name" "$DIST/$name"; ok=1; RESUM=1
+                        echo "OK: $name dari git clone (folder $PFX/)"
+                      fi
+                      break
+                    fi
+                  done
+                  rm -rf "$GD"
+                  ;;
+              esac
+            fi
             [ "$ok" = 1 ] || for wait in 0 60 120 240 480; do
               [ "$wait" -gt 0 ] && { echo "tunggu ${wait} detik lalu coba lagi"; sleep "$wait"; }
               if sudo curl -fL --retry 3 --retry-delay 30 --retry-all-errors -o "$DIST/$name.part" "$url"; then
@@ -795,6 +824,11 @@ jobs:
             echo "OK: $name ($(sudo du -h "$DIST/$name" | cut -f1))"
           done
 
+          # source dibungkus ulang dari git clone: checksum APKBUILD dihitung ulang dari file itu
+          if [ "$RESUM" = 1 ]; then
+            pmbootstrap checksum linux-postmarketos-qcom-msm89x7 || { tail -n 60 "$WORK/log.txt"; exit 1; }
+            grep -A3 '^sha512sums' "$KAPK" | head -4
+          fi
           # file .sh bukan bagian source=, jadi checksum tidak berubah
           pmbootstrap build --arch aarch64 --force linux-postmarketos-qcom-msm89x7 \
             || { tail -n 150 "$WORK/log.txt"; exit 1; }
