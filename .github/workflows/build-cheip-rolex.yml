@@ -633,8 +633,176 @@ jobs:
           path: cheip-shell-aarch64
           retention-days: 3
 
+  kernel-wcn36xx:
+    # jalan bareng shell-aarch64; image menunggu dua-duanya
+    if: inputs.wcn36xx_patch != 'none'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Kosongkan disk runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost || true
+          df -h /
+
+      - name: pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          sudo modprobe loop || true
+          yes "" | pmbootstrap init || true
+          pmbootstrap config user cheip
+          pmbootstrap config hostname cheip-os
+          pmbootstrap config nonfree_firmware true || echo "::warning::nonfree_firmware tidak bisa diset"
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+
+      - name: Kernel msm89x7 dengan patch WiFi wcn36xx (opsional, lama)
+        env:
+          IN_WCN_PATCH: ${{ inputs.wcn36xx_patch }}
+        run: |
+          pmbootstrap config device "$PMOS_DEVICE"
+          # Kernel dibuild dari source pmaports dengan patch kecil di driver wcn36xx, lalu dipakai
+          # oleh "Install image" (pkgrel dinaikkan supaya menang dari kernel di repo).
+          KAPK=$(find "$APORTS" -type f -path '*/linux-postmarketos-qcom-msm89x7/APKBUILD' | head -1)
+          [ -n "$KAPK" ] || { echo "::error::APKBUILD kernel msm89x7 tidak ketemu"; exit 1; }
+          KDIR=$(dirname "$KAPK")
+          echo "kernel: $KDIR"; grep -E '^(pkgver|pkgrel)=' "$KAPK"
+
+          # Skrip ini dijalankan dari prepare() di dalam source kernel (cwd = builddir)
+          cat > "$KDIR/cheip-wcn36xx.sh" <<'SHEOF'
+          #!/bin/sh
+          set -e
+          MODE="$1"
+          D=drivers/net/wireless/ath/wcn36xx
+
+          btc_ra() {
+          	# Tabel konfigurasi default (dipakai WCN3620) di smd.c:
+          	#   ENABLE_DYNAMIC_RA_START_RATE 133 -> 0 (seperti driver prima downstream)
+          	#   BTC_EXECUTION_MODE -> 2 (PTA_ONLY), firmware tidak lagi kirim event BTC (SMD 312)
+          	# Sumber: seri "wifi: wcn36xx: Add support for WCN3610" (LKML, Maret 2026).
+          	F=$D/smd.c
+          	grep -q 'WCN36XX_HAL_CFG_BTC_EXECUTION_MODE' $D/hal.h
+          	grep -q 'WCN36XX_HAL_CFG_ENABLE_DYNAMIC_RA_START_RATE' $D/hal.h
+          	grep -q '^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\] = {' "$F"
+          	awk '
+          	/^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\] = \{/ { t = 1 }
+          	t && /WCN36XX_CFG_VAL\(ENABLE_DYNAMIC_RA_START_RATE,/ { sub(/ENABLE_DYNAMIC_RA_START_RATE,[ \t]*[0-9]+/, "ENABLE_DYNAMIC_RA_START_RATE, 0"); ra = 1 }
+          	t && /WCN36XX_CFG_VAL\(BTC_EXECUTION_MODE,/ { sub(/BTC_EXECUTION_MODE,[ \t]*[0-9]+/, "BTC_EXECUTION_MODE, 2"); btc = 1 }
+          	t && /^};/ {
+          		if (!ra) print "\tWCN36XX_CFG_VAL(ENABLE_DYNAMIC_RA_START_RATE, 0), /* cheip rolex */"
+          		if (!btc) print "\tWCN36XX_CFG_VAL(BTC_EXECUTION_MODE, 2), /* cheip rolex */"
+          		t = 0; done = 1
+          	}
+          	{ print }
+          	END { if (!done) exit 1 }
+          	' "$F" > "$F.cheip"
+          	mv "$F.cheip" "$F"
+          	echo "== cheip btc-ra: wcn36xx_cfg_vals =="
+          	awk '/^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\]/,/^};/' "$F" | grep -nE 'BTC_EXECUTION_MODE|DYNAMIC_RA_START_RATE'
+          }
+
+          no_rx_ampdu() {
+          	# Sesi RX A-MPDU ditolak lewat pembungkus .ampdu_action (fungsi asli tidak diubah)
+          	F=$D/main.c
+          	grep -q '\.ampdu_action[[:space:]]*=[[:space:]]*wcn36xx_ampdu_action' "$F"
+          	grep -q '^static const struct ieee80211_ops' "$F"
+          	sed -i 's/\.ampdu_action[[:space:]]*=[[:space:]]*wcn36xx_ampdu_action/.ampdu_action = cheip_ampdu_action/' "$F"
+          	sed -i '/^static const struct ieee80211_ops/i static int cheip_ampdu_action(struct ieee80211_hw *hw, struct ieee80211_vif *vif, struct ieee80211_ampdu_params *params);' "$F"
+          	cat >> "$F" <<'CEOF'
+
+          /* Cheip OS rolex test: refuse RX A-MPDU sessions */
+          static int cheip_ampdu_action(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+          			      struct ieee80211_ampdu_params *params)
+          {
+          	if (params->action == IEEE80211_AMPDU_RX_START)
+          		return -EOPNOTSUPP;
+          	return wcn36xx_ampdu_action(hw, vif, params);
+          }
+          CEOF
+          	echo "== cheip no-rx-ampdu =="; grep -n 'cheip_ampdu_action' "$F"
+          }
+
+          case "$MODE" in
+          	btc-ra) btc_ra ;;
+          	btc-ra-no-ampdu) btc_ra; no_rx_ampdu ;;
+          	no-rx-ampdu) no_rx_ampdu ;;
+          	*) echo "cheip-wcn36xx: mode tidak dikenal: $MODE"; exit 1 ;;
+          esac
+          SHEOF
+
+          python3 - "$KAPK" "$IN_WCN_PATCH" <<'PY'
+          import re, sys
+          p, mode = sys.argv[1], sys.argv[2]
+          s = open(p).read()
+          if "cheip-wcn36xx.sh" not in s:
+              s, n = re.subn(r"^(\s*)default_prepare\s*$",
+                             r'\g<0>\n\1sh "$startdir/cheip-wcn36xx.sh" %s' % mode, s, count=1, flags=re.M)
+              if n != 1:
+                  sys.exit("default_prepare tidak ketemu di APKBUILD kernel")
+          s, n = re.subn(r"^pkgrel=(\d+)", lambda m: "pkgrel=%d" % (int(m.group(1)) + 1), s, count=1, flags=re.M)
+          if n != 1:
+              sys.exit("pkgrel tidak ketemu")
+          open(p, "w").write(s)
+          PY
+          grep -n -A3 'default_prepare' "$KAPK"; grep '^pkgrel=' "$KAPK"
+
+          # Source kernel diunduh dulu ke cache distfiles pmbootstrap dengan retry. Kalau langsung
+          # lewat abuild, satu kali "429 Too Many Requests" dari codeload.github.com membatalkan build.
+          DIST="$WORK/cache_distfiles"
+          sudo mkdir -p "$DIST"
+          SRCS=$(cd "$KDIR" && bash -c 'CARCH=aarch64; srcdir=/tmp; startdir=$PWD; . ./APKBUILD >/dev/null 2>&1; echo "$source"')
+          for src in $SRCS; do
+            case "$src" in
+              *::http*) name="${src%%::*}"; url="${src#*::}" ;;
+              http*) name="${src##*/}"; url="$src" ;;
+              *) continue ;;
+            esac
+            if [ -s "$DIST/$name" ]; then echo "sudah ada di cache: $name"; continue; fi
+            ok=0
+            for wait in 0 60 120 240 480; do
+              [ "$wait" -gt 0 ] && { echo "tunggu ${wait} detik lalu coba lagi"; sleep "$wait"; }
+              if sudo curl -fL --retry 3 --retry-delay 30 --retry-all-errors -o "$DIST/$name.part" "$url"; then
+                sudo mv "$DIST/$name.part" "$DIST/$name"; ok=1; break
+              fi
+            done
+            if [ "$ok" != 1 ]; then
+              echo "::error::gagal mengunduh $url (GitHub membatasi unduhan, 429). Jalankan ulang workflow beberapa saat lagi."
+              exit 1
+            fi
+            sudo chmod a+r "$DIST/$name"
+            echo "OK: $name ($(sudo du -h "$DIST/$name" | cut -f1))"
+          done
+
+          # file .sh bukan bagian source=, jadi checksum tidak berubah
+          pmbootstrap build --arch aarch64 --force linux-postmarketos-qcom-msm89x7 \
+            || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          grep -a -n -E 'cheip|BTC_EXECUTION_MODE|DYNAMIC_RA_START_RATE' "$WORK/log.txt" | head -20 || true
+          ls -la "$WORK/packages/"*/aarch64/linux-postmarketos-qcom-msm89x7-* 2>/dev/null || true
+
+      - name: Kumpulkan paket kernel
+        run: |
+          mkdir -p out-kernel
+          sudo cp "$WORK/packages/edge/aarch64/"linux-postmarketos-qcom-msm89x7-*.apk out-kernel/
+          sudo cp "$WORK/config_abuild/"*.rsa.pub out-kernel/
+          sudo chown -R "$USER":"$USER" out-kernel
+          ls -la out-kernel
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-wcn36xx
+          path: out-kernel/
+          compression-level: 0
+          if-no-files-found: error
+
   image:
-    needs: [shell-aarch64]
+    needs: [shell-aarch64, kernel-wcn36xx]
+    # kernel-wcn36xx di-skip kalau wcn36xx_patch=none; image tetap jalan
+    if: always() && needs.shell-aarch64.result == 'success' && (needs.kernel-wcn36xx.result == 'success' || needs.kernel-wcn36xx.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -864,101 +1032,25 @@ jobs:
           echo "== patch kernel =="
           find "$APORTS" "$WORK/cache_git" -path '*qcom-msm89x7*' -name '*.patch' 2>/dev/null | head -30
 
-      - name: Kernel msm89x7 dengan patch WiFi wcn36xx (opsional, lama)
+      - uses: actions/download-artifact@v4
         if: inputs.wcn36xx_patch != 'none'
-        env:
-          IN_WCN_PATCH: ${{ inputs.wcn36xx_patch }}
+        with:
+          name: kernel-wcn36xx
+          path: kernel-wcn36xx/
+
+      - name: Pakai kernel dari job kernel-wcn36xx
+        if: inputs.wcn36xx_patch != 'none'
         run: |
-          # Kernel dibuild dari source pmaports dengan patch kecil di driver wcn36xx, lalu dipakai
-          # oleh "Install image" (pkgrel dinaikkan supaya menang dari kernel di repo).
-          KAPK=$(find "$APORTS" -type f -path '*/linux-postmarketos-qcom-msm89x7/APKBUILD' | head -1)
-          [ -n "$KAPK" ] || { echo "::error::APKBUILD kernel msm89x7 tidak ketemu"; exit 1; }
-          KDIR=$(dirname "$KAPK")
-          echo "kernel: $KDIR"; grep -E '^(pkgver|pkgrel)=' "$KAPK"
-
-          # Skrip ini dijalankan dari prepare() di dalam source kernel (cwd = builddir)
-          cat > "$KDIR/cheip-wcn36xx.sh" <<'SHEOF'
-          #!/bin/sh
-          set -e
-          MODE="$1"
-          D=drivers/net/wireless/ath/wcn36xx
-
-          btc_ra() {
-          	# Tabel konfigurasi default (dipakai WCN3620) di smd.c:
-          	#   ENABLE_DYNAMIC_RA_START_RATE 133 -> 0 (seperti driver prima downstream)
-          	#   BTC_EXECUTION_MODE -> 2 (PTA_ONLY), firmware tidak lagi kirim event BTC (SMD 312)
-          	# Sumber: seri "wifi: wcn36xx: Add support for WCN3610" (LKML, Maret 2026).
-          	F=$D/smd.c
-          	grep -q 'WCN36XX_HAL_CFG_BTC_EXECUTION_MODE' $D/hal.h
-          	grep -q 'WCN36XX_HAL_CFG_ENABLE_DYNAMIC_RA_START_RATE' $D/hal.h
-          	grep -q '^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\] = {' "$F"
-          	awk '
-          	/^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\] = \{/ { t = 1 }
-          	t && /WCN36XX_CFG_VAL\(ENABLE_DYNAMIC_RA_START_RATE,/ { sub(/ENABLE_DYNAMIC_RA_START_RATE,[ \t]*[0-9]+/, "ENABLE_DYNAMIC_RA_START_RATE, 0"); ra = 1 }
-          	t && /WCN36XX_CFG_VAL\(BTC_EXECUTION_MODE,/ { sub(/BTC_EXECUTION_MODE,[ \t]*[0-9]+/, "BTC_EXECUTION_MODE, 2"); btc = 1 }
-          	t && /^};/ {
-          		if (!ra) print "\tWCN36XX_CFG_VAL(ENABLE_DYNAMIC_RA_START_RATE, 0), /* cheip rolex */"
-          		if (!btc) print "\tWCN36XX_CFG_VAL(BTC_EXECUTION_MODE, 2), /* cheip rolex */"
-          		t = 0; done = 1
-          	}
-          	{ print }
-          	END { if (!done) exit 1 }
-          	' "$F" > "$F.cheip"
-          	mv "$F.cheip" "$F"
-          	echo "== cheip btc-ra: wcn36xx_cfg_vals =="
-          	awk '/^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\]/,/^};/' "$F" | grep -nE 'BTC_EXECUTION_MODE|DYNAMIC_RA_START_RATE'
-          }
-
-          no_rx_ampdu() {
-          	# Sesi RX A-MPDU ditolak lewat pembungkus .ampdu_action (fungsi asli tidak diubah)
-          	F=$D/main.c
-          	grep -q '\.ampdu_action[[:space:]]*=[[:space:]]*wcn36xx_ampdu_action' "$F"
-          	grep -q '^static const struct ieee80211_ops' "$F"
-          	sed -i 's/\.ampdu_action[[:space:]]*=[[:space:]]*wcn36xx_ampdu_action/.ampdu_action = cheip_ampdu_action/' "$F"
-          	sed -i '/^static const struct ieee80211_ops/i static int cheip_ampdu_action(struct ieee80211_hw *hw, struct ieee80211_vif *vif, struct ieee80211_ampdu_params *params);' "$F"
-          	cat >> "$F" <<'CEOF'
-
-          /* Cheip OS rolex test: refuse RX A-MPDU sessions */
-          static int cheip_ampdu_action(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
-          			      struct ieee80211_ampdu_params *params)
-          {
-          	if (params->action == IEEE80211_AMPDU_RX_START)
-          		return -EOPNOTSUPP;
-          	return wcn36xx_ampdu_action(hw, vif, params);
-          }
-          CEOF
-          	echo "== cheip no-rx-ampdu =="; grep -n 'cheip_ampdu_action' "$F"
-          }
-
-          case "$MODE" in
-          	btc-ra) btc_ra ;;
-          	btc-ra-no-ampdu) btc_ra; no_rx_ampdu ;;
-          	no-rx-ampdu) no_rx_ampdu ;;
-          	*) echo "cheip-wcn36xx: mode tidak dikenal: $MODE"; exit 1 ;;
-          esac
-          SHEOF
-
-          python3 - "$KAPK" "$IN_WCN_PATCH" <<'PY'
-          import re, sys
-          p, mode = sys.argv[1], sys.argv[2]
-          s = open(p).read()
-          if "cheip-wcn36xx.sh" not in s:
-              s, n = re.subn(r"^(\s*)default_prepare\s*$",
-                             r'\g<0>\n\1sh "$startdir/cheip-wcn36xx.sh" %s' % mode, s, count=1, flags=re.M)
-              if n != 1:
-                  sys.exit("default_prepare tidak ketemu di APKBUILD kernel")
-          s, n = re.subn(r"^pkgrel=(\d+)", lambda m: "pkgrel=%d" % (int(m.group(1)) + 1), s, count=1, flags=re.M)
-          if n != 1:
-              sys.exit("pkgrel tidak ketemu")
-          open(p, "w").write(s)
-          PY
-          grep -n -A3 'default_prepare' "$KAPK"; grep '^pkgrel=' "$KAPK"
-
-          # file .sh bukan bagian source=, jadi checksum tidak berubah
-          pmbootstrap build --arch aarch64 --force linux-postmarketos-qcom-msm89x7 \
-            || { tail -n 150 "$WORK/log.txt"; exit 1; }
-          grep -a -n -E 'cheip|BTC_EXECUTION_MODE|DYNAMIC_RA_START_RATE' "$WORK/log.txt" | head -20 || true
-          ls -la "$WORK/packages/"*/aarch64/linux-postmarketos-qcom-msm89x7-* 2>/dev/null || true
+          ls -la kernel-wcn36xx/
+          ls kernel-wcn36xx/*.apk > /dev/null || { echo "::error::artifact kernel-wcn36xx tanpa .apk"; exit 1; }
+          # paket kernel ditandatangani kunci pmbootstrap job kernel: kunci publiknya dipercaya di sini
+          cp kernel-wcn36xx/*.rsa.pub "$WORK/config_apk_keys/"
+          REPO="$WORK/packages/edge/aarch64"
+          sudo mkdir -p "$REPO"
+          sudo cp kernel-wcn36xx/*.apk "$REPO/"
+          sudo chown --reference="$WORK/packages/edge" "$REPO" "$REPO"/linux-postmarketos-qcom-msm89x7-*.apk 2>/dev/null || true
+          pmbootstrap index || { tail -n 80 "$WORK/log.txt"; exit 1; }
+          ls -la "$REPO" | grep -E 'linux-postmarketos-qcom-msm89x7|APKINDEX'
 
       - name: Install image
         run: |
