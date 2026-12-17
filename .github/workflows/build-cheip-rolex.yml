@@ -937,16 +937,16 @@ jobs:
 
           # ---------- cheip-session: receive files over Bluetooth ----------
           # obexd in the user's D-Bus session: files sent from another phone
-          # (OBEX Object Push) are accepted and saved in ~/Bluetooth
+          # (OBEX Object Push) are accepted and saved in ~/Downloads
           BUS_BLOCK = ('if [ ! -S "$XDG_RUNTIME_DIR/bus" ] && command -v dbus-daemon >/dev/null; then\n'
                        '\tdbus-daemon --session --fork --nopidfile --address="$DBUS_SESSION_BUS_ADDRESS" >/dev/null 2>&1\n'
                        'fi\n')
-          OBEX_START = ('# Cheip rolex: receive files over Bluetooth (OBEX Object Push) into ~/Bluetooth\n'
+          OBEX_START = ('# Cheip rolex: receive files over Bluetooth (OBEX Object Push) into ~/Downloads (shown in Files > Downloads)\n'
                         'for o in /usr/lib/bluetooth/obexd /usr/libexec/bluetooth/obexd; do\n'
                         '\tif [ -x "$o" ]; then\n'
                         '\t\tif ! pgrep -u "$(id -u)" -x obexd >/dev/null 2>&1; then\n'
-                        '\t\t\tmkdir -p "$HOME/Bluetooth"\n'
-                        '\t\t\t"$o" -n -a -r "$HOME/Bluetooth" >/dev/null 2>&1 &\n'
+                        '\t\t\tmkdir -p "$HOME/Downloads"\n'
+                        '\t\t\t"$o" -n -a -r "$HOME/Downloads" >/dev/null 2>&1 &\n'
                         '\t\tfi\n'
                         '\t\tbreak\n'
                         '\tfi\n'
