@@ -405,6 +405,27 @@ jobs:
           print("patch volume rolex OK")
           PYEOF
 
+      - name: Tombol panel cepat (edit, power, settings) bisa ditekan
+        run: |
+          # Di ControlsPanel ketiga RoundButton dideklarasikan SEBELUM qs (SwipeGestureHandler
+          # dari y=0 setinggi tile). Elemen yang dideklarasikan belakangan ada di atas, jadi
+          # SwipeGestureHandler menelan sentuhan dan tombolnya mati. Pindahkan tombol ke
+          # setelah blok qs supaya ada di atasnya.
+          python3 - <<'PYEOF'
+          import re
+          p = "shell/ui/screens.slint"
+          s = open(p, encoding="utf-8").read()
+          m = re.search(r"\n    RoundButton \{\n        x: root\.cw - 150px; y: 28px; icon: Icons\.edit;.*?\n    RoundButton \{\n        x: root\.cw - 102px;.*?\n    RoundButton \{\n        x: root\.cw - 54px;.*?\n    \}\n", s, re.S)
+          assert m, "tombol header ControlsPanel tidak ketemu"
+          block = m.group(0)
+          s = s[:m.start()] + "\n" + s[m.end():]
+          anchor = "    if root.land: Rectangle { x: root.cw - 1px;"
+          assert s.count(anchor) == 1, "anchor setelah qs tidak ketemu"
+          s = s.replace(anchor, block.lstrip("\n") + anchor)
+          open(p, "w", encoding="utf-8").write(s)
+          print("patch tombol panel cepat OK")
+          PYEOF
+
       - name: Diagnosa controller.rs (sebelum patch galeri)
         run: |
           grep -n 'SYSTEM_APPS' shell/src/controller.rs | head
