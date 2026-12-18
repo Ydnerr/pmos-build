@@ -2676,6 +2676,7 @@ jobs:
           #!/bin/sh
           # Suspend ke RAM beberapa detik setelah layar Cheip mati.
           # Matikan: touch /var/lib/cheip/no-autosuspend
+          # Tidak tidur selama ada sesi SSH yang login (lihat ssh_active)
           # Tetap suspend saat dicas/USB: touch /var/lib/cheip/suspend-on-charge
           # Bangun berkala untuk notifikasi: tiap WAKE_MIN menit, melek SYNC detik (WiFi nyambung,
           # app ambil pesan), lalu tidur lagi. Atur: echo 15 > /etc/cheip/suspend-wake (0 = tidak bangun)
@@ -2701,6 +2702,13 @@ jobs:
               grep -qs RUNNING /proc/asound/card*/pcm*/sub*/status 2>/dev/null
           }
 
+          # Sesi SSH yang sedang login (sshd-session.pam: user@pts/N): jangan tidur, supaya
+          # SSH dari HP lain tidak membeku. Matikan: touch /var/lib/cheip/suspend-with-ssh
+          ssh_active() {
+              [ -e /var/lib/cheip/suspend-with-ssh ] && return 1
+              pgrep -f 'sshd-session.*@pts' >/dev/null 2>&1 || pgrep -f 'sshd: .*@pts' >/dev/null 2>&1
+          }
+
           while :; do
               sleep 5
               [ -e /var/lib/cheip/no-autosuspend ] && continue
@@ -2710,6 +2718,7 @@ jobs:
               [ $((now - t)) -ge "$DELAY" ] || continue
               charging && continue
               audio_running && continue
+              ssh_active && continue
               if grep -qw mem /sys/power/state 2>/dev/null; then M=mem; else M=freeze; fi
               before=$(cat /sys/power/suspend_stats/success 2>/dev/null)
               logger -t cheip-autosuspend "suspend ($M, bangun ${WAKE_MIN} menit)"
