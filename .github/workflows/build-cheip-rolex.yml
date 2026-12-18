@@ -48,11 +48,11 @@ on:
         type: string
         default: ""
       charger_float_mv:
-        description: "Tegangan penuh (mV). Baterai BN30 asli (3.85V nominal, HV) = 4400. Baterai pengganti yang bukan HV: 4200"
+        description: "Tegangan penuh (mV). 4350 = aman untuk BN30 asli dan baterai aftermarket 3.85V (yang dipakai paket device Cheip). 4400 hanya untuk BN30 asli. Bukan HV (3.7V): 4200"
         required: false
         type: choice
         options: ["4200", "4350", "4400"]
-        default: "4400"
+        default: "4350"
       cw2015_link_charger:
         description: "Hubungkan status baterai ke charger (power-supplies). Aktifkan HANYA setelah ls /sys/class/power_supply/ menunjukkan satu entry smb347 (tanpa mains)"
         required: false
@@ -1882,6 +1882,7 @@ jobs:
         env:
           IN_FLOAT_MV: ${{ inputs.charger_float_mv }}
           IN_FCC_MA: "1300"
+          # profil CW2015 dari kernel Xiaomi: xinwangda = pack Sunwoda (feimaotui = pack Scud)
           IN_CW_PROFILE: xinwangda
           IN_USB_MA: "1500"
           IN_LINK: ${{ inputs.cw2015_link_charger }}
