@@ -2150,8 +2150,9 @@ jobs:
               flashlight writes brightness of the LED named "white:flash"
             - notification LED: AW2013 RGB at 0x45 on i2c@78b6000 (BLSP1 QUP2, next
               to the panel's TPS65132), supplies l10 and l5, mainline leds-aw2013.
-              Red follows charging and green a full battery (the SMB358 power
-              supply triggers), until the shell drives it for notifications
+              Red follows charging and green a full battery (the CW2015 battery
+              triggers: the SMB358 USB supply only has an "online" one), until the
+              shell drives it for notifications
 
           Safe to run again: a tree that already has the nodes is left alone, and a
           DTB that does not decompile or recompile is never replaced.
@@ -2289,8 +2290,8 @@ jobs:
                           "\t\t\t\tvio-supply = <%s>;\n"
                           "%s%s%s"
                           "\t\t\t};\n\t\t") % (l10, l5,
-                                               led(0, RED, "smb347-usb-charging"),
-                                               led(1, GREEN, "smb347-usb-full"),
+                                               led(0, RED, "cw2015-battery-charging"),
+                                               led(1, GREEN, "cw2015-battery-full"),
                                                led(2, BLUE, None))
                   src = src[:e0] + node + src[e0:]
                   log("notification LED added (AW2013 at 0x45)")
