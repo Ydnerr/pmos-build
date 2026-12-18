@@ -28,7 +28,7 @@ Never flash aboot, sbl, rpm, tz or modem.
     then a direct download (codeload often answers 429).
 - **Device tree**: touch (FocalTech), SMB358 charger and CW2015 gauge.
 - **Audio**: UCM speaker + headphones at boot, speaker/headphones follow the
-  jack, volume slider on RX1/RX2 (speaker up to +40 dB, headphones +15 dB).
+  jack, volume slider on RX1/RX2 (speaker up to 0 dB, headphones +15 dB).
 - **Bluetooth**: receive files into `~/Downloads`, send from Files.
 - **Sleep**: suspend after the screen goes off, wake every 10 minutes for
   notifications (`/etc/cheip/suspend-wake`), touch rebind after wake.
