@@ -345,7 +345,7 @@ jobs:
         run: |
           # rolex: speaker = penguat AW8738 yang diumpan HPHR (RX2). Jalur RX3
           # (speaker Lumia) tidak dipakai. Slider mengatur RX1/RX2; batas atas
-          # +40 dB untuk speaker (permintaan pemilik), +15 dB kalau headphone tercolok (dites, enak di telinga);
+          # 0 dB untuk speaker (dites di HP: +10 dB sudah pecah), +15 dB kalau headphone tercolok (dites, enak di telinga);
           # status jack yang tidak terbaca: -4 dB (aman).
           python3 - <<'PYEOF'
           p = "shell/src/system.rs"
@@ -361,10 +361,10 @@ jobs:
           /// Xiaomi Redmi 4A (rolex): the speaker is an AW8738 amplifier fed from
           /// HPHR (RX2); RX3 is not used. Headphones share RX1/RX2, so the top of the
           /// slider is high only while no headphones are plugged in
-          /// The owner asked for the full +40 dB of the codec on the speaker: loud
-          /// music clips at the top, the slider goes lower for clean sound
-          const ROLEX_SPK_TOP_DB: i32 = 40;
-          /// rolex slider span: 60 dB, so the bottom stays quiet with a high top
+          /// Speaker top: 0 dB, loud and clean on the phone; anything above clips
+          /// (+10 dB already distorts badly)
+          const ROLEX_SPK_TOP_DB: i32 = 0;
+          /// rolex slider span: 60 dB, so the bottom of the slider stays quiet
           const ROLEX_SPAN_DB: f32 = 60.0;
 
           fn rolex_level_to_db(v: f32, top: i32) -> i32 {
@@ -2322,7 +2322,7 @@ jobs:
           # Audio rolex: jalur speaker dan headphone (UCM HiFi + Speaker + Headphones) dinyalakan
           # tiap boot, Cheip tidak punya sound server yang melakukannya. Saklar pin Speaker /
           # Headphones mengikuti colokan: headphone masuk = speaker mati, dua kanal di headphone,
-          # level RX1/RX2 maksimal +15 dB (speaker boleh +40 dB).
+          # level RX1/RX2 maksimal +15 dB (speaker maksimal 0 dB).
           sudo mkdir -p "$R/etc/local.d"
           sudo tee "$R/etc/local.d/rolex-audio.start" > /dev/null <<'AUDEOF'
           #!/bin/sh
