@@ -616,6 +616,39 @@ jobs:
           print("patch renderer femtovg OK: " + p)
           PYEOF
 
+      - name: Tombol power tidak langsung mematikan layar yang baru menyala (rolex)
+        run: |
+          # Setelah bangun dari suspend layar rolex butuh beberapa detik sampai kelihatan
+          # (panel DSI + touch rebind), jadi tekanan kedua yang "tidak sabar" mematikannya lagi
+          # dan HP tidur lagi: terasa harus spam tombol power. Bukti di HP: dua tekanan 3 dtk
+          # terpisah, lalu autosuspend tidur lagi 50 dtk kemudian (layar mati). Tekanan yang akan
+          # mematikan layar diabaikan selama 3 detik setelah layar dinyalakan.
+          python3 - <<'PYEOF'
+          p = "shell/src/controller.rs"
+          s = open(p, encoding="utf-8").read()
+          old = """            s.screen_off = !s.screen_off;
+                      if !s.screen_off {
+                          crate::keys::touch_activity();
+                      }
+          """
+          new = """            // Cheip rolex: a screen that just came on (after suspend it takes
+                      // seconds to show) is not turned off by an impatient second press
+                      thread_local! { static ON_AT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+                      if !s.screen_off && now_ms.saturating_sub(ON_AT.with(|t| t.get())) < 3000 {
+                          return;
+                      }
+                      s.screen_off = !s.screen_off;
+                      if !s.screen_off {
+                          ON_AT.with(|t| t.set(now_ms));
+                          crate::keys::touch_activity();
+                      }
+          """
+          assert s.count(old) == 1, "toggle layar di Key::Power tidak ketemu"
+          s = s.replace(old, new)
+          open(p, "w", encoding="utf-8").write(s)
+          print("patch tombol power OK")
+          PYEOF
+
       - name: Tombol panel cepat (edit, power, settings) bisa ditekan
         run: |
           # Di ControlsPanel ketiga RoundButton dideklarasikan SEBELUM qs (SwipeGestureHandler
@@ -2676,6 +2709,7 @@ jobs:
           #!/bin/sh
           # Suspend ke RAM beberapa detik setelah layar Cheip mati.
           # Matikan: touch /var/lib/cheip/no-autosuspend
+          # Tidak tidur selama ada sesi SSH yang login (lihat ssh_active)
           # Tetap suspend saat dicas/USB: touch /var/lib/cheip/suspend-on-charge
           # Bangun berkala untuk notifikasi: tiap WAKE_MIN menit, melek SYNC detik (WiFi nyambung,
           # app ambil pesan), lalu tidur lagi. Atur: echo 15 > /etc/cheip/suspend-wake (0 = tidak bangun)
@@ -2701,6 +2735,13 @@ jobs:
               grep -qs RUNNING /proc/asound/card*/pcm*/sub*/status 2>/dev/null
           }
 
+          # Sesi SSH yang sedang login (sshd-session.pam: user@pts/N): jangan tidur, supaya
+          # SSH dari HP lain tidak membeku. Matikan: touch /var/lib/cheip/suspend-with-ssh
+          ssh_active() {
+              [ -e /var/lib/cheip/suspend-with-ssh ] && return 1
+              pgrep -f 'sshd-session.*@pts' >/dev/null 2>&1 || pgrep -f 'sshd: .*@pts' >/dev/null 2>&1
+          }
+
           while :; do
               sleep 5
               [ -e /var/lib/cheip/no-autosuspend ] && continue
@@ -2710,6 +2751,7 @@ jobs:
               [ $((now - t)) -ge "$DELAY" ] || continue
               charging && continue
               audio_running && continue
+              ssh_active && continue
               if grep -qw mem /sys/power/state 2>/dev/null; then M=mem; else M=freeze; fi
               before=$(cat /sys/power/suspend_stats/success 2>/dev/null)
               logger -t cheip-autosuspend "suspend ($M, bangun ${WAKE_MIN} menit)"
