@@ -833,6 +833,47 @@ jobs:
           	echo "== cheip no-rx-ampdu =="; grep -n 'cheip_ampdu_action' "$F"
           }
 
+          cw2015_charger() {
+          	# rolex: CW2015 is not linked to the SMB358 charger in the DTB (power-supplies made
+          	# power_supply_am_i_supplied() crash: the charger registers two supplies from one
+          	# node). Without it the gauge always thinks it is discharging: status Discharging
+          	# and, through the "voltage spikes during discharge" hysteresis, the percentage
+          	# never climbs while charging. Fallback: ask the SMB358 supplies directly.
+          	F=drivers/power/supply/cw2015_battery.c
+          	[ -f "$F" ] || { echo "cheip cw2015: $F tidak ada, dilewati"; return 0; }
+          	grep -q '^static void cw_update_charge_status(struct cw_battery \*cw_bat)$' "$F"
+          	grep -q '^	ret = power_supply_am_i_supplied(cw_bat->rk_bat);$' "$F"
+          	sed -i 's/^	ret = power_supply_am_i_supplied(cw_bat->rk_bat);$/	ret = power_supply_am_i_supplied(cw_bat->rk_bat);\n	if (ret <= 0)\n		ret = cheip_charger_online();/' "$F"
+          	awk '
+          	/^static void cw_update_charge_status\(struct cw_battery \*cw_bat\)$/ && !d {
+          		print "/* Cheip OS rolex: the charger is not linked in the DTB, ask it directly */"
+          		print "static int cheip_charger_online(void)"
+          		print "{"
+          		print "\tstatic const char * const names[] = { \"smb347-usb\", \"smb347-mains\" };"
+          		print "\tunion power_supply_propval val;"
+          		print "\tstruct power_supply *psy;"
+          		print "\tint i, online = 0;"
+          		print ""
+          		print "\tfor (i = 0; i < ARRAY_SIZE(names) && !online; i++) {"
+          		print "\t\tpsy = power_supply_get_by_name(names[i]);"
+          		print "\t\tif (!psy)"
+          		print "\t\t\tcontinue;"
+          		print "\t\tif (!power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &val))"
+          		print "\t\t\tonline = !!val.intval;"
+          		print "\t\tpower_supply_put(psy);"
+          		print "\t}"
+          		print "\treturn online;"
+          		print "}"
+          		print ""
+          		d = 1
+          	}
+          	{ print }
+          	' "$F" > "$F.cheip"
+          	mv "$F.cheip" "$F"
+          	echo "== cheip cw2015 =="; grep -n -A2 'power_supply_am_i_supplied(cw_bat->rk_bat)' "$F"; grep -n 'cheip_charger_online' "$F"
+          }
+
+          cw2015_charger
           case "$MODE" in
           	btc-ra) btc_ra ;;
           	btc-ra-no-ampdu) btc_ra; no_rx_ampdu ;;
