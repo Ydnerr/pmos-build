@@ -953,29 +953,44 @@ jobs:
           D=drivers/net/wireless/ath/wcn36xx
 
           btc_ra() {
-          	# Tabel konfigurasi default (dipakai WCN3620) di smd.c:
-          	#   ENABLE_DYNAMIC_RA_START_RATE 133 -> 0 (seperti driver prima downstream)
-          	#   BTC_EXECUTION_MODE -> 2 (PTA_ONLY), firmware tidak lagi kirim event BTC (SMD 312)
-          	# Sumber: seri "wifi: wcn36xx: Add support for WCN3610" (LKML, Maret 2026).
-          	F=$D/smd.c
-          	grep -q 'WCN36XX_HAL_CFG_BTC_EXECUTION_MODE' $D/hal.h
-          	grep -q 'WCN36XX_HAL_CFG_ENABLE_DYNAMIC_RA_START_RATE' $D/hal.h
-          	grep -q '^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\] = {' "$F"
-          	awk '
-          	/^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\] = \{/ { t = 1 }
-          	t && /WCN36XX_CFG_VAL\(ENABLE_DYNAMIC_RA_START_RATE,/ { sub(/ENABLE_DYNAMIC_RA_START_RATE,[ \t]*[0-9]+/, "ENABLE_DYNAMIC_RA_START_RATE, 0"); ra = 1 }
-          	t && /WCN36XX_CFG_VAL\(BTC_EXECUTION_MODE,/ { sub(/BTC_EXECUTION_MODE,[ \t]*[0-9]+/, "BTC_EXECUTION_MODE, 2"); btc = 1 }
-          	t && /^};/ {
-          		if (!ra) print "\tWCN36XX_CFG_VAL(ENABLE_DYNAMIC_RA_START_RATE, 0), /* cheip rolex */"
-          		if (!btc) print "\tWCN36XX_CFG_VAL(BTC_EXECUTION_MODE, 2), /* cheip rolex */"
-          		t = 0; done = 1
-          	}
-          	{ print }
-          	END { if (!done) exit 1 }
-          	' "$F" > "$F.cheip"
-          	mv "$F.cheip" "$F"
-          	echo "== cheip btc-ra: wcn36xx_cfg_vals =="
-          	awk '/^static struct wcn36xx_cfg_val wcn36xx_cfg_vals\[\]/,/^};/' "$F" | grep -nE 'BTC_EXECUTION_MODE|DYNAMIC_RA_START_RATE'
+          	# patches/linux/0001-wifi-wcn36xx-fix-packet-loss-on-WCN3620.patch (sama persis, dikirim ke
+          	# nura/pmaports#5127): khusus WCN3620, ENABLE_DYNAMIC_RA_START_RATE 133 -> 0 dan
+          	# BTC_EXECUTION_MODE 2 (PTA only), seperti seri "wifi: wcn36xx: Add support for WCN3610".
+          	patch -p1 --no-backup-if-mismatch <<'WCNEOF'
+          diff --git a/drivers/net/wireless/ath/wcn36xx/smd.c b/drivers/net/wireless/ath/wcn36xx/smd.c
+          index 2fb155f..91e2ce5 100644
+          --- a/drivers/net/wireless/ath/wcn36xx/smd.c
+          +++ b/drivers/net/wireless/ath/wcn36xx/smd.c
+          @@ -638,8 +638,23 @@ int wcn36xx_smd_start(struct wcn36xx *wcn)
+           	}
+           
+           	for (i = 0; i < cfg_elements; i++) {
+          -		ret = put_cfg_tlv_u32(wcn, &len, cfg_vals[i].cfg_id,
+          -				      cfg_vals[i].value);
+          +		u32 value = cfg_vals[i].value;
+          +
+          +		/*
+          +		 * WCN3620 loses most incoming packets with the dynamic RA start
+          +		 * rate on and without PTA-only coexistence (as the WCN3610)
+          +		 */
+          +		if (wcn->rf_id == RF_IRIS_WCN3620 &&
+          +		    cfg_vals[i].cfg_id == WCN36XX_HAL_CFG_ENABLE_DYNAMIC_RA_START_RATE)
+          +			value = 0;
+          +
+          +		ret = put_cfg_tlv_u32(wcn, &len, cfg_vals[i].cfg_id, value);
+          +		if (ret)
+          +			goto out;
+          +	}
+          +	if (wcn->rf_id == RF_IRIS_WCN3620) {
+          +		ret = put_cfg_tlv_u32(wcn, &len,
+          +				      WCN36XX_HAL_CFG_BTC_EXECUTION_MODE, 2);
+           		if (ret)
+           			goto out;
+           	}
+          WCNEOF
+          	echo "== cheip btc-ra (patch WCN3620) =="
+          	grep -n -A3 'RF_IRIS_WCN3620 &&' $D/smd.c
+          	grep -n 'WCN36XX_HAL_CFG_BTC_EXECUTION_MODE, 2' $D/smd.c
           }
 
           no_rx_ampdu() {
