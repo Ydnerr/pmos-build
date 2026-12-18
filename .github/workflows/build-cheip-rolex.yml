@@ -42,11 +42,6 @@ on:
         type: choice
         options: ["15", "30", "60", "120"]
         default: "30"
-      drop_depends:
-        description: "Buang paket dari depends APKBUILD (spasi, boleh pola *). Pakai kalau repo Alpine edge rusak (so:libxml2.so.2): gst-plugins-bad gst-plugins-good librsvg* ffmpeg* yt-dlp"
-        required: false
-        type: string
-        default: ""
       charger_float_mv:
         description: "Tegangan penuh (mV). 4350 = aman untuk BN30 asli dan baterai aftermarket 3.85V (yang dipakai paket device Cheip). 4400 hanya untuk BN30 asli. Bukan HV (3.7V): 4200"
         required: false
@@ -1481,33 +1476,9 @@ jobs:
           sudo chown -R 12345:12345 "$WORK/config_abuild"
 
       - name: Paket Cheip OS
-        env:
-          IN_DROP_DEPENDS: ${{ inputs.drop_depends }}
         run: |
           mkdir -p "$APORTS/cheip"
           cp -r packaging/cheip-shell packaging/postmarketos-ui-cheip "$APORTS/cheip/"
-          if [ -n "$IN_DROP_DEPENDS" ]; then
-            # Buang paket tertentu dari depends/makedepends (repo edge sedang rusak). Fitur yang bergantung
-            # padanya (mis. plugin GStreamer) hilang di image sampai dipasang lagi: apk add <paket>.
-            python3 - "$IN_DROP_DEPENDS" "$APORTS/cheip/cheip-shell/APKBUILD" "$APORTS/cheip/postmarketos-ui-cheip/APKBUILD" <<'PYEOF'
-          import re, sys, fnmatch
-          pats = sys.argv[1].split()
-          for path in sys.argv[2:]:
-              s = open(path, encoding="utf-8").read()
-              name = path.split("/")[-2]
-
-              def fix(m):
-                  toks = m.group(2).split()
-                  keep = [t for t in toks if not any(fnmatch.fnmatch(t, p) for p in pats)]
-                  drop = [t for t in toks if t not in keep]
-                  if drop:
-                      print("%s: %s dibuang: %s" % (name, m.group(1).rstrip("="), " ".join(drop)))
-                  return m.group(1) + '"' + " ".join(keep) + '"'
-
-              s2 = re.sub(r'^((?:make)?depends=)"([^"]*)"', fix, s, flags=re.M)
-              open(path, "w", encoding="utf-8").write(s2)
-          PYEOF
-          fi
           git archive --format=tar.gz --prefix="cheip-os-$VER/" -o "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" HEAD
           cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
           pmbootstrap config device "$PMOS_DEVICE" || { tail -n 40 "$WORK/log.txt"; exit 1; }
