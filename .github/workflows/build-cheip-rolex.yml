@@ -98,11 +98,11 @@ on:
         options: ["false", "true"]
         default: "false"
       autosuspend_touch_rebind:
-        description: "Nyalakan ulang driver touch setelah bangun dari suspend (kalau touch mati setelah layar mati lama). Hanya berlaku kalau auto_suspend=true"
+        description: "Nyalakan ulang driver touch setelah bangun dari suspend (FT5x06 rolex mati setelah suspend; rebind terbukti memulihkan, 18 Des). Hanya berlaku kalau auto_suspend=true"
         required: false
         type: choice
-        options: ["false", "true"]
-        default: "false"
+        options: ["true", "false"]
+        default: "true"
       patch_charger:
         description: "Patch DTB: charger SMB358 (I2C 0x57) dan fuel gauge CW2015 (0x62) untuk rolex"
         required: false
@@ -2339,9 +2339,14 @@ jobs:
           # Suspend ke RAM beberapa detik setelah layar Cheip mati.
           # Matikan: touch /var/lib/cheip/no-autosuspend
           # Tetap suspend saat dicas/USB: touch /var/lib/cheip/suspend-on-charge
+          # Bangun berkala untuk notifikasi: tiap WAKE_MIN menit, melek SYNC detik (WiFi nyambung,
+          # app ambil pesan), lalu tidur lagi. Atur: echo 15 > /etc/cheip/suspend-wake (0 = tidak bangun)
           FLAG=/run/cheip-screen-off
           DELAY=$(cat /etc/cheip/suspend-delay 2>/dev/null || echo 30)
           case "$DELAY" in ''|*[!0-9]*) DELAY=30 ;; esac
+          WAKE_MIN=$(cat /etc/cheip/suspend-wake 2>/dev/null || echo 10)
+          case "$WAKE_MIN" in ''|*[!0-9]*) WAKE_MIN=10 ;; esac
+          SYNC=45
 
           charging() {
               [ -e /var/lib/cheip/suspend-on-charge ] && return 1
@@ -2368,9 +2373,16 @@ jobs:
               charging && continue
               audio_running && continue
               if grep -qw mem /sys/power/state 2>/dev/null; then M=mem; else M=freeze; fi
-              logger -t cheip-autosuspend "suspend ($M)"
-              if ! echo "$M" > /sys/power/state 2>/dev/null; then
-                  logger -t cheip-autosuspend "suspend gagal, coba lagi 60 detik"
+              before=$(cat /sys/power/suspend_stats/success 2>/dev/null)
+              logger -t cheip-autosuspend "suspend ($M, bangun ${WAKE_MIN} menit)"
+              if [ "$WAKE_MIN" -gt 0 ] && command -v rtcwake >/dev/null 2>&1; then
+                  # rtcwake: tidur sampai tombol power ATAU alarm RTC
+                  rtcwake -m "$M" -s $((WAKE_MIN * 60)) >/dev/null 2>&1
+              else
+                  echo "$M" > /sys/power/state 2>/dev/null
+              fi
+              if [ "$(cat /sys/power/suspend_stats/success 2>/dev/null)" = "$before" ]; then
+                  logger -t cheip-autosuspend "suspend gagal ($(cat /sys/power/suspend_stats/last_failed_dev 2>/dev/null)), coba lagi 60 detik"
                   sleep 60
                   continue
               fi
@@ -2391,6 +2403,12 @@ jobs:
               fi
               # baru bangun: beri waktu shell menerima tombol power sebelum cek lagi
               sleep 8
+              # dibangunkan alarm (layar tetap mati): melek sebentar untuk notifikasi, lalu
+              # tidur lagi tanpa menunggu DELAY penuh
+              if [ -e "$FLAG" ]; then
+                  sleep $((SYNC - 8))
+                  [ -e "$FLAG" ] && touch -d "@$(( $(date +%s) - DELAY ))" "$FLAG" 2>/dev/null
+              fi
           done
           SUSPEOF
             sudo chmod 755 "$R/usr/local/bin/cheip-autosuspend"
