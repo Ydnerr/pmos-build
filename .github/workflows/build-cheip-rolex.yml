@@ -937,6 +937,19 @@ jobs:
           DIST="$WORK/cache_distfiles"
           sudo mkdir -p "$DIST"
           RESUM=0
+          # Debug suspend (WoWLAN rolex batal tidur ~0,8 dtk tanpa jejak): /sys/power/pm_debug_messages,
+          # pm_wakeup_irq, pm_print_times. Config kernel berubah, jadi checksum dihitung ulang.
+          KCFG=$(ls "$KDIR"/config-*aarch64 2>/dev/null | head -1)
+          if [ -n "$KCFG" ]; then
+            for o in CONFIG_PM_DEBUG CONFIG_PM_SLEEP_DEBUG; do
+              sed -i "/^$o=/d; /^# $o is not set/d" "$KCFG"
+              echo "$o=y" >> "$KCFG"
+            done
+            grep -E '^CONFIG_PM_(SLEEP_)?DEBUG=' "$KCFG"
+            RESUM=1
+          else
+            echo "::warning::config kernel aarch64 tidak ketemu di $KDIR, PM debug dilewati"
+          fi
           SRCS=$(cd "$KDIR" && bash -c 'CARCH=aarch64; srcdir=/tmp; startdir=$PWD; . ./APKBUILD >/dev/null 2>&1; echo "$source"')
           for src in $SRCS; do
             case "$src" in
