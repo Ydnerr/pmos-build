@@ -48,13 +48,6 @@ on:
         type: choice
         options: ["4200", "4350", "4400"]
         default: "4350"
-      cw2015_link_charger:
-        description: "Hubungkan status baterai ke charger (power-supplies). Aktifkan HANYA setelah ls /sys/class/power_supply/ menunjukkan satu entry smb347 (tanpa mains)"
-        required: false
-        type: choice
-        options: ["false", "true"]
-        default: "false"
-
 env:
   PMOS_DEVICE: qcom-msm89x7
   PMOS_PASSWORD: "147147"
@@ -934,7 +927,7 @@ jobs:
       - name: Kernel msm89x7 dengan patch WiFi wcn36xx (opsional, lama)
         env:
           IN_WCN_PATCH: ${{ inputs.wcn36xx_patch }}
-          IN_LINK: ${{ inputs.cw2015_link_charger }}
+          IN_LINK: "true"
           IN_KCACHE: ${{ inputs.kernel_cache }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1861,7 +1854,7 @@ jobs:
           # profil CW2015 dari kernel Xiaomi: xinwangda = pack Sunwoda (feimaotui = pack Scud)
           IN_CW_PROFILE: xinwangda
           IN_USB_MA: "1500"
-          IN_LINK: ${{ inputs.cw2015_link_charger }}
+          IN_LINK: "true"
         run: |
           # Dari kernel vendor rolex: charger = SMB358 eksternal (I2C 0x57, IRQ GPIO61),
           # fuel gauge = CW2015 (I2C 0x62), bus = i2c_5 (i2c@7af5000, GPIO18/19).
