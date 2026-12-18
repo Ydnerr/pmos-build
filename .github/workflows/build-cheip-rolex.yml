@@ -2366,6 +2366,28 @@ jobs:
           [ -e "$R/etc/init.d/local" ] && sudo ln -sf /etc/init.d/local "$R/etc/runlevels/default/local"
           echo "audio rolex: local.d/rolex-audio.start dipasang"
 
+          # GPU Adreno 308: driver msm butuh qcom/a300_pm4.fw + a300_pfp.fw, image tidak punya
+          # (tanpa itu shell jatuh ke render CPU). Paket linux-firmware-qcom 210 MB, jadi cuma dua
+          # file ini yang diambil dari linux-firmware upstream. Dites di HP: firmware termuat,
+          # SLINT_BACKEND=linuxkms-femtovg, tanpa kegagalan GPU.
+          sudo mkdir -p "$R/lib/firmware/qcom"
+          for f in a300_pm4.fw a300_pfp.fw; do
+            got=0
+            for base in \
+              https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main/qcom \
+              https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/qcom; do
+              if curl -fsSL --retry 3 --max-time 60 -o "/tmp/$f" "$base/$f" && [ -s "/tmp/$f" ]; then
+                got=1; break
+              fi
+            done
+            if [ "$got" = 1 ]; then
+              sudo install -m644 "/tmp/$f" "$R/lib/firmware/qcom/$f"
+              echo "OK: GPU firmware $f ($(stat -c %s "/tmp/$f") byte, sha256 $(sha256sum "/tmp/$f" | cut -c1-16))"
+            else
+              echo "::warning::GPU firmware $f gagal diunduh, shell akan render pakai CPU"
+            fi
+          done
+
           # Zona waktu: WIB (pemilik di Indonesia). Image bawaan UTC; Settings > Date & time tetap bisa menggantinya.
           if [ -e "$R/usr/share/zoneinfo/Asia/Jakarta" ]; then
             sudo ln -sf /usr/share/zoneinfo/Asia/Jakarta "$R/etc/localtime"
