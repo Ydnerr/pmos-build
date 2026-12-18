@@ -1405,8 +1405,23 @@ jobs:
 
       - name: Install image
         run: |
-          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib,py3-dbus,py3-gobject3 \
-            || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          # Gagal: tampilkan baris error apk (biasanya jauh di atas tail), lalu coba sekali lagi
+          # (repo Alpine edge kadang tidak konsisten sesaat).
+          ok=0
+          for try in 1 2; do
+            if pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib,py3-dbus,py3-gobject3; then
+              ok=1; break
+            fi
+            echo "::group::install gagal (percobaan $try): baris error di log"
+            grep -n -a -E "ERROR|error:|trying to overwrite|script exited|unable to select|breaks:|conflicts:" "$WORK/log.txt" | tail -n 40
+            echo "::endgroup::"
+            [ "$try" = 1 ] && { echo "coba lagi 60 detik"; sleep 60; }
+          done
+          if [ "$ok" != 1 ]; then
+            tail -n 80 "$WORK/log.txt"
+            echo "::error::install image gagal 2 kali, lihat grup 'baris error di log'"
+            exit 1
+          fi
 
       - name: Patch DTB touchscreen rolex (GPIO_64 rebutan FocalTech vs Goodix)
         if: inputs.patch_touch_dtb == 'true'
