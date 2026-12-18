@@ -1454,7 +1454,7 @@ jobs:
           # (repo Alpine edge kadang tidak konsisten sesaat).
           ok=0
           for try in 1 2; do
-            if pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib,py3-dbus,py3-gobject3; then
+            if pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib,py3-dbus,py3-gobject3,iio-sensor-proxy; then
               ok=1; break
             fi
             echo "::group::install gagal (percobaan $try): baris error di log"
@@ -2365,6 +2365,16 @@ jobs:
           sudo chmod 755 "$R/etc/local.d/rolex-audio.start"
           [ -e "$R/etc/init.d/local" ] && sudo ln -sf /etc/init.d/local "$R/etc/runlevels/default/local"
           echo "audio rolex: local.d/rolex-audio.start dipasang"
+
+          # Auto-rotate: accelerometer rolex = qcom-smgr-accel (lewat DSP), hanya buffer IIO tanpa
+          # in_accel_*_raw, jadi shell Cheip membacanya lewat iio-sensor-proxy (sudah didukung shell).
+          # Dites di HP: orientasi normal/left-up/right-up benar tanpa mount matrix.
+          if [ -e "$R/etc/init.d/iio-sensor-proxy" ]; then
+            sudo ln -sf /etc/init.d/iio-sensor-proxy "$R/etc/runlevels/default/iio-sensor-proxy"
+            echo "OK: iio-sensor-proxy dinyalakan saat boot"
+          else
+            echo "::warning::iio-sensor-proxy tidak terpasang, auto-rotate tidak akan jalan"
+          fi
 
           # Bluetooth: tampil sebagai smartphone (major/minor class), bukan perangkat audio.
           sudo mkdir -p "$R/etc/bluetooth"
