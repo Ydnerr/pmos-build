@@ -888,11 +888,42 @@ jobs:
           PYEOF
           python3 /tmp/patch_gallery.py .
 
+      # Cache binary shell jadi: kunci = semua source shell SETELAH patch rolex di atas, script build,
+      # fitur, daftar library sysroot (soname) dan versi rustc. Sama = build ~15 menit dilewati.
+      # Pakai actions/cache (privat untuk repo ini), BUKAN release publik: binary berisi kunci API
+      # dari secrets (TG_API_ID/HASH).
+      - name: Kunci cache shell
+        id: shellkey
+        run: |
+          K=$( {
+            find shell -type f -not -path 'shell/target/*' | LC_ALL=C sort | xargs sha256sum
+            sha256sum scripts/cross-shell.sh
+            echo "features=$CHEIP_FEATURES arch=$CHEIP_ARCH"
+            find sysroot -name '*.so.*' -printf '%f\n' 2>/dev/null | LC_ALL=C sort
+            rustc -V
+          } | sha256sum | cut -c1-20)
+          echo "key=shellbin-$K" >> "$GITHUB_OUTPUT"
+          echo "kunci cache shell: shellbin-$K"
+
+      - name: Ambil shell dari cache
+        id: shellcache
+        uses: actions/cache@v4
+        with:
+          path: cheip-shell-aarch64
+          key: ${{ steps.shellkey.outputs.key }}
+
       - name: Build shell
+        if: steps.shellcache.outputs.cache-hit != 'true'
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
         run: sh scripts/cross-shell.sh sysroot cheip-shell-aarch64 strip
+
+      - name: Shell dari cache
+        if: steps.shellcache.outputs.cache-hit == 'true'
+        run: |
+          ls -l cheip-shell-aarch64
+          echo "shell tidak dibuild ulang: source dan patch sama dengan build sebelumnya"
 
       - uses: actions/upload-artifact@v4
         with:
