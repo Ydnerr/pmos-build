@@ -2538,6 +2538,22 @@ jobs:
           [ "$fail" = 0 ] || { echo "::error::paket device belum lengkap di image, jangan di-flash"; exit 1; }
           echo "Paket device rolex lengkap di image ($ndtb DTB)"
 
+      - name: Ambil file .apk paket device (device_pkg)
+        if: inputs.device_pkg == 'true'
+        run: |
+          # Untuk dites di HP yang sedang jalan: apk add --allow-untrusted <file>
+          mkdir -p devpkg
+          sudo find "$WORK/packages" -name 'cheip-device-xiaomi-rolex-*.apk' -exec cp {} devpkg/ \;
+          sudo chown -R "$USER":"$USER" devpkg
+          ls -l devpkg
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.device_pkg == 'true'
+        with:
+          name: rolex-device-apk
+          path: devpkg/*.apk
+          if-no-files-found: warn
+
       - name: sshd, DNS, dan pengaturan rolex di rootfs
         env:
           IN_SHELL_ENV: ${{ inputs.device_pkg == 'true' && 'false' || 'true' }}
