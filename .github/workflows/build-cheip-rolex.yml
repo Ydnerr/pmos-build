@@ -429,6 +429,193 @@ jobs:
           print("patch volume rolex OK")
           PYEOF
 
+      - name: Volume musik tidak lompat saat suara kunci/buka layar (rolex)
+        run: |
+          # Suara sistem (kunci/buka layar 0.4, colok charger, dering) menaikkan level hardware
+          # sementara, lalu musik diturunkan dengan gain linear media/hw. Di rolex slider dipetakan
+          # ke dB (rentang 60 dB), jadi hw 0.4 vs media 0.2 = +12 dB di codec tapi musik cuma
+          # dikurangi 6 dB: musik melonjak ~3 detik tiap tombol power ditekan (speaker dan jack).
+          # Gain yang benar = 10^((dB media - dB hw)/20) = 10^(-3*(hw - media)).
+          python3 - <<'PYEOF'
+          p = "shell/src/system.rs"
+          s = open(p, encoding="utf-8").read()
+          anchor = "pub fn set_volume(v: f32) {\n"
+          assert s.count(anchor) == 1, "set_volume tidak ketemu"
+          s = s.replace(anchor, """/// Gain for the shell's own player while a system sound lifts the hardware
+          /// level from `media` to `hw`. On rolex the slider is in dB (ROLEX_SPAN_DB),
+          /// so the music must drop by the same dB the codec went up, not by media/hw
+          pub fn media_gain(media: f32, hw: f32) -> f32 {
+              if media <= 0.001 || hw <= 0.001 {
+                  return 0.0;
+              }
+              static ROLEX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+              if *ROLEX.get_or_init(rolex_card) {
+                  let db = (hw - media).max(0.0) * ROLEX_SPAN_DB;
+                  return 10f32.powf(-db / 20.0).clamp(0.0, 1.0);
+              }
+              (media / hw).clamp(0.0, 1.0)
+          }
+
+          """ + anchor)
+          open(p, "w", encoding="utf-8").write(s)
+
+          p = "shell/src/controller.rs"
+          s = open(p, encoding="utf-8").read()
+          for old, new in [
+              ("crate::player::set_media_gain(if hw > 0.001 { media / hw } else { 0.0 });",
+               "crate::player::set_media_gain(sys::media_gain(media, hw));"),
+              ("crate::player::set_media_gain(media / hw);",
+               "crate::player::set_media_gain(sys::media_gain(media, hw));"),
+          ]:
+              assert s.count(old) == 1, "panggilan gain tidak ketemu: " + old
+              s = s.replace(old, new)
+          open(p, "w", encoding="utf-8").write(s)
+          print("patch gain media rolex OK")
+          PYEOF
+
+      - name: Renderer femtovg (msm DRM) - clear penuh untuk Adreno + statistik frame
+        run: |
+          # rolex memakai linuxkms-femtovg biasa (driver msm), bukan femtovg-mdp Lumia. Versi mdp
+          # membersihkan seluruh target (warna, depth, stencil) sebelum tiap frame: Adreno (tiler)
+          # tanpa itu memuat ulang frame lama ke memori tile tiap batch. Versi biasa tidak, dan
+          # juga tidak menulis cheip-frames.txt, jadi overlay FPS di Developer options kosong.
+          # Patch ini menyalin keduanya ke renderer femtovg biasa.
+          python3 - <<'PYEOF'
+          import glob
+          ps = glob.glob("shell/vendor/i-slint-backend-linuxkms-*/renderer/femtovg.rs")
+          assert len(ps) == 1, "femtovg.rs vendor tidak ketemu: %r" % ps
+          p = ps[0]
+          s = open(p, encoding="utf-8").read()
+          anchor = "use crate::drmoutput::DrmOutput;\n"
+          assert s.count(anchor) == 1, "anchor use DrmOutput tidak ketemu"
+          helpers = r'''
+          // Cheip OS: frame stats and a whole-target clear, as in femtovg_mdp.rs
+          fn cheip_thread_cpu_ms() -> f64 {
+              let mut ts: nix::libc::timespec = unsafe { std::mem::zeroed() };
+              unsafe { nix::libc::clock_gettime(nix::libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) };
+              ts.tv_sec as f64 * 1000.0 + ts.tv_nsec as f64 / 1_000_000.0
+          }
+
+          fn cheip_frames_path() -> std::path::PathBuf {
+              std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir())
+                  .unwrap_or_else(|| std::path::PathBuf::from("/tmp")).join("cheip-frames.txt")
+          }
+
+          fn cheip_gles_sym(name: &std::ffi::CStr) -> usize {
+              static LIB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+              let lib = *LIB.get_or_init(|| unsafe {
+                  nix::libc::dlopen(c"libGLESv2.so.2".as_ptr(), nix::libc::RTLD_NOW | nix::libc::RTLD_GLOBAL) as usize
+              });
+              if lib == 0 {
+                  return 0;
+              }
+              unsafe { nix::libc::dlsym(lib as *mut _, name.as_ptr()) as usize }
+          }
+
+          struct CheipClearFns { disable: usize, mask_c: usize, mask_d: usize, mask_s: usize, cc: usize, cd: usize, cs: usize, clear: usize, bind: usize }
+
+          /// Colour, depth and stencil of the whole window cleared before Slint draws:
+          /// femtovg only clears with the scissor on, so on Adreno (a tiler) every
+          /// frame began by reloading the old frame into tile memory
+          fn cheip_gl_full_clear() {
+              if std::env::var_os("CHEIP_NO_FULL_CLEAR").is_some() {
+                  return;
+              }
+              thread_local! { static F: std::cell::Cell<Option<&'static CheipClearFns>> = const { std::cell::Cell::new(None) }; }
+              let f = F.with(|c| {
+                  if c.get().is_none() {
+                      let v = CheipClearFns {
+                          disable: cheip_gles_sym(c"glDisable"), mask_c: cheip_gles_sym(c"glColorMask"), mask_d: cheip_gles_sym(c"glDepthMask"),
+                          mask_s: cheip_gles_sym(c"glStencilMask"), cc: cheip_gles_sym(c"glClearColor"), cd: cheip_gles_sym(c"glClearDepthf"),
+                          cs: cheip_gles_sym(c"glClearStencil"), clear: cheip_gles_sym(c"glClear"), bind: cheip_gles_sym(c"glBindFramebuffer"),
+                      };
+                      c.set(Some(Box::leak(Box::new(v))));
+                  }
+                  c.get().unwrap()
+              });
+              if f.clear == 0 || f.disable == 0 || f.bind == 0 {
+                  return;
+              }
+              unsafe {
+                  let disable: extern "C" fn(u32) = std::mem::transmute(f.disable);
+                  let bind: extern "C" fn(u32, u32) = std::mem::transmute(f.bind);
+                  let clear: extern "C" fn(u32) = std::mem::transmute(f.clear);
+                  bind(0x8D40, 0);
+                  disable(0x0C11);
+                  if f.mask_c != 0 { let m: extern "C" fn(u8, u8, u8, u8) = std::mem::transmute(f.mask_c); m(1, 1, 1, 1); }
+                  if f.mask_d != 0 { let m: extern "C" fn(u8) = std::mem::transmute(f.mask_d); m(1); }
+                  if f.mask_s != 0 { let m: extern "C" fn(u32) = std::mem::transmute(f.mask_s); m(0xff); }
+                  if f.cc != 0 { let m: extern "C" fn(f32, f32, f32, f32) = std::mem::transmute(f.cc); m(0.0, 0.0, 0.0, 1.0); }
+                  if f.cd != 0 { let m: extern "C" fn(f32) = std::mem::transmute(f.cd); m(1.0); }
+                  if f.cs != 0 { let m: extern "C" fn(i32) = std::mem::transmute(f.cs); m(0); }
+                  clear(0x4000 | 0x0100 | 0x0400);
+              }
+          }
+          '''
+          s = s.replace(anchor, anchor + helpers)
+
+          old = """        let outcome = self.renderer.render_transformed(
+                      rotation.degrees(),
+                      rotation.translation_after_rotation(self.size),
+                      self.size,
+                  )?;
+                  if matches!(outcome, DrawOutcome::Success) {
+                      self.gbm_display.present()?;
+                  }
+                  Ok(outcome)"""
+          new = """        let t0 = std::time::Instant::now();
+                  let c0 = cheip_thread_cpu_ms();
+                  cheip_gl_full_clear();
+                  let outcome = self.renderer.render_transformed(
+                      rotation.degrees(),
+                      rotation.translation_after_rotation(self.size),
+                      self.size,
+                  )?;
+                  let t1 = std::time::Instant::now();
+                  let c1 = cheip_thread_cpu_ms();
+                  if matches!(outcome, DrawOutcome::Success) {
+                      self.gbm_display.present()?;
+                  }
+                  // Every 120 frames, for Settings > Developer options > Show frame rate:
+                  // render = wall time in render_transformed, cpu = this thread's CPU
+                  // time in it, interval = time between frame starts (1000/interval = fps)
+                  #[derive(Clone, Copy, Default)]
+                  struct Acc { n: u32, r: f64, c: f64, p: f64, worst: f64, gap: f64, last: Option<std::time::Instant> }
+                  thread_local! { static ACC: std::cell::Cell<Acc> = std::cell::Cell::new(Acc::default()); }
+                  let r = (t1 - t0).as_secs_f64() * 1000.0;
+                  let p = t1.elapsed().as_secs_f64() * 1000.0;
+                  ACC.with(|a| {
+                      let mut v = a.get();
+                      if let Some(last) = v.last {
+                          let g = (t0 - last).as_secs_f64() * 1000.0;
+                          if g < 250.0 {
+                              v.gap += g;
+                          }
+                      }
+                      v.last = Some(t0);
+                      v.n += 1;
+                      v.r += r;
+                      v.c += c1 - c0;
+                      v.p += p;
+                      v.worst = v.worst.max(r + p);
+                      if v.n >= 120 {
+                          let n = v.n as f64;
+                          let line = format!(
+                              "frames: render {:.1} ms, present {:.1} ms, worst {:.1} ms; cpu {:.1} ms, blocked {:.1} ms, interval {:.1} ms\\n",
+                              v.r / n, v.p / n, v.worst, v.c / n, (v.r - v.c).max(0.0) / n, v.gap / (n - 1.0)
+                          );
+                          let _ = std::fs::write(cheip_frames_path(), &line);
+                          v = Acc { last: v.last, ..Acc::default() };
+                      }
+                      a.set(v);
+                  });
+                  Ok(outcome)"""
+          assert s.count(old) == 1, "render_and_present femtovg tidak ketemu"
+          s = s.replace(old, new)
+          open(p, "w", encoding="utf-8").write(s)
+          print("patch renderer femtovg OK: " + p)
+          PYEOF
+
       - name: Tombol panel cepat (edit, power, settings) bisa ditekan
         run: |
           # Di ControlsPanel ketiga RoundButton dideklarasikan SEBELUM qs (SwipeGestureHandler
