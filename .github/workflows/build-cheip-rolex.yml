@@ -1512,14 +1512,19 @@ jobs:
           # exit 1, dan install image gagal (18 Des 2026). Modem tidak dipakai Cheip di rolex:
           # post-install dibuat tidak fatal dan pkgrel dinaikkan supaya versi lokal ini yang dipasang.
           # Hapus blok ini setelah pmaports memperbaikinya.
-          for PI in $(grep -rlE "81voltd|msm-modem-uim-selection" --include='*.post-install' "$APORTS" 2>/dev/null); do
+          # soc-qcom-modem-openrc bisa subpaket dari APKBUILD lain (pkgname bukan soc-qcom-modem):
+          # cari file post-install-nya berdasarkan nama
+          WA=0
+          for PI in $(find "$APORTS" -name 'soc-qcom-modem-openrc.post-install' 2>/dev/null); do
             AD=$(dirname "$PI")
-            grep -q '^pkgname=soc-qcom-modem$' "$AD/APKBUILD" 2>/dev/null || continue
+            [ -f "$AD/APKBUILD" ] || continue
             grep -q 'cheip: tidak fatal' "$PI" && continue
             printf '\n# cheip: tidak fatal (servis modem yang belum terpasang)\nexit 0\n' >> "$PI"
             sed -i -E 's/^pkgrel=([0-9]+)/echo "pkgrel=$((\1+1))"/e' "$AD/APKBUILD"
-            echo "workaround soc-qcom-modem: $PI dibuat tidak fatal, $(grep '^pkgver=\|^pkgrel=' "$AD/APKBUILD" | tr '\n' ' ')"
+            WA=$((WA + 1))
+            echo "workaround soc-qcom-modem-openrc: $PI tidak fatal; $(grep -E '^(pkgname|pkgver|pkgrel)=' "$AD/APKBUILD" | tr '\n' ' ')"
           done
+          [ "$WA" -gt 0 ] || echo "::warning::soc-qcom-modem-openrc.post-install tidak ketemu di pmaports, workaround tidak dipasang"
           git archive --format=tar.gz --prefix="cheip-os-$VER/" -o "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" HEAD
           cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
           pmbootstrap config device "$PMOS_DEVICE" || { tail -n 40 "$WORK/log.txt"; exit 1; }
