@@ -18,34 +18,6 @@ on:
         required: false
         type: string
         default: "main"
-      wifi_ssid:
-        description: "SSID WiFi/hotspot untuk auto-konek (kosongkan kalau tidak perlu)"
-        required: false
-        type: string
-        default: ""
-      wifi_pass:
-        description: "Password WiFi (terlihat di UI Actions, pakai hotspot sementara)"
-        required: false
-        type: string
-        default: ""
-      patch_touch_dtb:
-        description: "Patch DTB touchscreen FocalTech untuk Redmi 4A (rolex)"
-        required: false
-        type: choice
-        options: ["true", "false"]
-        default: "true"
-      touch_compatible:
-        description: "Compatible string touchscreen FocalTech di DTS"
-        required: false
-        type: choice
-        options: ["focaltech,ft5426", "edt,edt-ft5506", "edt,edt-ft5406", "edt,edt-ft5306"]
-        default: "edt,edt-ft5306"
-      touch_ic:
-        description: "IC touch yang DIPAKAI (node satunya di-disable biar GPIO_64 tidak rebutan)"
-        required: false
-        type: choice
-        options: ["focaltech", "goodix"]
-        default: "focaltech"
       wcn36xx_patch:
         description: "Kernel dengan patch WiFi wcn36xx (build lebih lama). btc-ra = BTC_EXECUTION_MODE 2 + DYNAMIC_RA_START_RATE 0: packet loss rolex hilang (teruji 0% loss). none = kernel repo, WiFi loss berat"
         required: false
@@ -54,12 +26,6 @@ on:
         default: "btc-ra"
       kernel_cache:
         description: "Pakai kernel jadi dari release kernel-bin kalau resep kernel sama persis (hemat ~50 menit). false = selalu build ulang"
-        required: false
-        type: choice
-        options: ["true", "false"]
-        default: "true"
-      rolex_shell_env:
-        description: "Pasang /var/lib/cheip/shell.env untuk rolex (layar DRM msm, tanpa backend *-mdp, skala 2x)"
         required: false
         type: choice
         options: ["true", "false"]
@@ -81,76 +47,18 @@ on:
         required: false
         type: string
         default: ""
-      wifi_fw_install:
-        description: "Pasang paket apk tambahan (firmware WiFi dll). Hanya file berprefix yang diizinkan; file lama dicadangkan ke /var/lib/cheip/fw-backup"
-        required: false
-        type: choice
-        options: ["false", "true"]
-        default: "false"
-      wifi_fw_url:
-        description: "URL apk (https), pisahkan dengan spasi kalau lebih dari satu"
-        required: false
-        type: string
-        default: "https://mirror.nura.eco/postmarketos/v24.06/aarch64/firmware-xiaomi-rolex-0.1-r1.apk"
-      apk_extract_prefixes:
-        description: "Prefix path yang dipasang dari apk, pisahkan spasi. Akhiran * = awalan nama. Default: hanya NV WiFi (wcnss berasal dari partisi modem HP lewat msm-firmware-loader, adsp = audio, jadi tidak ikut)"
-        required: false
-        type: string
-        default: "lib/firmware/postmarketos/wlan"
-      wifi_nv_replace_all:
-        description: "Ganti SEMUA file NV WiFi (*wlan_nv*) di image dengan NV rolex dari apk (aman: cadangan di /var/lib/cheip/fw-backup). Untuk NV bawaan milik HP lain (cedric/montana)"
-        required: false
-        type: choice
-        options: ["false", "true"]
-        default: "false"
-      autosuspend_touch_rebind:
-        description: "Nyalakan ulang driver touch setelah bangun dari suspend (FT5x06 rolex mati setelah suspend; rebind terbukti memulihkan, 18 Des). Hanya berlaku kalau auto_suspend=true"
-        required: false
-        type: choice
-        options: ["true", "false"]
-        default: "true"
-      patch_charger:
-        description: "Patch DTB: charger SMB358 (I2C 0x57) dan fuel gauge CW2015 (0x62) untuk rolex"
-        required: false
-        type: choice
-        options: ["true", "false"]
-        default: "true"
-      charger_autoload:
-        description: "Cara muat modul charger: delayed = dimuat 30 detik setelah boot dengan pengaman bootloop (disarankan); false = tidak dimuat (manual lewat SSH); true = dimuat saat boot (pernah bootloop)"
-        required: false
-        type: choice
-        options: ["delayed", "false", "true"]
-        default: "delayed"
       charger_float_mv:
-        description: "Tegangan penuh (mV). Pakai 4400 HANYA kalau label baterai 4.4V (HV). Ragu = 4200"
+        description: "Tegangan penuh (mV). Baterai BN30 asli (3.85V nominal, HV) = 4400. Baterai pengganti yang bukan HV: 4200"
         required: false
         type: choice
         options: ["4200", "4350", "4400"]
-        default: "4200"
-      charger_fcc_ma:
-        description: "Arus charge maksimum (mA). Mulai dari 900"
-        required: false
-        type: choice
-        options: ["600", "900", "1300"]
-        default: "900"
-      charger_usb_limit_ma:
-        description: "Batas arus input charger (mA). 500 aman; naikkan ke 900 lalu 1500 hanya kalau pengisian terlalu lambat dan bodi tidak panas"
-        required: false
-        type: choice
-        options: ["500", "900", "1500"]
-        default: "500"
+        default: "4400"
       cw2015_link_charger:
         description: "Hubungkan status baterai ke charger (power-supplies). Aktifkan HANYA setelah ls /sys/class/power_supply/ menunjukkan satu entry smb347 (tanpa mains)"
         required: false
         type: choice
         options: ["false", "true"]
         default: "false"
-      cw2015_profile:
-        description: "Profil baterai CW2015 (xinwangda=ATL, feimaotui=Sony, none=pakai isi chip)"
-        required: false
-        type: choice
-        options: ["xinwangda", "feimaotui", "none"]
-        default: "xinwangda"
 
 env:
   PMOS_DEVICE: qcom-msm89x7
@@ -1689,10 +1597,9 @@ jobs:
           fi
 
       - name: Patch DTB touchscreen rolex (GPIO_64 rebutan FocalTech vs Goodix)
-        if: inputs.patch_touch_dtb == 'true'
         env:
-          IN_TOUCH_COMPAT: ${{ inputs.touch_compatible }}
-          IN_TOUCH_IC: ${{ inputs.touch_ic }}
+          IN_TOUCH_COMPAT: edt,edt-ft5306
+          IN_TOUCH_IC: focaltech
         run: |
           sudo apt-get install -y -qq device-tree-compiler
           RD="$WORK/chroot_native/home/pmos/rootfs"
@@ -1972,12 +1879,11 @@ jobs:
           sudo losetup -d "$LOOP"
 
       - name: Patch DTB charger rolex (SMB358 + CW2015 di i2c@7af5000)
-        if: inputs.patch_charger == 'true'
         env:
           IN_FLOAT_MV: ${{ inputs.charger_float_mv }}
-          IN_FCC_MA: ${{ inputs.charger_fcc_ma }}
-          IN_CW_PROFILE: ${{ inputs.cw2015_profile }}
-          IN_USB_MA: ${{ inputs.charger_usb_limit_ma }}
+          IN_FCC_MA: "1300"
+          IN_CW_PROFILE: xinwangda
+          IN_USB_MA: "1500"
           IN_LINK: ${{ inputs.cw2015_link_charger }}
         run: |
           # Dari kernel vendor rolex: charger = SMB358 eksternal (I2C 0x57, IRQ GPIO61),
@@ -2291,184 +2197,14 @@ jobs:
           done
           sudo losetup -d "$LOOP"
 
-      - name: Paket apk tambahan (firmware WiFi dll, opsional)
-        if: inputs.wifi_fw_install == 'true'
-        continue-on-error: true
+      - name: sshd, DNS, dan pengaturan rolex di rootfs
         env:
-          IN_FW_URL: ${{ inputs.wifi_fw_url }}
-          IN_FW_PREFIXES: ${{ inputs.apk_extract_prefixes }}
-          IN_NV_REPLACE: ${{ inputs.wifi_nv_replace_all }}
-        run: |
-          # Hanya mengekstrak file yang path-nya diawali prefix yang diizinkan. Skrip pasang apk TIDAK
-          # dijalankan. File yang ditimpa dicadangkan ke /var/lib/cheip/fw-backup di rootfs.
-          # Prefix: direktori (mis. lib/firmware/postmarketos/wlan) atau awalan nama dengan * di akhir
-          # (mis. lib/firmware/postmarketos/wcnss*). Hanya akar yang ada di daftar putih ini yang boleh.
-          PFX_RE=""
-          for p in $IN_FW_PREFIXES; do
-            case "$p" in
-              /*|*..*|*[!A-Za-z0-9_./*-]*) echo "::error::prefix tidak valid: $p"; exit 1 ;;
-            esac
-            B="${p%\*}"
-            case "$B" in
-              *\**) echo "::error::tanda * hanya boleh di akhir prefix: $p"; exit 1 ;;
-            esac
-            case "$B" in
-              lib/firmware*|usr/lib/firmware*|etc/modprobe.d*|usr/lib/modprobe.d*|usr/share/alsa*|usr/share/deviceinfo*|etc/udev/rules.d*|usr/lib/udev/rules.d*) ;;
-              *) echo "::error::prefix di luar daftar yang diizinkan: $p"; exit 1 ;;
-            esac
-            case "$p" in
-              *\*) ITEM="$B" ;;
-              *) ITEM="${B%/}/" ;;
-            esac
-            ITEM=$(printf '%s' "$ITEM" | sed 's/\./\\./g')
-            PFX_RE="${PFX_RE:+$PFX_RE|}$ITEM"
-          done
-          [ -n "$PFX_RE" ] || { echo "::error::apk_extract_prefixes kosong"; exit 1; }
-          N=0
-          for URL in $IN_FW_URL; do
-            N=$((N+1))
-            case "$URL" in
-              https://*.apk) ;;
-              *) echo "::error::URL harus https dan berakhiran .apk: $URL"; exit 1 ;;
-            esac
-            curl -fL --retry 3 --connect-timeout 20 --max-time 180 -o "/tmp/fw$N.apk" "$URL" \
-              || { echo "::warning::download gagal: $URL"; continue; }
-            SHA=$(sha256sum "/tmp/fw$N.apk" | cut -d' ' -f1)
-            echo "[$N] $URL"
-            echo "sha256: $SHA"
-            echo "== .PKGINFO [$N] =="
-            tar -xzOf "/tmp/fw$N.apk" .PKGINFO 2>/dev/null | head -30 || true
-            tar -tvzf "/tmp/fw$N.apk" 2>/dev/null > "/tmp/fw$N.tv" || true
-            # Symlink/hardlink hanya ditolak kalau ada di path yang akan dipasang. Di luar prefix
-            # (mis. usr/share/deviceinfo di paket device) cukup diabaikan karena tidak diekstrak.
-            awk '/^[lh]/ { print $6 }' "/tmp/fw$N.tv" > "/tmp/fw$N.links"
-            if grep -qE "^($PFX_RE)" "/tmp/fw$N.links"; then
-              echo "::error::paket [$N] berisi symlink/hardlink di path yang akan dipasang, tidak diekstrak demi keamanan"
-              grep -E "^($PFX_RE)" "/tmp/fw$N.links" | head -20
-              exit 1
-            elif [ -s "/tmp/fw$N.links" ]; then
-              echo "::notice::paket [$N] punya symlink di luar prefix, diabaikan (tidak diekstrak):"
-              head -10 "/tmp/fw$N.links" | sed 's/^/  /'
-            fi
-            tar -tzf "/tmp/fw$N.apk" 2>/dev/null | grep -vE '^\.|/$' | grep -vE '(^|/)\.\.(/|$)' > "/tmp/fw$N.members" || true
-            grep -E "^($PFX_RE)" "/tmp/fw$N.members" > "/tmp/fw$N.list" || true
-            echo "== isi paket [$N]: $(wc -l < "/tmp/fw$N.members") file, cocok prefix: $(wc -l < "/tmp/fw$N.list") =="
-            head -80 "/tmp/fw$N.members" | sed 's/^/  /'
-            echo "-- yang akan dipasang [$N] --"
-            cat "/tmp/fw$N.list"
-          done
-          if ! cat /tmp/fw*.list 2>/dev/null | grep -q . && [ "$IN_NV_REPLACE" != "true" ]; then
-            echo "::warning::tidak ada file yang cocok prefix ($IN_FW_PREFIXES), tidak ada yang dipasang. Daftar isi ada di atas."
-            exit 0
-          fi
-          RD="$WORK/chroot_native/home/pmos/rootfs"
-          IMG=$(sudo find "$RD" -maxdepth 1 -type f -name "$PMOS_DEVICE.img" | head -1)
-          [ -z "$IMG" ] && IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
-          if [ -z "$IMG" ]; then
-            echo "::warning::image rootfs tidak ketemu, paket dilewati"
-            exit 0
-          fi
-          R=/mnt/rootfs-fw
-          sudo mkdir -p "$R"
-          LOOP=$(sudo losetup -fP --show "$IMG")
-          sudo partprobe "$LOOP" 2>/dev/null || true
-          sleep 2
-          MOUNTED=0
-          for P in "${LOOP}"p*; do
-            [ -e "$P" ] || continue
-            if sudo mount "$P" "$R" 2>/dev/null; then
-              if [ -f "$R/etc/os-release" ]; then MOUNTED=1; break; fi
-              sudo umount "$R"
-            fi
-          done
-          if [ "$MOUNTED" != "1" ]; then
-            echo "::warning::partisi rootfs tidak ketemu, paket dilewati"
-            sudo losetup -d "$LOOP"
-            exit 0
-          fi
-          # pastikan tujuan tidak keluar dari rootfs lewat symlink absolut
-          BAD=0
-          for L in /tmp/fw*.list; do
-            while IFS= read -r f; do
-              case "$(realpath -m "$R/$f")" in
-                "$R"/*) ;;
-                *) echo "::error::tujuan keluar dari rootfs: $f"; BAD=1 ;;
-              esac
-            done < "$L"
-          done
-          if [ "$BAD" = "1" ]; then
-            sudo umount "$R"; sudo losetup -d "$LOOP"; exit 1
-          fi
-          sudo mkdir -p "$R/var/lib/cheip/fw-backup"
-          for i in $(seq 1 "$N"); do
-            [ -s "/tmp/fw$i.list" ] || continue
-            while IFS= read -r f; do
-              if { [ -e "$R/$f" ] || [ -L "$R/$f" ]; } && [ ! -e "$R/var/lib/cheip/fw-backup/$f" ]; then
-                (cd "$R" && sudo cp -a --parents "$f" var/lib/cheip/fw-backup/)
-                echo "cadangan: $f"
-              fi
-            done < "/tmp/fw$i.list"
-            sudo tar -xzf "/tmp/fw$i.apk" -C "$R" --no-same-owner -T "/tmp/fw$i.list"
-            while IFS= read -r f; do sudo chmod a+r "$R/$f"; done < "/tmp/fw$i.list"
-            echo "OK: paket [$i] $(wc -l < "/tmp/fw$i.list") file dipasang"
-          done
-          if [ "$IN_NV_REPLACE" = "true" ]; then
-            NVSRC=""
-            for i in $(seq 1 "$N"); do
-              NVM=$(grep -E '(^|/)WCNSS_qcom_wlan_nv\.bin$' "/tmp/fw$i.members" 2>/dev/null | head -1)
-              if [ -n "$NVM" ]; then
-                tar -xzOf "/tmp/fw$i.apk" "$NVM" > /tmp/nvsrc.bin 2>/dev/null
-                [ -s /tmp/nvsrc.bin ] && { NVSRC=/tmp/nvsrc.bin; break; }
-              fi
-            done
-            if [ -z "$NVSRC" ]; then
-              echo "::warning::NV rolex (WCNSS_qcom_wlan_nv.bin) tidak ada di paket, penggantian NV dilewati"
-            else
-              echo "NV sumber: $(sha256sum /tmp/nvsrc.bin | cut -c1-64)"
-              sudo find "$R/lib/firmware" "$R/usr/lib/firmware" -iname '*wlan_nv*' \( -type f -o -type l \) 2>/dev/null > /tmp/nv.raw || true
-              # kanonikalkan path (rootfs usr-merge: lib -> usr/lib) supaya satu file tidak diproses dua kali
-              : > /tmp/nv.targets
-              while IFS= read -r t; do
-                echo "$(realpath -m "$(dirname "$t")")/$(basename "$t")" >> /tmp/nv.targets
-              done < /tmp/nv.raw
-              sort -u /tmp/nv.targets -o /tmp/nv.targets
-              if [ ! -s /tmp/nv.targets ]; then
-                echo "tidak ada NV di image, membuat lokasi bawaan wcn36xx"
-                sudo mkdir -p "$R/lib/firmware/wlan/prima"
-                echo "$R/lib/firmware/wlan/prima/WCNSS_qcom_wlan_nv.bin" > /tmp/nv.targets
-              fi
-              echo "== NV yang diganti =="
-              cat /tmp/nv.targets
-              while IFS= read -r t; do
-                case "$(realpath -m "$(dirname "$t")")" in
-                  "$R"/*) ;;
-                  *) echo "::error::NV di luar rootfs, dilewati: $t"; continue ;;
-                esac
-                rel="${t#"$R"/}"
-                if { [ -e "$t" ] || [ -L "$t" ]; } && [ ! -e "$R/var/lib/cheip/fw-backup/$rel" ] && [ ! -L "$R/var/lib/cheip/fw-backup/$rel" ]; then
-                  (cd "$R" && sudo cp -a --parents "$rel" var/lib/cheip/fw-backup/)
-                  echo "cadangan NV: $rel"
-                fi
-                sudo cp --remove-destination /tmp/nvsrc.bin "$t"
-                sudo chmod 644 "$t"
-              done < /tmp/nv.targets
-              echo "OK: NV rolex menggantikan $(wc -l < /tmp/nv.targets) file NV"
-            fi
-          fi
-          sudo sync
-          sudo umount "$R"
-          sudo losetup -d "$LOOP"
-
-      - name: WiFi otomatis dan sshd di rootfs
-        env:
-          IN_SSID: ${{ inputs.wifi_ssid }}
-          IN_WPASS: ${{ inputs.wifi_pass }}
-          IN_SHELL_ENV: ${{ inputs.rolex_shell_env }}
+          IN_SHELL_ENV: "true"
           IN_AUTO_SUSPEND: ${{ inputs.auto_suspend }}
           IN_SUSPEND_DELAY: ${{ inputs.suspend_delay }}
-          IN_PATCH_CHARGER: ${{ inputs.patch_charger }}
-          IN_CHARGER_AUTOLOAD: ${{ inputs.charger_autoload }}
-          IN_TOUCH_REBIND: ${{ inputs.autosuspend_touch_rebind }}
+          IN_PATCH_CHARGER: "true"
+          IN_CHARGER_AUTOLOAD: delayed
+          IN_TOUCH_REBIND: "true"
           GH_TOKEN: ${{ github.token }}
         run: |
           RD="$WORK/chroot_native/home/pmos/rootfs"
@@ -2653,25 +2389,6 @@ jobs:
           sudo rm -f "$R/etc/resolv.conf"
           printf 'nameserver 8.8.8.8\nnameserver 1.1.1.1\noptions timeout:2 attempts:5\n' | sudo tee "$R/etc/resolv.conf" > /dev/null
           echo "OK: DNS tetap 8.8.8.8 / 1.1.1.1 (NetworkManager tidak menimpa resolv.conf)"
-
-          # WiFi auto-konek lewat NetworkManager (password kosong = jaringan terbuka)
-          if [ -n "$IN_SSID" ]; then
-            CONN="$R/etc/NetworkManager/system-connections/auto-wifi.nmconnection"
-            sudo mkdir -p "$R/etc/NetworkManager/system-connections"
-            {
-              printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n' "$IN_SSID" "$IN_SSID"
-              if [ -n "$IN_WPASS" ]; then
-                printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$IN_WPASS"
-              fi
-              printf '[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n'
-            } | sudo tee "$CONN" > /dev/null
-            sudo chmod 600 "$CONN"
-            if [ -n "$IN_WPASS" ]; then
-              echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID (WPA-PSK)"
-            else
-              echo "WiFi auto-konek dipasang untuk SSID: $IN_SSID (terbuka, tanpa password)"
-            fi
-          fi
 
           # shell.env rolex (dibaca cheip-session). Layar rolex ada di driver msm
           # (DRM), bukan simpledrm, jadi backend *-mdp punya Lumia tidak dipakai.
