@@ -2366,6 +2366,15 @@ jobs:
           [ -e "$R/etc/init.d/local" ] && sudo ln -sf /etc/init.d/local "$R/etc/runlevels/default/local"
           echo "audio rolex: local.d/rolex-audio.start dipasang"
 
+          # Zona waktu: WIB (pemilik di Indonesia). Image bawaan UTC; Settings > Date & time tetap bisa menggantinya.
+          if [ -e "$R/usr/share/zoneinfo/Asia/Jakarta" ]; then
+            sudo ln -sf /usr/share/zoneinfo/Asia/Jakarta "$R/etc/localtime"
+            echo "Asia/Jakarta" | sudo tee "$R/etc/timezone" > /dev/null
+            echo "OK: zona waktu Asia/Jakarta"
+          else
+            echo "::warning::tzdata tidak ada, zona waktu tetap UTC"
+          fi
+
           # Auto-rotate: accelerometer rolex = qcom-smgr-accel (lewat DSP), hanya buffer IIO tanpa
           # in_accel_*_raw, jadi shell Cheip membacanya lewat iio-sensor-proxy (sudah didukung shell).
           # Dites di HP: orientasi normal/left-up/right-up benar tanpa mount matrix.
