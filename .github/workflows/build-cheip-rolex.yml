@@ -339,7 +339,8 @@ jobs:
         run: |
           # rolex: speaker = penguat AW8738 yang diumpan HPHR (RX2). Jalur RX3
           # (speaker Lumia) tidak dipakai. Slider mengatur RX1/RX2; batas atas
-          # +20 dB untuk speaker, -4 dB kalau headphone tercolok (telinga aman).
+          # +40 dB untuk speaker (permintaan pemilik), +15 dB kalau headphone tercolok (dites, enak di telinga);
+          # status jack yang tidak terbaca: -4 dB (aman).
           python3 - <<'PYEOF'
           p = "shell/src/system.rs"
           s = open(p, encoding="utf-8").read()
@@ -354,7 +355,19 @@ jobs:
           /// Xiaomi Redmi 4A (rolex): the speaker is an AW8738 amplifier fed from
           /// HPHR (RX2); RX3 is not used. Headphones share RX1/RX2, so the top of the
           /// slider is high only while no headphones are plugged in
-          const ROLEX_SPK_TOP_DB: i32 = 20;
+          /// The owner asked for the full +40 dB of the codec on the speaker: loud
+          /// music clips at the top, the slider goes lower for clean sound
+          const ROLEX_SPK_TOP_DB: i32 = 40;
+          /// rolex slider span: 60 dB, so the bottom stays quiet with a high top
+          const ROLEX_SPAN_DB: f32 = 60.0;
+
+          fn rolex_level_to_db(v: f32, top: i32) -> i32 {
+              let v = v.clamp(0.0, 1.0);
+              if v <= 0.001 { -84 } else { (top as f32 - ROLEX_SPAN_DB * (1.0 - v)).round() as i32 }
+          }
+          /// rolex headphones: the codec's headphone output is quiet, +15 dB is a
+          /// comfortable full volume (tested on the phone)
+          const ROLEX_HP_TOP_DB: i32 = 15;
 
           fn rolex_card() -> bool {
               std::fs::read("/proc/device-tree/compatible")
@@ -370,7 +383,13 @@ jobs:
               match out {
                   Ok(o) if o.status.success() => {
                       let t = String::from_utf8_lossy(&o.stdout);
-                      if t.contains("values=off") { ROLEX_SPK_TOP_DB } else { HP_TOP_DB }
+                      if t.contains("values=off") {
+                          ROLEX_SPK_TOP_DB
+                      } else if t.contains("values=on") {
+                          ROLEX_HP_TOP_DB
+                      } else {
+                          HP_TOP_DB
+                      }
                   }
                   _ => HP_TOP_DB,
               }
@@ -383,7 +402,7 @@ jobs:
               """    let ctl = mixer_control()?;
               if ctl.starts_with("RX3 Digital") && rolex_card() {
                   let out = Command::new("amixer").args(["get", "RX2 Digital"]).output().ok()?;
-                  return parse_db(&String::from_utf8_lossy(&out.stdout)).map(|db| db_to_level(db - rolex_top_db() as f32));
+                  return parse_db(&String::from_utf8_lossy(&out.stdout)).map(|db| if db <= -80.0 { 0.0 } else { ((db - rolex_top_db() as f32 + ROLEX_SPAN_DB) / ROLEX_SPAN_DB).clamp(0.0, 1.0) });
               }
               if ctl.starts_with("RX4 Digital") || ctl.starts_with("RX3 Digital") {
                   // Codec digital gain (WCD9306/9302)""")
@@ -392,8 +411,7 @@ jobs:
               if ctl.starts_with("RX4 Digital") || ctl.starts_with("RX3 Digital") {""",
               """    let Some(ctl) = mixer_control() else { return };
               if ctl.starts_with("RX3 Digital") && rolex_card() {
-                  let raw = level_to_db(v);
-                  let d = if raw <= -84 { -84 } else { raw + rolex_top_db() };
+                  let d = rolex_level_to_db(v, rolex_top_db());
                   for c in ["RX1 Digital", "RX2 Digital"] {
                       run("amixer", &["-q", "--", "set", c, &format!("{d}dB")]);
                   }
@@ -2180,9 +2198,10 @@ jobs:
             printf '\nPort 2222\nPasswordAuthentication yes\n' | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
           fi
 
-          # Audio rolex: jalur speaker (UCM HiFi + Speaker) dinyalakan sekali tiap boot,
-          # Cheip tidak punya sound server yang melakukannya. Penjaga headphone: speaker
-          # boleh sampai +20 dB, jadi begitu headphone dicolok RX1/RX2 diturunkan ke -4 dB.
+          # Audio rolex: jalur speaker dan headphone (UCM HiFi + Speaker + Headphones) dinyalakan
+          # tiap boot, Cheip tidak punya sound server yang melakukannya. Saklar pin Speaker /
+          # Headphones mengikuti colokan: headphone masuk = speaker mati, dua kanal di headphone,
+          # level RX1/RX2 maksimal +15 dB (speaker boleh +40 dB).
           sudo mkdir -p "$R/etc/local.d"
           sudo tee "$R/etc/local.d/rolex-audio.start" > /dev/null <<'AUDEOF'
           #!/bin/sh
@@ -2193,18 +2212,26 @@ jobs:
           	i=$((i + 1)); sleep 2
           done
           alsaucm -c xiaomi-rolex set _verb HiFi set _enadev Speaker > /var/log/cheip-rolex-audio.txt 2>&1
-          # headphones in: RX1/RX2 not above -4 dB (the speaker top is +20 dB)
-          guard() {
-          	amixer -c 0 cget "iface=CARD,name=Headphone Jack" 2>/dev/null | grep -q "values=on" || return 0
-          	for c in "RX1 Digital" "RX2 Digital"; do
-          		db=$(amixer get "$c" 2>/dev/null | sed -n 's/.*\[\(-\{0,1\}[0-9.]*\)dB\].*/\1/p' | head -n 1)
-          		[ -n "$db" ] && awk "BEGIN { exit !($db > -4) }" && amixer -q -- set "$c" -4dB
-          	done
+          # Headphones too (HPHL on: without it only the right channel plays)
+          alsaucm -c xiaomi-rolex set _verb HiFi set _enadev Headphones >> /var/log/cheip-rolex-audio.txt 2>&1
+          # follow the jack: headphones in, speaker off; level not above +15 dB
+          route() {
+          	if amixer -c 0 cget "iface=CARD,name=Headphone Jack" 2>/dev/null | grep -q "values=on"; then
+          		amixer -q set Speaker off 2>/dev/null
+          		amixer -q set Headphones on 2>/dev/null
+          		for c in "RX1 Digital" "RX2 Digital"; do
+          			db=$(amixer get "$c" 2>/dev/null | sed -n 's/.*\[\(-\{0,1\}[0-9.]*\)dB\].*/\1/p' | head -n 1)
+          			[ -n "$db" ] && awk "BEGIN { exit !($db > 15) }" && amixer -q -- set "$c" 15dB
+          		done
+          	else
+          		amixer -q set Headphones off 2>/dev/null
+          		amixer -q set Speaker on 2>/dev/null
+          	fi
           }
           (
-          	guard
+          	route
           	alsactl monitor hw:0 2>/dev/null | while read -r l; do
-          		case "$l" in *"Headphone Jack"*) guard ;; esac
+          		case "$l" in *"Headphone Jack"*) route ;; esac
           	done
           ) > /dev/null 2>&1 &
           exit 0
