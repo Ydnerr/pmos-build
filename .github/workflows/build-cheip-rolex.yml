@@ -42,6 +42,12 @@ on:
         type: choice
         options: ["15", "30", "60", "120"]
         default: "30"
+      device_pkg:
+        description: "Tes paket cheip-device-xiaomi-rolex dari fork Ydnerr/cheip-os: paket itu yang memasang touch, charger, LED, audio, rotasi (step yml yang sama dilewati)"
+        required: false
+        type: choice
+        options: ["false", "true"]
+        default: "false"
       charger_float_mv:
         description: "Tegangan penuh (mV). 4350 = aman untuk BN30 asli dan baterai aftermarket 3.85V (yang dipakai paket device Cheip). 4400 hanya untuk BN30 asli. Bukan HV (3.7V): 4200"
         required: false
@@ -1469,14 +1475,27 @@ jobs:
           sudo chown -R 12345:12345 "$WORK/config_abuild"
 
       - name: Paket Cheip OS
+        env:
+          IN_DEVICE_PKG: ${{ inputs.device_pkg }}
         run: |
           mkdir -p "$APORTS/cheip"
           cp -r packaging/cheip-shell packaging/postmarketos-ui-cheip "$APORTS/cheip/"
+          # Paket device rolex dari fork (seperti port-images.yml Cheip: devices/<code>/pkg)
+          EXTRA=""
+          if [ "$IN_DEVICE_PKG" = true ]; then
+            DP=$(mktemp -d)
+            git clone -q --depth 1 https://github.com/Ydnerr/cheip-os.git "$DP"
+            cp -r "$DP/devices/xiaomi-rolex/pkg" "$APORTS/cheip/cheip-device-xiaomi-rolex"
+            git -C "$DP" log -1 --format='paket device dari Ydnerr/cheip-os %h %s'
+            rm -rf "$DP"
+            EXTRA="cheip-device-xiaomi-rolex"
+          fi
+          echo "EXTRA=$EXTRA" >> "$GITHUB_ENV"
           git archive --format=tar.gz --prefix="cheip-os-$VER/" -o "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" HEAD
           cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
           pmbootstrap config device "$PMOS_DEVICE" || { tail -n 40 "$WORK/log.txt"; exit 1; }
           pmbootstrap config ui cheip
-          for pk in cheip-shell postmarketos-ui-cheip; do
+          for pk in cheip-shell postmarketos-ui-cheip $EXTRA; do
             if ! pmbootstrap checksum "$pk"; then
               # pmbootstrap terbaru gagal menyalin APKBUILD dari chroot (Permission denied, file milik uid pmos).
               # abuild sudah menulis sha512sums di chroot, jadi salin manual pakai sudo.
@@ -1494,7 +1513,7 @@ jobs:
           # atau mirror CDN belum sinkron. Coba lagi beberapa kali dengan jeda dan segarkan index.
           BUILD_OK=0
           for try in 1 2 3 4; do
-            if pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip; then BUILD_OK=1; break; fi
+            if pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip $EXTRA; then BUILD_OK=1; break; fi
             [ "$try" = "4" ] && break
             WAIT=$((try * 180))
             echo "::warning::build percobaan $try gagal, tunggu ${WAIT} detik lalu segarkan index"
@@ -1551,7 +1570,7 @@ jobs:
           # (repo Alpine edge kadang tidak konsisten sesaat).
           ok=0
           for try in 1 2; do
-            if pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib,py3-dbus,py3-gobject3,iio-sensor-proxy; then
+            if pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib,py3-dbus,py3-gobject3,iio-sensor-proxy${EXTRA:+,$EXTRA}; then
               ok=1; break
             fi
             echo "::group::install gagal (percobaan $try): baris error di log"
@@ -1566,6 +1585,7 @@ jobs:
           fi
 
       - name: Patch DTB touchscreen rolex (GPIO_64 rebutan FocalTech vs Goodix)
+        if: inputs.device_pkg != 'true'
         env:
           IN_TOUCH_COMPAT: edt,edt-ft5306
           IN_TOUCH_IC: focaltech
@@ -1848,6 +1868,7 @@ jobs:
           sudo losetup -d "$LOOP"
 
       - name: Patch DTB charger rolex (SMB358 + CW2015 di i2c@7af5000)
+        if: inputs.device_pkg != 'true'
         env:
           IN_FLOAT_MV: ${{ inputs.charger_float_mv }}
           IN_FCC_MA: "1300"
@@ -2385,12 +2406,64 @@ jobs:
           done
           sudo losetup -d "$LOOP"
 
+      - name: Cek hasil paket device rolex di image (device_pkg)
+        if: inputs.device_pkg == 'true'
+        run: |
+          # Bukti sebelum flash: post-install paket device (jalan di chroot aarch64 saat install image)
+          # sudah menulis DTB dan file rolex. Gagal = build merah, image tidak perlu di-flash.
+          sudo apt-get install -y -qq device-tree-compiler
+          RD="$WORK/chroot_native/home/pmos/rootfs"
+          IMG=$(sudo find "$RD" -maxdepth 1 -type f -name "$PMOS_DEVICE.img" | head -1)
+          [ -z "$IMG" ] && IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
+          [ -n "$IMG" ] || { echo "::error::image tidak ketemu"; exit 1; }
+          R=/mnt/pkg-chk
+          sudo mkdir -p "$R"
+          LOOP=$(sudo losetup -fP --show "$IMG")
+          sudo partprobe "$LOOP" 2>/dev/null || true
+          sleep 2
+          fail=0
+          ok() { echo "OK: $1"; }
+          bad() { echo "::error::$1"; fail=1; }
+          ndtb=0
+          for P in "${LOOP}"p*; do
+            [ -e "$P" ] || continue
+            sudo mount -o ro "$P" "$R" 2>/dev/null || continue
+            for DTB in $(sudo find "$R" -maxdepth 4 -type f -name '*xiaomi-rolex*.dtb'); do
+              ndtb=$((ndtb + 1))
+              sudo dtc -q -I dtb -O dts -o /tmp/pk.dts "$DTB" 2>/dev/null || { bad "$DTB tidak bisa dibaca"; continue; }
+              echo "== $DTB =="
+              grep -q 'edt,edt-ft5306' /tmp/pk.dts && ok "touch FocalTech (edt,edt-ft5306)" || bad "touch: edt,edt-ft5306 tidak ada"
+              grep -q 'summit,smb358' /tmp/pk.dts && ok "charger SMB358" || bad "charger@57 tidak ada"
+              grep -q 'summit,mains-current-limit-microamp' /tmp/pk.dts && ok "batas input 1.5 A" || bad "mains-current-limit tidak ada"
+              grep -q 'cellwise,cw2015' /tmp/pk.dts && ok "fuel gauge CW2015" || bad "battery@62 tidak ada"
+              awk '/cellwise,cw2015/,/};/' /tmp/pk.dts | grep -q 'power-supplies' && ok "link gauge -> charger" || bad "power-supplies di battery@62 tidak ada"
+              grep -q 'sgmicro,sgm3140' /tmp/pk.dts && ok "senter SGM3780" || bad "senter tidak ada"
+              grep -q 'awinic,aw2013' /tmp/pk.dts && ok "LED notifikasi AW2013" || bad "AW2013 tidak ada"
+            done
+            if [ -f "$R/etc/os-release" ]; then
+              for f in /usr/libexec/cheip/rolex-touch-dtb /usr/libexec/cheip/rolex-charger-dtb /usr/libexec/cheip/rolex-leds-dtb \
+                       /usr/libexec/cheip/rolex-charger-load /etc/init.d/rolex-charger /etc/modprobe.d/rolex-charger.conf \
+                       /etc/local.d/rolex-audio.start; do
+                [ -e "$R$f" ] && ok "$f" || bad "$f tidak ada"
+              done
+              for rl in rolex-charger iio-sensor-proxy local; do
+                [ -e "$R/etc/runlevels/default/$rl" ] && ok "runlevel default: $rl" || bad "$rl tidak ada di runlevel default"
+              done
+            fi
+            sudo umount "$R"
+          done
+          sudo losetup -d "$LOOP"
+          [ "$ndtb" -gt 0 ] || bad "tidak ada DTB rolex di image"
+          [ "$fail" = 0 ] || { echo "::error::paket device belum lengkap di image, jangan di-flash"; exit 1; }
+          echo "Paket device rolex lengkap di image ($ndtb DTB)"
+
       - name: sshd, DNS, dan pengaturan rolex di rootfs
         env:
-          IN_SHELL_ENV: "true"
+          IN_SHELL_ENV: ${{ inputs.device_pkg == 'true' && 'false' || 'true' }}
+          IN_DEVICE_PKG: ${{ inputs.device_pkg }}
           IN_AUTO_SUSPEND: ${{ inputs.auto_suspend }}
           IN_SUSPEND_DELAY: ${{ inputs.suspend_delay }}
-          IN_PATCH_CHARGER: "true"
+          IN_PATCH_CHARGER: ${{ inputs.device_pkg == 'true' && 'false' || 'true' }}
           IN_CHARGER_AUTOLOAD: delayed
           IN_TOUCH_REBIND: "true"
           GH_TOKEN: ${{ github.token }}
@@ -2468,6 +2541,8 @@ jobs:
             printf '\nPort 2222\nPasswordAuthentication yes\n' | sudo tee -a "$R/etc/ssh/sshd_config" > /dev/null
           fi
 
+          # (device_pkg=true: paket device yang memasang rolex-audio.start)
+          if [ "$IN_DEVICE_PKG" != true ]; then
           # Audio rolex: jalur speaker dan headphone (UCM HiFi + Speaker + Headphones) dinyalakan
           # tiap boot, Cheip tidak punya sound server yang melakukannya. Saklar pin Speaker /
           # Headphones mengikuti colokan: headphone masuk = speaker mati, dua kanal di headphone,
@@ -2509,6 +2584,7 @@ jobs:
           sudo chmod 755 "$R/etc/local.d/rolex-audio.start"
           [ -e "$R/etc/init.d/local" ] && sudo ln -sf /etc/init.d/local "$R/etc/runlevels/default/local"
           echo "audio rolex: local.d/rolex-audio.start dipasang"
+          fi
 
           # GPU Adreno 308: driver msm butuh qcom/a300_pm4.fw + a300_pfp.fw, image tidak punya
           # (tanpa itu shell jatuh ke render CPU). Paket linux-firmware-qcom 210 MB, jadi cuma dua
@@ -2544,7 +2620,9 @@ jobs:
           # Auto-rotate: accelerometer rolex = qcom-smgr-accel (lewat DSP), hanya buffer IIO tanpa
           # in_accel_*_raw, jadi shell Cheip membacanya lewat iio-sensor-proxy (sudah didukung shell).
           # Dites di HP: orientasi normal/left-up/right-up benar tanpa mount matrix.
-          if [ -e "$R/etc/init.d/iio-sensor-proxy" ]; then
+          if [ "$IN_DEVICE_PKG" = true ]; then
+            echo "auto-rotate: diurus paket device"
+          elif [ -e "$R/etc/init.d/iio-sensor-proxy" ]; then
             sudo ln -sf /etc/init.d/iio-sensor-proxy "$R/etc/runlevels/default/iio-sensor-proxy"
             echo "OK: iio-sensor-proxy dinyalakan saat boot"
           else
