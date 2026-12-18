@@ -2184,6 +2184,7 @@ jobs:
           IN_PATCH_CHARGER: ${{ inputs.patch_charger }}
           IN_CHARGER_AUTOLOAD: ${{ inputs.charger_autoload }}
           IN_TOUCH_REBIND: ${{ inputs.autosuspend_touch_rebind }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           RD="$WORK/chroot_native/home/pmos/rootfs"
           sudo ls -lh "$RD" || true
@@ -2219,6 +2220,37 @@ jobs:
             sudo losetup -d "$LOOP"
             exit 0
           fi
+
+          # File media pribadi ikut di image: semua aset release "media" di repo ini (upload lewat
+          # GitHub: Releases > tag "media"). .mp3/.flac/.ogg/.m4a/.wav -> ~/Music, .mp4/.mkv/.webm/.mov
+          # -> ~/Videos, .jpg/.png -> ~/Pictures, lainnya -> ~/Downloads. Tidak ada release: dilewati.
+          MD=$(mktemp -d)
+          if gh release download media -R "$GITHUB_REPOSITORY" -D "$MD" 2>/dev/null && [ -n "$(ls -A "$MD")" ]; then
+            HOMED="$R/home/cheip"
+            OWN=$(sudo stat -c %u:%g "$HOMED" 2>/dev/null || echo 10000:10000)
+            NEED=$(du -sk "$MD" | awk '{ print $1 }')
+            FREE=$(df -k "$R" | awk 'NR == 2 { print $4 }')
+            echo "media: ${NEED} KB, ruang kosong rootfs ${FREE} KB"
+            if [ "$NEED" -lt $(( FREE - 51200 )) ]; then
+              for f in "$MD"/*; do
+                case "${f##*.}" in
+                  mp3|MP3|flac|ogg|m4a|wav|opus) sub=Music ;;
+                  mp4|MP4|mkv|webm|mov|3gp) sub=Videos ;;
+                  jpg|jpeg|png|webp|gif) sub=Pictures ;;
+                  *) sub=Downloads ;;
+                esac
+                sudo mkdir -p "$HOMED/$sub"
+                sudo cp "$f" "$HOMED/$sub/"
+                sudo chown "$OWN" "$HOMED/$sub" "$HOMED/$sub/${f##*/}"
+                echo "media: ${f##*/} -> ~/$sub"
+              done
+            else
+              echo "::warning::media ${NEED} KB tidak muat di rootfs (kosong ${FREE} KB), dilewati"
+            fi
+          else
+            echo "media: tidak ada release 'media', dilewati"
+          fi
+          rm -rf "$MD"
 
           # sshd di port 2222: dropbear milik Cheip (172.16.42.1:22) tidak bentrok
           sudo mkdir -p "$R/etc/runlevels/default"
