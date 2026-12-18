@@ -2521,7 +2521,14 @@ jobs:
                 [ -e "$R$f" ] && ok "$f" || bad "$f tidak ada"
               done
               for rl in rolex-charger iio-sensor-proxy local; do
-                [ -e "$R/etc/runlevels/default/$rl" ] && ok "runlevel default: $rl" || bad "$rl tidak ada di runlevel default"
+                # link runlevel menunjuk ke /etc/init.d/... absolut: dari host, -e mengikuti link ke /etc host
+                # dan gagal, jadi cek link-nya sendiri (-L) lalu target di dalam image
+                L="$R/etc/runlevels/default/$rl"
+                if [ -L "$L" ] || [ -e "$L" ]; then
+                  [ -e "$R/etc/init.d/$rl" ] && ok "runlevel default: $rl" || bad "$rl di runlevel, tapi /etc/init.d/$rl tidak ada"
+                else
+                  bad "$rl tidak ada di runlevel default"
+                fi
               done
             fi
             sudo umount "$R"
