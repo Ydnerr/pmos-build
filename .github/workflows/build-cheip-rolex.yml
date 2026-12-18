@@ -939,6 +939,7 @@ jobs:
       - name: Kernel msm89x7 dengan patch WiFi wcn36xx (opsional, lama)
         env:
           IN_WCN_PATCH: ${{ inputs.wcn36xx_patch }}
+          IN_LINK: ${{ inputs.cw2015_link_charger }}
           IN_KCACHE: ${{ inputs.kernel_cache }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1044,7 +1045,8 @@ jobs:
           	echo "== cheip cw2015 =="; grep -n -A2 'power_supply_am_i_supplied(cw_bat->rk_bat)' "$F"; grep -n 'cheip_charger_online' "$F"
           }
 
-          cw2015_charger
+          # nocw: gauge di-link ke charger lewat DTB (power-supplies), fallback kernel tidak dipakai
+          [ "${2:-}" = nocw ] && echo "cheip cw2015: dilewati (link DTB)" || cw2015_charger
           case "$MODE" in
           	btc-ra) btc_ra ;;
           	btc-ra-no-ampdu) btc_ra; no_rx_ampdu ;;
@@ -1053,7 +1055,10 @@ jobs:
           esac
           SHEOF
 
-          python3 - "$KAPK" "$IN_WCN_PATCH" <<'PY'
+          KMODE="$IN_WCN_PATCH"
+          # cw2015_link_charger=true: gauge di-link lewat DTB, patch kernel cw2015 tidak dipasang
+          [ "$IN_LINK" = true ] && KMODE="$KMODE nocw"
+          python3 - "$KAPK" "$KMODE" <<'PY'
           import re, sys
           p, mode = sys.argv[1], sys.argv[2]
           s = open(p).read()
