@@ -440,6 +440,22 @@ jobs:
           print("patch ikon tile lebar OK")
           PYEOF
 
+      - name: Tombol volume saat video diputar mengatur volume media
+        run: |
+          # media_active() hanya melihat pemutar musik, app Wayland dan audio di Files. Video
+          # di penampil Files/Galeri tidak dihitung, jadi tombol volume mengatur dering.
+          python3 - <<'PYEOF'
+          p = "shell/src/controller.rs"
+          s = open(p, encoding="utf-8").read()
+          old = "ui.global::<crate::Audio>().get_active() || ui.global::<Shell>().get_wl_app() || ui.global::<Files>().get_audio_active()\n"
+          new = ("ui.global::<crate::Audio>().get_active() || ui.global::<Shell>().get_wl_app() || ui.global::<Files>().get_audio_active()\n"
+                 "        // a video open in the Files / Gallery viewer is media too\n"
+                 "        || ui.global::<Files>().get_viewer() == \"video\"\n")
+          assert s.count(old) == 1, "media_active() tidak ketemu"
+          open(p, "w", encoding="utf-8").write(s.replace(old, new))
+          print("patch volume video OK")
+          PYEOF
+
       - name: Diagnosa controller.rs (sebelum patch galeri)
         run: |
           grep -n 'SYSTEM_APPS' shell/src/controller.rs | head
