@@ -1575,6 +1575,8 @@ jobs:
             fi
             echo "::group::install gagal (percobaan $try): baris error di log"
             grep -n -a -E "ERROR|error:|trying to overwrite|script exited|unable to select|breaks:|conflicts:" "$WORK/log.txt" | tail -n 40
+            # script post-install yang gagal: tampilkan keluaran sebelum barisnya
+            grep -n -a -B25 "post-install: exited with error" "$WORK/log.txt" | tail -n 60
             echo "::endgroup::"
             [ "$try" = 1 ] && { echo "coba lagi 60 detik"; sleep 60; }
           done
