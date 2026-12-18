@@ -1506,6 +1506,20 @@ jobs:
             EXTRA="cheip-device-xiaomi-rolex"
           fi
           echo "EXTRA=$EXTRA" >> "$GITHUB_ENV"
+
+          # pmaports edge: soc-qcom-modem-openrc 17-r0 post-install memanggil rc-update add untuk
+          # msm-modem-uim-selection dan 81voltd yang belum terpasang ("service does not exist"),
+          # exit 1, dan install image gagal (18 Des 2026). Modem tidak dipakai Cheip di rolex:
+          # post-install dibuat tidak fatal dan pkgrel dinaikkan supaya versi lokal ini yang dipasang.
+          # Hapus blok ini setelah pmaports memperbaikinya.
+          for PI in $(grep -rlE "81voltd|msm-modem-uim-selection" --include='*.post-install' "$APORTS" 2>/dev/null); do
+            AD=$(dirname "$PI")
+            grep -q '^pkgname=soc-qcom-modem$' "$AD/APKBUILD" 2>/dev/null || continue
+            grep -q 'cheip: tidak fatal' "$PI" && continue
+            printf '\n# cheip: tidak fatal (servis modem yang belum terpasang)\nexit 0\n' >> "$PI"
+            sed -i -E 's/^pkgrel=([0-9]+)/echo "pkgrel=$((\1+1))"/e' "$AD/APKBUILD"
+            echo "workaround soc-qcom-modem: $PI dibuat tidak fatal, $(grep '^pkgver=\|^pkgrel=' "$AD/APKBUILD" | tr '\n' ' ')"
+          done
           git archive --format=tar.gz --prefix="cheip-os-$VER/" -o "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" HEAD
           cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
           pmbootstrap config device "$PMOS_DEVICE" || { tail -n 40 "$WORK/log.txt"; exit 1; }
