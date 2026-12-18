@@ -1924,6 +1924,11 @@ jobs:
               # diaktifkan driver mengira charger dinding SELALU terpasang (online=1 palsu).
               "\t\t\t\tsummit,enable-usb-charging;",
               "\t\t\t\tsummit,usb-current-limit-microamp = <%d>;" % (usb_ma * 1000),
+              # SMB358 cuma punya satu input, dan batas arus yang benar-benar dipakai chip ada di
+              # nibble atas reg 01h (bagian "mains"/DC di driver smb347). Tanpa properti ini nibble
+              # atas tetap 500 mA dari pabrik (dibuktikan di HP: reg01=0x14, STATUS_E 3Fh=0x11 -> AICL 500 mA).
+              # Driver membaca properti ini tanpa butuh enable-mains-charging, jadi online mains tetap mati.
+              "\t\t\t\tsummit,mains-current-limit-microamp = <%d>;" % (usb_ma * 1000),
               "\t\t\t\tphandle = <%s>;" % ph_chg,
               "\t\t\t};",
               "",
