@@ -52,6 +52,12 @@ on:
         type: choice
         options: ["btc-ra", "none", "btc-ra-no-ampdu", "no-rx-ampdu"]
         default: "btc-ra"
+      kernel_cache:
+        description: "Pakai kernel jadi dari release kernel-bin kalau resep kernel sama persis (hemat ~50 menit). false = selalu build ulang"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "true"
       rolex_shell_env:
         description: "Pasang /var/lib/cheip/shell.env untuk rolex (layar DRM msm, tanpa backend *-mdp, skala 2x)"
         required: false
@@ -776,6 +782,8 @@ jobs:
     # jalan bareng shell-aarch64; image menunggu dua-duanya
     if: inputs.wcn36xx_patch != 'none'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # release kernel-bin (cache kernel jadi)
     timeout-minutes: 300
     steps:
       - name: Kosongkan disk runner
@@ -803,6 +811,7 @@ jobs:
       - name: Kernel msm89x7 dengan patch WiFi wcn36xx (opsional, lama)
         env:
           IN_WCN_PATCH: ${{ inputs.wcn36xx_patch }}
+          IN_KCACHE: ${{ inputs.kernel_cache }}
           GH_TOKEN: ${{ github.token }}
         run: |
           pmbootstrap config device "$PMOS_DEVICE"
@@ -950,6 +959,25 @@ jobs:
           else
             echo "::warning::config kernel aarch64 tidak ketemu di $KDIR, PM debug dilewati"
           fi
+
+          # Cache kernel jadi (release kernel-bin): kunci = resep kernel (APKBUILD setelah dipatch,
+          # skrip patch, config). Sama persis -> pakai apk dari release, build ~50 menit dilewati.
+          KKEY=k$(cat "$KAPK" "$KDIR/cheip-wcn36xx.sh" ${KCFG:+"$KCFG"} | sha256sum | cut -c1-16)
+          echo "KKEY=$KKEY" >> "$GITHUB_ENV"
+          echo "kunci resep kernel: $KKEY"
+          if [ "$IN_KCACHE" = "true" ]; then
+            KC=$(mktemp -d)
+            if gh release download kernel-bin -R "$GITHUB_REPOSITORY" -p "$KKEY--*" -D "$KC" 2>/dev/null \
+               && ls "$KC"/*.apk >/dev/null 2>&1 && ls "$KC"/*.rsa.pub >/dev/null 2>&1; then
+              mkdir -p out-kernel
+              for f in "$KC"/*; do cp "$f" "out-kernel/${f##*/$KKEY--}"; done
+              ls -la out-kernel
+              echo "KCACHED=1" >> "$GITHUB_ENV"
+              echo "::notice::kernel dari cache release kernel-bin ($KKEY), build dilewati"
+              exit 0
+            fi
+            echo "cache kernel $KKEY belum ada, build"
+          fi
           SRCS=$(cd "$KDIR" && bash -c 'CARCH=aarch64; srcdir=/tmp; startdir=$PWD; . ./APKBUILD >/dev/null 2>&1; echo "$source"')
           for src in $SRCS; do
             case "$src" in
@@ -1030,12 +1058,29 @@ jobs:
           ls -la "$WORK/packages/"*/aarch64/linux-postmarketos-qcom-msm89x7-* 2>/dev/null || true
 
       - name: Kumpulkan paket kernel
+        if: env.KCACHED != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out-kernel
           sudo cp "$WORK/packages/edge/aarch64/"linux-postmarketos-qcom-msm89x7-*.apk out-kernel/
           sudo cp "$WORK/config_abuild/"*.rsa.pub out-kernel/
           sudo chown -R "$USER":"$USER" out-kernel
           ls -la out-kernel
+          # simpan ke release kernel-bin (cuma resep terbaru; aset lama dihapus). Gagal = tidak fatal.
+          (
+            set -e
+            gh release view kernel-bin -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+              || gh release create kernel-bin -R "$GITHUB_REPOSITORY" --prerelease --title "Kernel cache" \
+                   --notes "Kernel msm89x7 jadi dari workflow (dipakai ulang kalau resepnya sama). Boleh dihapus kapan saja."
+            for a in $(gh release view kernel-bin -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'); do
+              gh release delete-asset kernel-bin "$a" -R "$GITHUB_REPOSITORY" -y
+            done
+            UP=$(mktemp -d)
+            for f in out-kernel/*; do cp "$f" "$UP/$KKEY--${f##*/}"; done
+            gh release upload kernel-bin "$UP"/* -R "$GITHUB_REPOSITORY" --clobber
+            echo "::notice::kernel disimpan ke release kernel-bin ($KKEY)"
+          ) || echo "::warning::kernel tidak tersimpan ke release kernel-bin (build tetap jalan)"
 
       - uses: actions/upload-artifact@v4
         with:
