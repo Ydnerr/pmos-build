@@ -252,7 +252,7 @@ jobs:
         run: |
           # rolex: speaker = penguat AW8738 yang diumpan HPHR (RX2). Jalur RX3
           # (speaker Lumia) tidak dipakai. Slider mengatur RX1/RX2; batas atas
-          # 0 dB untuk speaker (dites di HP: +10 dB sudah pecah), +15 dB kalau headphone tercolok (dites, enak di telinga);
+          # 0 dB untuk speaker (dites di HP: +10 dB sudah pecah), 0 dB juga untuk headphone (19 Des: +15 dB terlalu keras);
           # status jack yang tidak terbaca: -4 dB (aman).
           python3 - <<'PYEOF'
           p = "shell/src/system.rs"
@@ -278,9 +278,8 @@ jobs:
               let v = v.clamp(0.0, 1.0);
               if v <= 0.001 { -84 } else { (top as f32 - ROLEX_SPAN_DB * (1.0 - v)).round() as i32 }
           }
-          /// rolex headphones: the codec's headphone output is quiet, +15 dB is a
-          /// comfortable full volume (tested on the phone)
-          const ROLEX_HP_TOP_DB: i32 = 15;
+          /// rolex headphones: 0 dB at the top of the slider (+15 dB was too loud)
+          const ROLEX_HP_TOP_DB: i32 = 0;
 
           fn rolex_card() -> bool {
               std::fs::read("/proc/device-tree/compatible")
@@ -378,6 +377,49 @@ jobs:
               s = s.replace(old, new)
           open(p, "w", encoding="utf-8").write(s)
           print("patch gain media rolex OK")
+          PYEOF
+
+      - name: Suara sistem tidak mengubah volume hardware saat musik jalan (rolex)
+        run: |
+          # Suara kunci/buka layar menaikkan volume hardware sebentar (amixer di thread lain,
+          # lambat di rolex) sementara gain musik langsung diturunkan, lalu 3 detik kemudian
+          # dibalik. Selisih waktunya terdengar: musik putus-putus saat layar mati/nyala dan
+          # volume melonjak sesaat. Di rolex, selama musik jalan, suara sistem diputar paling
+          # keras setara musik dan volume hardware tidak disentuh. Tanpa musik: seperti biasa.
+          python3 - <<'PYEOF'
+          p = "shell/src/system.rs"
+          s = open(p, encoding="utf-8").read()
+          anchor = "pub fn media_gain(media: f32, hw: f32) -> f32 {\n"
+          assert s.count(anchor) == 1, "media_gain tidak ketemu"
+          s = s.replace(anchor, """/// rolex: changing the codec level through amixer is slow, so a system
+          /// sound must not lift it while music plays (see play_system)
+          pub fn rolex_hold_hw() -> bool {
+              static ROLEX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+              *ROLEX.get_or_init(rolex_card)
+          }
+
+          """ + anchor)
+          open(p, "w", encoding="utf-8").write(s)
+
+          p = "shell/src/controller.rs"
+          s = open(p, encoding="utf-8").read()
+          old = """    let mut hw = HW_LEVEL.with(|h| h.get());
+              if v > hw {"""
+          assert s.count(old) == 1, "play_system tidak ketemu"
+          s = s.replace(old, """    let mut hw = HW_LEVEL.with(|h| h.get());
+              // rolex: music playing, the hardware level stays; the sound plays at
+              // most as loud as the music
+              if sys::rolex_hold_hw() && hw > 0.001 {
+                  if let Some(ui) = ui_handle() {
+                      if media_active(&ui) || ui.global::<Files>().get_playing() {
+                          crate::feedback::play(sound, (v / hw).min(1.0));
+                          return;
+                      }
+                  }
+              }
+              if v > hw {""")
+          open(p, "w", encoding="utf-8").write(s)
+          print("patch suara sistem rolex OK")
           PYEOF
 
       - name: Renderer femtovg (msm DRM) - clear penuh untuk Adreno + statistik frame
@@ -2650,7 +2692,7 @@ jobs:
           # Audio rolex: jalur speaker dan headphone (UCM HiFi + Speaker + Headphones) dinyalakan
           # tiap boot, Cheip tidak punya sound server yang melakukannya. Saklar pin Speaker /
           # Headphones mengikuti colokan: headphone masuk = speaker mati, dua kanal di headphone,
-          # level RX1/RX2 maksimal +15 dB (speaker maksimal 0 dB).
+          # level RX1/RX2 maksimal 0 dB (speaker dan headphone).
           sudo mkdir -p "$R/etc/local.d"
           sudo tee "$R/etc/local.d/rolex-audio.start" > /dev/null <<'AUDEOF'
           #!/bin/sh
