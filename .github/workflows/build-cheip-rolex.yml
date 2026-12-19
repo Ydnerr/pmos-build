@@ -2526,7 +2526,7 @@ jobs:
                        /etc/local.d/rolex-audio.start; do
                 [ -e "$R$f" ] && ok "$f" || bad "$f tidak ada"
               done
-              for rl in rolex-charger iio-sensor-proxy local; do
+              for rl in rolex-charger iio-sensor-proxy local cheip-shell networkmanager; do
                 # link runlevel menunjuk ke /etc/init.d/... absolut: dari host, -e mengikuti link ke /etc host
                 # dan gagal, jadi cek link-nya sendiri (-L) lalu target di dalam image
                 L="$R/etc/runlevels/default/$rl"
