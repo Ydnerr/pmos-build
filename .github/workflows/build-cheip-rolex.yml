@@ -2731,30 +2731,6 @@ jobs:
           # in_accel_*_raw, jadi shell Cheip membacanya lewat iio-sensor-proxy (sudah didukung shell).
           # Dites di HP: orientasi normal/left-up/right-up benar tanpa mount matrix.
           if [ "$IN_DEVICE_PKG" = true ]; then
-            # DEBUG sementara: image device_pkg berhenti sebelum shell muncul di boot pertama.
-            # 90 detik setelah boot, kalau cheip-shell tidak jalan, diagnosa ditulis ke layar (tty0).
-            sudo mkdir -p "$R/etc/local.d"
-            sudo tee "$R/etc/local.d/zz-cheip-debug.start" > /dev/null <<'DBGEOF'
-          #!/bin/sh
-          (
-          sleep 90
-          pgrep -x cheip-shell >/dev/null && exit 0
-          L=/var/log/cheip-debug.txt
-          {
-          echo "===== CHEIP DEBUG $(date +%T) up $(cut -d' ' -f1 /proc/uptime)s ====="
-          rc-status default 2>&1 | grep -v -E 'started|^Runlevel'
-          echo "--- cheip-shell.log"; tail -n 15 /var/log/cheip-shell.log 2>&1
-          echo "--- proses"; ps -o pid,stat,args | grep -E 'cheip|mkinitfs|boot-deploy|growpart|resize|apk' | grep -v grep
-          echo "--- /var/lib/cheip"; ls -la /var/lib/cheip 2>&1 | tail -n +2
-          echo "--- plymouth"; cat /etc/plymouth/plymouthd.conf 2>&1
-          echo "--- user wheel"; grep '^wheel' /etc/group
-          echo "--- dmesg"; dmesg | tail -n 8
-          } > "$L" 2>&1
-          for t in /dev/tty0 /dev/tty1; do cat "$L" > "$t" 2>/dev/null; done
-          ) >/dev/null 2>&1 &
-          DBGEOF
-            sudo chmod 755 "$R/etc/local.d/zz-cheip-debug.start"
-            echo "DEBUG: zz-cheip-debug.start dipasang"
             echo "auto-rotate: diurus paket device"
           elif [ -e "$R/etc/init.d/iio-sensor-proxy" ]; then
             sudo ln -sf /etc/init.d/iio-sensor-proxy "$R/etc/runlevels/default/iio-sensor-proxy"
