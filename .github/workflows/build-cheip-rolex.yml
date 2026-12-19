@@ -2564,7 +2564,8 @@ jobs:
         env:
           IN_SHELL_ENV: ${{ inputs.device_pkg == 'true' && 'false' || 'true' }}
           IN_DEVICE_PKG: ${{ inputs.device_pkg }}
-          IN_AUTO_SUSPEND: ${{ inputs.auto_suspend }}
+          # device_pkg=true: paket device memasang /usr/libexec/cheip/cheip-sleep, shell yang menidurkan
+          IN_AUTO_SUSPEND: ${{ inputs.device_pkg != 'true' && inputs.auto_suspend || 'false' }}
           IN_SUSPEND_DELAY: ${{ inputs.suspend_delay }}
           IN_PATCH_CHARGER: ${{ inputs.device_pkg == 'true' && 'false' || 'true' }}
           IN_CHARGER_AUTOLOAD: delayed
@@ -2838,6 +2839,9 @@ jobs:
           while :; do
               sleep 5
               [ -e /var/lib/cheip/no-autosuspend ] && continue
+              # 3 menit pertama setelah boot jangan tidur: shell, WiFi, sensor, driver charger
+              # masih dimuat (tombol power lambat, HP susah bangun kalau tidur saat itu)
+              [ "$(cut -d. -f1 /proc/uptime)" -ge 180 ] || continue
               [ -e "$FLAG" ] || continue
               now=$(date +%s)
               t=$(stat -c %Y "$FLAG" 2>/dev/null) || continue
