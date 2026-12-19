@@ -48,6 +48,11 @@ on:
         type: choice
         options: ["false", "true"]
         default: "false"
+      device_pkg_ref:
+        description: "Branch paket device di fork Ydnerr/cheip-os (main = isi PR #291, gpu-firmware = tes firmware GPU)"
+        required: false
+        type: string
+        default: "main"
       charger_float_mv:
         description: "Tegangan penuh (mV). 4350 = aman untuk BN30 asli dan baterai aftermarket 3.85V (yang dipakai paket device Cheip). 4400 hanya untuk BN30 asli. Bukan HV (3.7V): 4200"
         required: false
@@ -1523,6 +1528,7 @@ jobs:
       - name: Paket Cheip OS
         env:
           IN_DEVICE_PKG: ${{ inputs.device_pkg }}
+          IN_DEVICE_PKG_REF: ${{ inputs.device_pkg_ref || 'main' }}
         run: |
           mkdir -p "$APORTS/cheip"
           cp -r packaging/cheip-shell packaging/postmarketos-ui-cheip "$APORTS/cheip/"
@@ -1530,7 +1536,7 @@ jobs:
           EXTRA=""
           if [ "$IN_DEVICE_PKG" = true ]; then
             DP=$(mktemp -d)
-            git clone -q --depth 1 https://github.com/Ydnerr/cheip-os.git "$DP"
+            git clone -q --depth 1 -b "$IN_DEVICE_PKG_REF" https://github.com/Ydnerr/cheip-os.git "$DP"
             cp -r "$DP/devices/xiaomi-rolex/pkg" "$APORTS/cheip/cheip-device-xiaomi-rolex"
             git -C "$DP" log -1 --format='paket device dari Ydnerr/cheip-os %h %s'
             rm -rf "$DP"
@@ -1642,7 +1648,7 @@ jobs:
           # (repo Alpine edge kadang tidak konsisten sesaat).
           ok=0
           for try in 1 2; do
-            if pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib,py3-dbus,py3-gobject3,iio-sensor-proxy${EXTRA:+,$EXTRA}; then
+            if pmbootstrap -y install --zap --password "$PMOS_PASSWORD" --add openssh,nano,bluez-obexd,glib,py3-dbus,py3-gobject3,iio-sensor-proxy,firmware-qcom-adreno-a300${EXTRA:+,$EXTRA}; then
               ok=1; break
             fi
             echo "::group::install gagal (percobaan $try): baris error di log"
@@ -2687,8 +2693,15 @@ jobs:
           # (tanpa itu shell jatuh ke render CPU). Paket linux-firmware-qcom 210 MB, jadi cuma dua
           # file ini yang diambil dari linux-firmware upstream. Dites di HP: firmware termuat,
           # SLINT_BACKEND=linuxkms-femtovg, tanpa kegagalan GPU.
+          # Utama: paket pmOS firmware-qcom-adreno-a300 (dipasang saat install image, ke /lib/firmware/qcom).
+          # Unduhan di bawah hanya cadangan kalau file dari paket itu tidak ada.
           sudo mkdir -p "$R/lib/firmware/qcom"
           for f in a300_pm4.fw a300_pfp.fw; do
+            if [ -s "$R/lib/firmware/qcom/$f" ]; then
+              echo "OK: GPU firmware $f dari paket firmware-qcom-adreno-a300 ($(sudo stat -c %s "$R/lib/firmware/qcom/$f") byte)"
+              continue
+            fi
+            echo "::warning::$f tidak ada dari paket firmware-qcom-adreno-a300, diunduh"
             got=0
             for base in \
               https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main/qcom \
