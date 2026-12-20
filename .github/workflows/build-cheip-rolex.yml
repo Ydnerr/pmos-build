@@ -54,11 +54,11 @@ on:
         type: string
         default: "main"
       renderer:
-        description: "Renderer shell. femtovg = seperti Cheip arm64 sekarang. skia = shell dikompilasi dengan Skia (build pertama 1-3 jam, Skia dari source), di HP pakai linuxkms-skia-opengl; /var/lib/cheip/renderer berisi femtovg memaksa FemtoVG untuk perbandingan"
+        description: "Renderer shell. skia = 60 fps saat scroll (dites: 15,9 ms per frame). femtovg = seperti shell arm64 Cheip sekarang (~30 fps). Di HP: femtovg di /var/lib/cheip/renderer memaksa FemtoVG"
         required: false
         type: choice
         options: ["femtovg", "skia"]
-        default: "femtovg"
+        default: "skia"
       charger_float_mv:
         description: "Tegangan penuh (mV). 4350 = aman untuk BN30 asli dan baterai aftermarket 3.85V (yang dipakai paket device Cheip). 4400 hanya untuk BN30 asli. Bukan HV (3.7V): 4200"
         required: false
