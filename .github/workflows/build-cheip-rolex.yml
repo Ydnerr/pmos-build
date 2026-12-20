@@ -1064,6 +1064,27 @@ jobs:
           path: cheip-shell-aarch64
           key: ${{ steps.shellkey.outputs.key }}
 
+      - name: Skia - header C++ dari sysroot Alpine, bukan dari host
+        if: inputs.renderer == 'skia' && steps.shellcache.outputs.cache-hit != 'true'
+        run: |
+          # rust-skia (platform/alpine.rs) menganggap target musl selalu dibuild di Alpine:
+          # ia menjalankan "g++ -dumpversion" di host dan menambah -I/usr/include/c++/<versi>.
+          # Di runner Ubuntu itu header libstdc++ glibc milik host (13), yang bentrok dengan
+          # c++config Alpine: "unknown type name '_GLIBCXX_TIME_BITS64_ABI_TAG'" di chrono.h.
+          # g++ di PATH di sini menjawab -dumpversion dengan versi yang tidak ada di host, jadi
+          # -I itu menunjuk folder kosong (diabaikan clang) dan clang memakai header Alpine dari
+          # --sysroot (cross-sysroot.sh sudah menautkan triple aarch64-unknown-linux-musl).
+          mkdir -p /tmp/skia-bin
+          cat > /tmp/skia-bin/g++ <<'GEOF'
+          #!/bin/sh
+          if [ "$#" -eq 1 ] && [ "$1" = -dumpversion ]; then echo "0-cheip-sysroot"; exit 0; fi
+          exec /usr/bin/g++ "$@"
+          GEOF
+          chmod +x /tmp/skia-bin/g++
+          echo /tmp/skia-bin >> "$GITHUB_PATH"
+          ls -d sysroot/usr/include/c++/*/ sysroot/usr/lib/gcc/*/ 2>/dev/null
+          test ! -e /usr/include/c++/0-cheip-sysroot
+
       - name: Build shell
         if: steps.shellcache.outputs.cache-hit != 'true'
         env:
