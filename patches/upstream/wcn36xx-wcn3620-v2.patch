@@ -1,5 +1,5 @@
-From bdf0d69ba941785248d254fa71ad7528b2e2f070 Mon Sep 17 00:00:00 2001
-From: Ydnerr <furutu54@gmail.com>
+From bcb4d794f473f850480cf3b35b7ea5bc8d75d130 Mon Sep 17 00:00:00 2001
+From: Reandy Nur Haqi <furutu54@gmail.com>
 Date: Sun, 20 Dec 2026 22:56:03 +0700
 Subject: [PATCH v2] wifi: wcn36xx: fix packet loss on WCN3620
 
@@ -9,7 +9,7 @@ unicast frames once associated: 60-100% of pings are lost through a
 phone hotspot and 5-60% through a router, while "wcn36xx: ERROR
 SMD_EVENT (312) not supported" repeats.
 
-The WCN3610 shows the same loss, and the WCN3610 series (linked below)
+The WCN3610 shows the same loss, and the series adding WCN3610 support
 fixes it with ENABLE_DYNAMIC_RA_START_RATE 0, as the downstream prima
 driver uses, and BTC_EXECUTION_MODE 2, PTA-only Bluetooth coexistence.
 These two values fix the WCN3620 as well.
@@ -17,16 +17,6 @@ These two values fix the WCN3620 as well.
 Give the WCN3620 its own configuration table, as the WCN3680 has: the
 default values with the dynamic RA start rate off and
 BTC_EXECUTION_MODE 2 added.
-
-Tested on the Redmi 4A with a 7.1.3 kernel: no loss in 50 pings each
-to two hosts. A few percent are still lost while Bluetooth is in use,
-as both radios share the antenna.
-
-Prepared with an AI coding assistant (Claude, claude-opus-5-5); the
-author reviewed it and tested it on the phone.
-
-Link: https://lore.kernel.org/all/20260306004344.10968-1-kerigancreighton@gmail.com/
-Link: https://gitlab.nura.eco/nura/pmaports/-/work_items/5127
 ---
  drivers/net/wireless/ath/wcn36xx/smd.c | 56 ++++++++++++++++++++++++++
  1 file changed, 56 insertions(+)
