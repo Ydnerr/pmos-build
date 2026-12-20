@@ -1,0 +1,111 @@
+From 55056b8a35ca40c5bac1cd6ce101d7c1bacca830 Mon Sep 17 00:00:00 2001
+From: Ydnerr <furutu54@gmail.com>
+Date: Sun, 20 Dec 2026 22:56:03 +0700
+Subject: [PATCH v2] wifi: wcn36xx: fix packet loss on WCN3620
+
+With the current configuration, the WCN3620 of the Xiaomi Redmi 4A
+(MSM8917, WCNSS firmware CNSS-PR-4-0-412-128484-1) loses most received
+unicast frames once associated: 60-100% of pings are lost, depending on
+the access point, while "wcn36xx: ERROR SMD_EVENT (312) not supported"
+repeats.
+
+The WCN3610 shows the same loss, and the WCN3610 series [1] fixes it
+with ENABLE_DYNAMIC_RA_START_RATE 0, as the downstream prima driver
+uses, and BTC_EXECUTION_MODE 2, PTA-only Bluetooth coexistence. These
+two values fix the WCN3620 as well.
+
+Give the WCN3620 its own configuration table, as the WCN3680 has: the
+default values with the dynamic RA start rate off and
+BTC_EXECUTION_MODE 2 added.
+
+Tested on the Redmi 4A: no loss in 50 pings each to two hosts. A few
+percent are still lost while Bluetooth is in use, as both radios share
+the antenna.
+
+Prepared with an AI coding assistant (Claude, claude-opus-5-5); the
+author reviewed it and tested it on the phone.
+
+Link: https://lore.kernel.org/all/20260306004344.10968-1-kerigancreighton@gmail.com/ [1]
+Link: https://gitlab.nura.eco/nura/pmaports/-/work_items/5127
+---
+ drivers/net/wireless/ath/wcn36xx/smd.c | 55 ++++++++++++++++++++++++++
+ 1 file changed, 55 insertions(+)
+
+diff --git a/drivers/net/wireless/ath/wcn36xx/smd.c b/drivers/net/wireless/ath/wcn36xx/smd.c
+index c0b4773..be98dba 100644
+--- a/drivers/net/wireless/ath/wcn36xx/smd.c
++++ b/drivers/net/wireless/ath/wcn36xx/smd.c
+@@ -83,6 +83,58 @@ static struct wcn36xx_cfg_val wcn36xx_cfg_vals[] = {
+ 	WCN36XX_CFG_VAL(LINK_FAIL_TX_CNT, 1000),
+ };
+ 
++/* Without these two changes to the defaults, the WCN3620 loses most
++ * received frames: no dynamic RA start rate, PTA-only coexistence
++ */
++static struct wcn36xx_cfg_val wcn3620_cfg_vals[] = {
++	WCN36XX_CFG_VAL(CURRENT_TX_ANTENNA, 1),
++	WCN36XX_CFG_VAL(CURRENT_RX_ANTENNA, 1),
++	WCN36XX_CFG_VAL(LOW_GAIN_OVERRIDE, 0),
++	WCN36XX_CFG_VAL(POWER_STATE_PER_CHAIN, 785),
++	WCN36XX_CFG_VAL(CAL_PERIOD, 5),
++	WCN36XX_CFG_VAL(CAL_CONTROL, 1),
++	WCN36XX_CFG_VAL(PROXIMITY, 0),
++	WCN36XX_CFG_VAL(NETWORK_DENSITY, 3),
++	WCN36XX_CFG_VAL(MAX_MEDIUM_TIME, 6000),
++	WCN36XX_CFG_VAL(MAX_MPDUS_IN_AMPDU, 64),
++	WCN36XX_CFG_VAL(RTS_THRESHOLD, 2347),
++	WCN36XX_CFG_VAL(SHORT_RETRY_LIMIT, 15),
++	WCN36XX_CFG_VAL(LONG_RETRY_LIMIT, 15),
++	WCN36XX_CFG_VAL(FRAGMENTATION_THRESHOLD, 8000),
++	WCN36XX_CFG_VAL(DYNAMIC_THRESHOLD_ZERO, 5),
++	WCN36XX_CFG_VAL(DYNAMIC_THRESHOLD_ONE, 10),
++	WCN36XX_CFG_VAL(DYNAMIC_THRESHOLD_TWO, 15),
++	WCN36XX_CFG_VAL(FIXED_RATE, 0),
++	WCN36XX_CFG_VAL(RETRYRATE_POLICY, 4),
++	WCN36XX_CFG_VAL(RETRYRATE_SECONDARY, 0),
++	WCN36XX_CFG_VAL(RETRYRATE_TERTIARY, 0),
++	WCN36XX_CFG_VAL(FORCE_POLICY_PROTECTION, 5),
++	WCN36XX_CFG_VAL(FIXED_RATE_MULTICAST_24GHZ, 1),
++	WCN36XX_CFG_VAL(FIXED_RATE_MULTICAST_5GHZ, 5),
++	WCN36XX_CFG_VAL(DEFAULT_RATE_INDEX_5GHZ, 5),
++	WCN36XX_CFG_VAL(MAX_BA_SESSIONS, 40),
++	WCN36XX_CFG_VAL(PS_DATA_INACTIVITY_TIMEOUT, 200),
++	WCN36XX_CFG_VAL(PS_ENABLE_BCN_FILTER, 1),
++	WCN36XX_CFG_VAL(PS_ENABLE_RSSI_MONITOR, 1),
++	WCN36XX_CFG_VAL(NUM_BEACON_PER_RSSI_AVERAGE, 20),
++	WCN36XX_CFG_VAL(STATS_PERIOD, 10),
++	WCN36XX_CFG_VAL(CFP_MAX_DURATION, 30000),
++	WCN36XX_CFG_VAL(FRAME_TRANS_ENABLED, 0),
++	WCN36XX_CFG_VAL(BA_THRESHOLD_HIGH, 128),
++	WCN36XX_CFG_VAL(MAX_BA_BUFFERS, 2560),
++	WCN36XX_CFG_VAL(DYNAMIC_PS_POLL_VALUE, 0),
++	WCN36XX_CFG_VAL(TX_PWR_CTRL_ENABLE, 1),
++	WCN36XX_CFG_VAL(ENABLE_CLOSE_LOOP, 1),
++	WCN36XX_CFG_VAL(ENABLE_LPWR_IMG_TRANSITION, 0),
++	WCN36XX_CFG_VAL(BTC_STATIC_LEN_LE_BT, 120000),
++	WCN36XX_CFG_VAL(BTC_STATIC_LEN_LE_WLAN, 30000),
++	WCN36XX_CFG_VAL(MAX_ASSOC_LIMIT, 10),
++	WCN36XX_CFG_VAL(ENABLE_MCC_ADAPTIVE_SCHEDULER, 0),
++	WCN36XX_CFG_VAL(ENABLE_DYNAMIC_RA_START_RATE, 0),
++	WCN36XX_CFG_VAL(LINK_FAIL_TX_CNT, 1000),
++	WCN36XX_CFG_VAL(BTC_EXECUTION_MODE, 2), /* PTA only */
++};
++
+ static struct wcn36xx_cfg_val wcn3680_cfg_vals[] = {
+ 	WCN36XX_CFG_VAL(CURRENT_TX_ANTENNA, 1),
+ 	WCN36XX_CFG_VAL(CURRENT_RX_ANTENNA, 1),
+@@ -632,6 +684,9 @@ int wcn36xx_smd_start(struct wcn36xx *wcn)
+ 	if (wcn->rf_id == RF_IRIS_WCN3680) {
+ 		cfg_vals = wcn3680_cfg_vals;
+ 		cfg_elements = ARRAY_SIZE(wcn3680_cfg_vals);
++	} else if (wcn->rf_id == RF_IRIS_WCN3620) {
++		cfg_vals = wcn3620_cfg_vals;
++		cfg_elements = ARRAY_SIZE(wcn3620_cfg_vals);
+ 	} else {
+ 		cfg_vals = wcn36xx_cfg_vals;
+ 		cfg_elements = ARRAY_SIZE(wcn36xx_cfg_vals);
+
+base-commit: 1e61db4fe7c354e8414e0ea90424301678ab0d41
+-- 
+2.43.0
+
