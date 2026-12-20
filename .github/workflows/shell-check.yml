@@ -1,0 +1,96 @@
+name: Cek shell (x86) - tes dan screenshot calon PR
+
+# Untuk branch shell di fork sebelum jadi PR ke Cheip: tes lib dan screenshot
+# cheip-screens tegak dan miring, seperti "Shell (test e screenshot)" Cheip (yang
+# cuma jalan di PR dan main Cheip). Source Cheip apa adanya, tanpa patch rolex.
+# Screenshot diunggah sebagai artifact dan di-push ke branch "shots" repo ini
+# (ditimpa tiap run), supaya bisa diambil lewat git.
+on:
+  workflow_dispatch:
+    inputs:
+      cheip_repo:
+        description: "Repo Cheip OS (owner/nama)"
+        required: false
+        type: string
+        default: "Ydnerr/cheip-os"
+      cheip_ref:
+        description: "Branch yang dicek"
+        required: false
+        type: string
+        default: "nav-keys"
+      scene:
+        description: "chrome = home, panel, navigasi, Settings (CHEIP_CHROME), tegak dan miring; all = semua layar bawaan, tegak"
+        required: false
+        type: choice
+        options: ["chrome", "all"]
+        default: "chrome"
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CHEIP_REPO: ${{ inputs.cheip_repo }}
+      CHEIP_REF: ${{ inputs.cheip_ref }}
+      SCENE: ${{ inputs.scene }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.cheip_repo }}
+          ref: ${{ inputs.cheip_ref }}
+          path: cheip
+
+      - name: Paket apt (sama dengan workflow shell Cheip)
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg mupdf-tools libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 20
+          done
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cheip/shell
+          prefix-key: v1-cek-u2404
+
+      - name: Tes lib
+        working-directory: cheip/shell
+        run: cargo test --no-default-features --features screens --lib
+
+      - name: Screenshot
+        working-directory: cheip/shell
+        run: |
+          cargo build --no-default-features --features screens --bin cheip-screens
+          B=target/debug/cheip-screens
+          S="$GITHUB_WORKSPACE/shots"
+          if [ "$SCENE" = chrome ]; then
+            CHEIP_CHROME=1 $B "$S/tegak"
+            CHEIP_CHROME=1 CHEIP_W=1280 CHEIP_H=720 $B "$S/miring"
+          else
+            $B "$S/tegak"
+          fi
+          ls -l "$S"/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+          retention-days: 7
+
+      - name: Screenshot ke branch shots
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          C=$(git -C cheip rev-parse HEAD)
+          cd shots
+          printf 'Screenshot %s@%s (%s), run %s\n' "$CHEIP_REPO" "$CHEIP_REF" "$C" "$GITHUB_RUN_ID" > README.txt
+          git init -q -b shots
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Screenshot $CHEIP_REF $C"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" shots
