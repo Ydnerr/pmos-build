@@ -2968,7 +2968,7 @@ jobs:
           _r=$(cat /var/lib/cheip/renderer 2>/dev/null)
           if [ -e /var/lib/cheip/gpu-ui-off ] || [ ! -e /dev/dri/renderD128 ] || [ "$_n" -ge 2 ]; then
               SLINT_BACKEND=linuxkms-software
-          elif [ "$_n" -ge 1 ] || [ "$_r" = femtovg ] || ! grep -qa skia-mdp /usr/bin/cheip-shell 2>/dev/null; then
+          elif [ "$_n" -ge 1 ] || [ "$_r" = femtovg ] || ! grep -qa 'Using Skia OpenGL renderer' /usr/bin/cheip-shell 2>/dev/null; then
               SLINT_BACKEND=linuxkms-femtovg
           else
               SLINT_BACKEND=linuxkms-skia-opengl
@@ -2977,7 +2977,10 @@ jobs:
           SLINT_SCALE_FACTOR=2
           export SLINT_BACKEND SLINT_SCALE_FACTOR
           ENVEOF
-            if grep -qa skia-mdp "$R/usr/bin/cheip-shell"; then echo "OK: shell punya Skia, shell.env memilih linuxkms-skia-opengl"; else echo "::warning::shell tanpa Skia, shell.env jatuh ke FemtoVG"; fi
+            # "skia-mdp" (cheip-session, OnePlus 6T) is no marker on aarch64: the 8-byte
+            # name is compared as one number, so the bytes are not in the binary.
+            # The Skia renderer's start message is.
+            if grep -qa 'Using Skia OpenGL renderer' "$R/usr/bin/cheip-shell"; then echo "OK: shell punya Skia, shell.env memilih linuxkms-skia-opengl"; else echo "::warning::shell tanpa Skia, shell.env jatuh ke FemtoVG"; fi
           fi
 
           # Auto-suspend: Cheip hanya mematikan backlight saat layar mati, tidak pernah suspend
