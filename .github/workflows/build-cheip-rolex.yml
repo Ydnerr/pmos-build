@@ -53,6 +53,12 @@ on:
         required: false
         type: string
         default: "main"
+      renderer:
+        description: "Renderer shell. femtovg = seperti Cheip arm64 sekarang. skia = shell dikompilasi dengan Skia (build pertama 1-3 jam, Skia dari source), di HP pakai linuxkms-skia-opengl; /var/lib/cheip/renderer berisi femtovg memaksa FemtoVG untuk perbandingan"
+        required: false
+        type: choice
+        options: ["femtovg", "skia"]
+        default: "femtovg"
       charger_float_mv:
         description: "Tegangan penuh (mV). 4350 = aman untuk BN30 asli dan baterai aftermarket 3.85V (yang dipakai paket device Cheip). 4400 hanya untuk BN30 asli. Bukan HV (3.7V): 4200"
         required: false
@@ -66,10 +72,12 @@ env:
 jobs:
   shell-aarch64:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    # Skia dari source untuk aarch64 musl: build pertama bisa 1-3 jam
+    timeout-minutes: 360
     env:
       CHEIP_ARCH: aarch64
-      CHEIP_FEATURES: device
+      # device = FemtoVG + CPU (seperti port arm64 Cheip), device-skia = juga Skia OpenGL
+      CHEIP_FEATURES: ${{ inputs.renderer == 'skia' && 'device-skia' || 'device' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -224,7 +232,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: shell
-          shared-key: aarch64-a53
+          shared-key: aarch64-a53${{ inputs.renderer == 'skia' && '-skia' || '' }}
+          # Skia yang sudah jadi tetap disimpan walau langkah sesudahnya gagal
+          cache-on-failure: ${{ inputs.renderer == 'skia' }}
 
       - name: Patch baterai rolex (hitung persen dari charge/energy)
         run: |
@@ -563,6 +573,101 @@ jobs:
           s = s.replace(old, new)
           open(p, "w", encoding="utf-8").write(s)
           print("patch renderer femtovg OK: " + p)
+          PYEOF
+
+      - name: Renderer skia (msm DRM) - statistik frame dan nama renderer
+        run: |
+          # linuxkms-skia-opengl (bukan skia-mdp Lumia) tidak menulis cheip-frames.txt, jadi
+          # overlay FPS kosong. Baris statistik sama dengan femtovg; cheip-renderer.txt
+          # memberi label "Skia" / "FemtoVG" di overlay. Tanpa fitur Skia file ini tidak dikompilasi.
+          python3 - <<'PYEOF'
+          import glob
+          ps = glob.glob("shell/vendor/i-slint-backend-linuxkms-*/renderer/skia.rs")
+          assert len(ps) == 1, "skia.rs vendor tidak ketemu: %r" % ps
+          p = ps[0]
+          s = open(p, encoding="utf-8").read()
+          a = '        eprintln!("Using Skia OpenGL renderer");\n'
+          assert s.count(a) == 1, "pesan Skia OpenGL tidak ketemu"
+          s = s.replace(a, a + '        let _ = std::fs::write(cheip_skia_run("cheip-renderer.txt"), "skia\\n");\n')
+          old = """        let outcome = self.renderer.render_transformed(
+                      rotation.degrees(),
+                      rotation.translation_after_rotation(self.size),
+                      self.size,
+                  )?;
+                  if matches!(outcome, DrawOutcome::Success) {
+                      self.presenter.present()?;
+                  }
+                  Ok(outcome)"""
+          assert s.count(old) == 1, "render_and_present skia tidak ketemu"
+          new = """        let t0 = std::time::Instant::now();
+                  let c0 = cheip_skia_cpu_ms();
+                  let outcome = self.renderer.render_transformed(
+                      rotation.degrees(),
+                      rotation.translation_after_rotation(self.size),
+                      self.size,
+                  )?;
+                  let t1 = std::time::Instant::now();
+                  let c1 = cheip_skia_cpu_ms();
+                  if matches!(outcome, DrawOutcome::Success) {
+                      self.presenter.present()?;
+                  }
+                  // Same line as femtovg, every 120 frames (Developer options > Show frame rate)
+                  #[derive(Clone, Copy, Default)]
+                  struct Acc { n: u32, r: f64, c: f64, p: f64, worst: f64, gap: f64, last: Option<std::time::Instant> }
+                  thread_local! { static ACC: std::cell::Cell<Acc> = std::cell::Cell::new(Acc::default()); }
+                  let r = (t1 - t0).as_secs_f64() * 1000.0;
+                  let p = t1.elapsed().as_secs_f64() * 1000.0;
+                  ACC.with(|a| {
+                      let mut v = a.get();
+                      if let Some(last) = v.last {
+                          let g = (t0 - last).as_secs_f64() * 1000.0;
+                          if g < 250.0 {
+                              v.gap += g;
+                          }
+                      }
+                      v.last = Some(t0);
+                      v.n += 1;
+                      v.r += r;
+                      v.c += c1 - c0;
+                      v.p += p;
+                      v.worst = v.worst.max(r + p);
+                      if v.n >= 120 {
+                          let n = v.n as f64;
+                          let line = format!(
+                              "skia frames: render {:.1} ms, present {:.1} ms, worst {:.1} ms; cpu {:.1} ms, blocked {:.1} ms, interval {:.1} ms\\n",
+                              v.r / n, v.p / n, v.worst, v.c / n, (v.r - v.c).max(0.0) / n, v.gap / (n - 1.0)
+                          );
+                          let _ = std::fs::write(cheip_skia_run("cheip-frames.txt"), &line);
+                          v = Acc { last: v.last, ..Acc::default() };
+                      }
+                      a.set(v);
+                  });
+                  Ok(outcome)"""
+          s = s.replace(old, new)
+          s += """
+
+          fn cheip_skia_cpu_ms() -> f64 {
+              let mut ts: nix::libc::timespec = unsafe { std::mem::zeroed() };
+              unsafe { nix::libc::clock_gettime(nix::libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) };
+              ts.tv_sec as f64 * 1000.0 + ts.tv_nsec as f64 / 1_000_000.0
+          }
+
+          fn cheip_skia_run(name: &str) -> std::path::PathBuf {
+              std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir())
+                  .unwrap_or_else(|| std::path::PathBuf::from("/tmp")).join(name)
+          }
+          """
+          open(p, "w", encoding="utf-8").write(s)
+
+          # label FemtoVG juga ditulis, supaya ganti renderer tidak meninggalkan "Skia" lama
+          ps = glob.glob("shell/vendor/i-slint-backend-linuxkms-*/renderer/femtovg.rs")
+          p = ps[0]
+          s = open(p, encoding="utf-8").read()
+          a = '        eprintln!("Using FemtoVG OpenGL renderer");\n'
+          assert s.count(a) == 1, "pesan FemtoVG OpenGL tidak ketemu"
+          s = s.replace(a, a + '        let _ = std::fs::write(std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(|| std::path::PathBuf::from("/tmp")).join("cheip-renderer.txt"), "femtovg\\n");\n')
+          open(p, "w", encoding="utf-8").write(s)
+          print("patch statistik skia + label renderer OK")
           PYEOF
 
       - name: Tombol power tidak langsung mematikan layar yang baru menyala (rolex)
@@ -2606,6 +2711,7 @@ jobs:
         env:
           IN_SHELL_ENV: ${{ inputs.device_pkg == 'true' && 'false' || 'true' }}
           IN_DEVICE_PKG: ${{ inputs.device_pkg }}
+          IN_RENDERER: ${{ inputs.renderer }}
           # device_pkg=true: paket device memasang /usr/libexec/cheip/cheip-sleep, shell yang menidurkan
           IN_AUTO_SUSPEND: ${{ inputs.device_pkg != 'true' && inputs.auto_suspend || 'false' }}
           IN_SUSPEND_DELAY: ${{ inputs.suspend_delay }}
@@ -2828,6 +2934,29 @@ jobs:
           export SLINT_BACKEND SLINT_SCALE_FACTOR
           ENVEOF
             echo "OK: /var/lib/cheip/shell.env rolex dipasang"
+          fi
+
+          # renderer=skia: shell.env (dari yml atau paket device) diganti, urutan seperti
+          # OnePlus 6T: Skia kalau binary punya, FemtoVG setelah 1 crash atau kalau
+          # /var/lib/cheip/renderer = femtovg (untuk membandingkan), CPU setelah 2 crash
+          if [ "$IN_RENDERER" = "skia" ]; then
+            sudo mkdir -p "$R/var/lib/cheip"
+            sudo tee "$R/var/lib/cheip/shell.env" > /dev/null <<'ENVEOF'
+          # Redmi 4A (rolex, msm8917), dibaca oleh /usr/libexec/cheip/cheip-session (build Skia)
+          _n=$(cat "$XDG_RUNTIME_DIR/gpu-ui-fails" 2>/dev/null || echo 0)
+          _r=$(cat /var/lib/cheip/renderer 2>/dev/null)
+          if [ -e /var/lib/cheip/gpu-ui-off ] || [ ! -e /dev/dri/renderD128 ] || [ "$_n" -ge 2 ]; then
+              SLINT_BACKEND=linuxkms-software
+          elif [ "$_n" -ge 1 ] || [ "$_r" = femtovg ] || ! grep -qa skia-mdp /usr/bin/cheip-shell 2>/dev/null; then
+              SLINT_BACKEND=linuxkms-femtovg
+          else
+              SLINT_BACKEND=linuxkms-skia-opengl
+          fi
+          unset CHEIP_FORCE_SW _n _r
+          SLINT_SCALE_FACTOR=2
+          export SLINT_BACKEND SLINT_SCALE_FACTOR
+          ENVEOF
+            if grep -qa skia-mdp "$R/usr/bin/cheip-shell"; then echo "OK: shell punya Skia, shell.env memilih linuxkms-skia-opengl"; else echo "::warning::shell tanpa Skia, shell.env jatuh ke FemtoVG"; fi
           fi
 
           # Auto-suspend: Cheip hanya mematikan backlight saat layar mati, tidak pernah suspend
