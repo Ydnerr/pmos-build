@@ -90,6 +90,22 @@ jobs:
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
           echo "Cheip OS $VER"
 
+      - name: Navigasi pakai tombol fisik, tanpa tombol dan garis gesture di layar (calon PR shell)
+        run: |
+          # Branch nav-keys di fork Ydnerr/cheip-os, belum ada di Cheip: Settings > System
+          # navigation > Hardware keys (muncul kalau shell nemu tombol Home dan Back, di rolex
+          # dari service rolex-touchkeys). Dipasang sebelum patch rolex yang lain. Diff dari
+          # commit Cheip tempat branch itu dimulai, jadi ikut terus sampai PR-nya masuk.
+          if grep -q 'has-nav-keys' shell/ui/data.slint; then
+            echo "sudah ada di source Cheip, dilewati"; exit 0
+          fi
+          BASE=41e52278a6a44c67e54a0a2155ab263276c2b843
+          git fetch -q --depth=50 https://github.com/Ydnerr/cheip-os.git nav-keys
+          git log --oneline -3 FETCH_HEAD
+          git diff "$BASE" FETCH_HEAD -- shell translations > /tmp/nav-keys.diff
+          git apply -3 /tmp/nav-keys.diff
+          grep -n 'has-nav-keys' shell/ui/data.slint shell/ui/main.slint shell/ui/settings.slint
+
       - name: Siapkan paket apt (retry, cek universe)
         run: |
           # ubuntu-latest sekarang 26.04; paket clang/lld/llvm/ninja ada di universe.
