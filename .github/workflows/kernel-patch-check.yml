@@ -2,7 +2,8 @@ name: Cek patch kernel (build arm64, W=1)
 
 # Patch yang mau dikirim ke upstream dibuild di atas kernel Linux resmi
 # (arm64 defconfig, W=1). Folder driver-nya dibuild dua kali, tanpa dan dengan
-# patch: job gagal kalau patch menambah warning atau error.
+# patch: job gagal kalau patch menambah warning atau error. Yang dibuild folder
+# itu saja (make <folder>/), tanpa modpost: modpost butuh vmlinux lengkap.
 on:
   workflow_dispatch:
     inputs:
@@ -66,7 +67,7 @@ jobs:
         working-directory: linux
         run: |
           set -o pipefail
-          make -j"$(nproc)" W=1 M="$DIR" 2>&1 | tee /tmp/before.log
+          make -j"$(nproc)" W=1 "$DIR/" 2>&1 | tee /tmp/before.log
           grep -E 'warning:|error:' /tmp/before.log | sed 's/:[0-9]*:[0-9]*:/:/' | sort > /tmp/before.warn || true
           echo "warning sebelum patch: $(wc -l < /tmp/before.warn)"
 
@@ -80,10 +81,10 @@ jobs:
         working-directory: linux
         run: |
           set -o pipefail
-          make -j"$(nproc)" W=1 M="$DIR" 2>&1 | tee /tmp/after.log
+          make -j"$(nproc)" W=1 "$DIR/" 2>&1 | tee /tmp/after.log
           grep -E 'warning:|error:' /tmp/after.log | sed 's/:[0-9]*:[0-9]*:/:/' | sort > /tmp/after.warn || true
           echo "warning sesudah patch: $(wc -l < /tmp/after.warn)"
-          ls -l "$DIR"/*.ko
+          ls -l "$DIR"/*.o
           if comm -13 /tmp/before.warn /tmp/after.warn | grep .; then
             echo "::error::patch menambah warning atau error"; exit 1
           fi
