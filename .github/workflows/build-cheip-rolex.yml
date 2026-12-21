@@ -2707,10 +2707,10 @@ jobs:
             if [ -f "$R/etc/os-release" ]; then
               for f in /usr/libexec/cheip/rolex-touch-dtb /usr/libexec/cheip/rolex-charger-dtb /usr/libexec/cheip/rolex-leds-dtb \
                        /usr/libexec/cheip/rolex-charger-load /etc/init.d/rolex-charger /etc/modprobe.d/rolex-charger.conf \
-                       /etc/local.d/rolex-audio.start; do
+                       /etc/local.d/rolex-audio.start /usr/libexec/cheip/rolex-touchkeys /etc/init.d/rolex-touchkeys; do
                 [ -e "$R$f" ] && ok "$f" || bad "$f tidak ada"
               done
-              for rl in rolex-charger iio-sensor-proxy local cheip-shell networkmanager; do
+              for rl in rolex-charger rolex-touchkeys iio-sensor-proxy local cheip-shell networkmanager; do
                 # link runlevel menunjuk ke /etc/init.d/... absolut: dari host, -e mengikuti link ke /etc host
                 # dan gagal, jadi cek link-nya sendiri (-L) lalu target di dalam image
                 L="$R/etc/runlevels/default/$rl"
