@@ -106,6 +106,26 @@ jobs:
           git apply -3 /tmp/nav-keys.diff
           grep -n 'has-nav-keys' shell/ui/data.slint shell/ui/main.slint shell/ui/settings.slint
 
+      - name: Quick settings mulus di GPU lemah (calon PR shell)
+        run: |
+          # Branch qs-smooth di fork Ydnerr/cheip-os, belum ada di Cheip. Tarik QS dan buka tile
+          # tadinya 29 fps (cpu 15 ms): tiap tile yang muncul, slider dan label tile lebar punya
+          # opacity sendiri, dan Skia menggambar masing-masing ke layer seukuran layar (~10 per
+          # frame); home/app di bawah panel juga tetap digambar. Sekarang satu grup fade, yang di
+          # bawah panel tidak digambar saat panel turun penuh, panel dan home di-cache saat
+          # bergeser. Dites di HP: tarik QS interval 19,2 ms (cpu 7,9), buka tile 18,1 ms (cpu 6,8).
+          # Juga: dengan semua tile terbuka, handle penutup dapat jalur sendiri di bawah brightness
+          # (tadinya menempel di tepi bawah slider, area tap-nya menutupi tengah slider).
+          if grep -q 'controls-settled' shell/ui/main.slint; then
+            echo "sudah ada di source Cheip, dilewati"; exit 0
+          fi
+          BASE=41e52278a6a44c67e54a0a2155ab263276c2b843
+          git fetch -q --depth=50 https://github.com/Ydnerr/cheip-os.git qs-smooth
+          git log --oneline -3 FETCH_HEAD
+          git diff "$BASE" FETCH_HEAD -- shell > /tmp/qs-smooth.diff
+          git apply -3 /tmp/qs-smooth.diff
+          grep -n 'controls-settled' shell/ui/main.slint
+
       - name: Siapkan paket apt (retry, cek universe)
         run: |
           # ubuntu-latest sekarang 26.04; paket clang/lld/llvm/ninja ada di universe.
