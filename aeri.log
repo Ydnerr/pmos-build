@@ -1,0 +1,39 @@
+
+running 1 test
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.0' (uid=0 pid=83 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+gnome-keyring-daemon: error dropping process capabilities - -5, aborting
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Activated service 'org.freedesktop.secrets' failed: Process org.freedesktop.secrets exited with status 1
+   0.1 s  window 1 opened, from "linux.ytm-rs"
+   0.1 s  window 1 is called "Aeri"
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.1' (uid=0 pid=83 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Successfully activated service 'org.a11y.Bus'
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.4' (uid=0 pid=83 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+gnome-keyring-daemon: error dropping process capabilities - -5, aborting
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Activated service 'org.freedesktop.secrets' failed: Process org.freedesktop.secrets exited with status 1
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.5' (uid=0 pid=83 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+gnome-keyring-daemon: error dropping process capabilities - -5, aborting
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Activated service 'org.freedesktop.secrets' failed: Process org.freedesktop.secrets exited with status 1
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.6' (uid=0 pid=83 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+gnome-keyring-daemon: error dropping process capabilities - -5, aborting
+dbus-daemon[79]: [session uid=0 pid=79 pidfd=5] Activated service 'org.freedesktop.secrets' failed: Process org.freedesktop.secrets exited with status 1
+  25.0 s  opened 1 (42 frames so far)
+  25.0 s  shot 1-home (42 frames so far)
+  26.0 s  tap 315 590 (43 frames so far)
+  30.0 s  shot 2-settings (51 frames so far)
+  31.0 s  tap 45 590 (52 frames so far)
+  34.0 s  hide (58 frames so far)
+  38.0 s  show (58 frames so far)
+  40.0 s  shot 3-balik-lagi (61 frames so far)
+  41.0 s  closed 0 (62 frames so far)
+test wl::aeri_test::real_app ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 94 filtered out; finished in 41.02s
+
