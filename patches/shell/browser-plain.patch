@@ -1,0 +1,107 @@
+A site without its scripts, from the browser's menu
+
+GitHub, news and many other sites take most of their time on a slow phone for scripts,
+and what is there to read is whole without them. "No scripts here" in the menu opens
+the site on screen that way from now on, and only that one: buttons and signing in stop
+working there. The bolt in the address field says so, in the place of Lite's leaf.
+
+The page engine keeps the list of sites and says in its state whether the scripts of
+this one run ("scripts": true or false). Where it says nothing the switch is not there:
+that is so with WebKit for now.
+
+It goes on top of browser-search.patch.
+
+diff --git a/shell/src/ctl_browser.rs b/shell/src/ctl_browser.rs
+index de99259..c546f0d 100644
+--- a/shell/src/ctl_browser.rs
++++ b/shell/src/ctl_browser.rs
+@@ -473,6 +473,10 @@ fn apply(ui: &AppWindow, st: &Value) {
+     g.set_can_forward(b("can_forward"));
+     g.set_secure(b("secure") || url.is_empty());
+     g.set_lite(b("lite"));
++    // null, or nothing at all, where the engine cannot open this without scripts
++    let scripts = st.get("scripts").and_then(|v| v.as_bool());
++    g.set_can_plain(scripts.is_some());
++    g.set_plain(scripts == Some(false));
+     g.set_cur(st.get("cur").and_then(|v| v.as_i64()).unwrap_or(0) as i32);
+     let tabs: Vec<WebTab> = st
+         .get("tabs")
+@@ -566,6 +570,12 @@ pub fn wire(ui: &AppWindow) {
+             controller::toast(&ui, if on { "Lite on: no ads, no trackers" } else { "Lite off: full pages, slower" });
+         }
+     });
++    g.on_set_plain(|on| {
++        send(json!({ "scripts": !on }));
++        if let Some(ui) = controller::ui_handle() {
++            controller::toast(&ui, if on { "This site opens without its scripts" } else { "This site has its scripts back" });
++        }
++    });
+     g.on_typed(|t| {
+         if let Some(ui) = controller::ui_handle() {
+             suggest(&ui, t.as_str());
+diff --git a/shell/ui/data.slint b/shell/ui/data.slint
+index 102b909..21a70ea 100644
+--- a/shell/ui/data.slint
++++ b/shell/ui/data.slint
+@@ -846,6 +846,10 @@ export global WebG {
+     in property <[WebTab]> tabs;
+     in property <int> cur: 0;
+     in-out property <bool> lite: true;
++    // this site opens without its scripts, where the page engine can do that
++    in property <bool> plain: false;
++    in property <bool> can-plain: false;
++    callback set-plain(bool);
+     in-out property <bool> editing: false;
+     in-out property <bool> tabs-open: false;
+     in-out property <bool> menu-open: false;
+diff --git a/shell/ui/webchrome.slint b/shell/ui/webchrome.slint
+index 9293651..4cddd70 100644
+--- a/shell/ui/webchrome.slint
++++ b/shell/ui/webchrome.slint
+@@ -72,7 +72,7 @@ export component WebBar inherits Rectangle {
+                 color: WebG.blank ? Theme.on-surface-variant : Theme.on-surface;
+                 font-family: Theme.body; font-size: 15px; vertical-alignment: center; overflow: elide;
+             }
+-            if WebG.lite && !WebG.blank: Icon { x: parent.width - 26px; d: Icons.leaf-f; size: 14px; tint: Theme.primary; }
++            if WebG.lite && !WebG.blank: Icon { x: parent.width - 26px; d: WebG.plain ? Icons.bolt-f : Icons.leaf-f; size: 14px; tint: Theme.primary; }
+         }
+         ap := TouchArea {
+             property <length> pull: 0px;
+@@ -315,6 +315,20 @@ component MenuRow inherits Rectangle {
+     ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+ }
+ 
++// A switch in the menu: a second line says what it does
++component MenuSwitch inherits Rectangle {
++    in property <string> icon;
++    in property <string> label;
++    in property <string> hint;
++    in property <bool> on;
++    callback toggled(bool);
++    height: 64px;
++    Icon { x: 20px; d: root.icon; size: 22px; tint: root.on ? Theme.primary : Theme.on-surface-variant; }
++    Text { x: 58px; y: 12px; text: root.label; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
++    Text { x: 58px; y: 35px; width: parent.width - 134px; text: root.hint; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
++    Switch { x: parent.width - 68px; on: root.on; toggled(v) => { root.toggled(v); } }
++}
++
+ // The menu: a card that grows out of its button, at the bottom on a phone and
+ // at the top on a tablet
+ export component WebMenu inherits Rectangle {
+@@ -344,14 +358,8 @@ export component WebMenu inherits Rectangle {
+             MenuRow { icon: Icons.plus; label: @tr("New tab"); clicked => { WebG.menu-open = false; WebG.new-tab(); } }
+             MenuRow { icon: Icons.tabs; label: @tr("Tabs"); clicked => { WebG.menu-open = false; WebG.show-tabs(); } }
+             MenuRow { icon: Icons.home; label: @tr("Add to home screen"); enabled: !WebG.blank; clicked => { WebG.menu-open = false; WebG.home-sheet = true; } }
+-            // Lite: a second line says what it does
+-            Rectangle {
+-                height: 64px;
+-                Icon { x: 20px; d: Icons.leaf-f; size: 22px; tint: WebG.lite ? Theme.primary : Theme.on-surface-variant; }
+-                Text { x: 58px; y: 12px; text: @tr("Lite"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
+-                Text { x: 58px; y: 35px; width: parent.width - 134px; text: @tr("No ads, no trackers"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+-                Switch { x: parent.width - 68px; on: WebG.lite; toggled(v) => { WebG.set-lite(v); } }
+-            }
++            MenuSwitch { icon: Icons.leaf-f; label: @tr("Lite"); hint: @tr("No ads, no trackers"); on: WebG.lite; toggled(v) => { WebG.set-lite(v); } }
++            if WebG.can-plain && !WebG.blank: MenuSwitch { icon: Icons.bolt-f; label: @tr("No scripts here"); hint: @tr("Faster, but buttons stop"); on: WebG.plain; toggled(v) => { WebG.menu-open = false; WebG.set-plain(v); } }
+             MenuRow { icon: Icons.gear; label: @tr("Settings"); clicked => { WebG.menu-open = false; AppOpts.show("browser"); } }
+         }
+     }

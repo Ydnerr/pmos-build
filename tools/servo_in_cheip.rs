@@ -432,6 +432,22 @@ fn main() {
     p.tap(20.0, 200.0);
     p.check("a tap beside the menu closes it", !web.get_menu_open());
 
+    // ---- a site without its scripts ----
+    p.go("/skrip", "Skrip");
+    let before = p.js("document.querySelector('#hasil').textContent");
+    web.invoke_set_plain(true);
+    p.until(10.0, |ui| ui.global::<WebG>().get_plain() && !ui.global::<WebG>().get_loading());
+    let there = p.at("Skrip");
+    let after = p.js("document.querySelector('#hasil').textContent");
+    p.check(&format!("a site without its scripts: {before:?} then {after:?}"), there && web.get_plain() && before == "Skrip jalan" && after == "Tanpa skrip");
+    web.set_menu_open(true);
+    p.shot("2-plain");
+    web.set_menu_open(false);
+    web.invoke_set_plain(false);
+    p.until(10.0, |ui| !ui.global::<WebG>().get_plain() && !ui.global::<WebG>().get_loading());
+    let back = p.js("document.querySelector('#hasil').textContent");
+    p.check("and with them again", back == "Skrip jalan" && !web.get_plain());
+
     // ---- typing in the page ----
     p.go("/isian", "Isian");
     p.touch("#kolom");

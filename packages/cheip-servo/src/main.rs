@@ -20,6 +20,7 @@ mod finger;
 mod keys;
 mod lite;
 mod measure;
+mod plain;
 mod settings;
 mod shell;
 mod tabs;

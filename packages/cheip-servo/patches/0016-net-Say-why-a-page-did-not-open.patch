@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 05:25:42 +0700
+Subject: [PATCH] net: Say why a page did not open
+
+"Could not load the requested page: client error (Connect)" was all there was for a
+name that is not found, a refused connection and a connection that is cut on the way,
+which is how some countries block a site. The cause is in the error, behind the text of
+its first step: it is on the page now, in small, under a page that says what to do.
+
+Where the site is DuckDuckGo the page also says that another search engine can be
+chosen: it is blocked in Indonesia, and it is the search engine of Cheip's browser.
+
+The text of an error is escaped on its way into the page, see
+https://github.com/servo/servo/issues/48725.
+---
+ .../default-resources/resources/neterror.html | 23 +++++++++++++++++--
+ components/script/dom/servoparser/mod.rs      | 15 +++++++++---
+ components/shared/net/lib.rs                  |  9 +++++++-
+ 3 files changed, 41 insertions(+), 6 deletions(-)
+
+diff --git a/components/default-resources/resources/neterror.html b/components/default-resources/resources/neterror.html
+index 8af6cbb2d..f2ea380ce 100644
+--- a/components/default-resources/resources/neterror.html
++++ b/components/default-resources/resources/neterror.html
+@@ -1,8 +1,27 @@
++<!DOCTYPE html>
+ <html>
+ <head>
+-  <title>Error loading page</title>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <title>This site can't be reached</title>
++  <style>
++    :root { color-scheme: light dark; }
++    body { font: 16px/1.5 sans-serif; max-width: 480px; margin: 72px auto; padding: 0 24px; }
++    h1 { font-size: 24px; font-weight: 500; line-height: 1.25; margin: 0 0 12px; }
++    p { margin: 0 0 16px; }
++    small { font-size: 13px; opacity: .65; overflow-wrap: anywhere; }
++    button { font: 500 16px sans-serif; padding: 12px 24px; margin: 8px 0 32px; border: 0; border-radius: 24px; color: #fff; background: #1a5fb4; }
++  </style>
+ </head>
+ <body>
+-  <p>Could not load the requested page: ${reason}</p>
++  <h1>This site can't be reached</h1>
++  <p>It may be down, or blocked on this network. Check the connection and the address, and try again.</p>
++  <p id="search" hidden>DuckDuckGo is blocked in some countries. Another search engine can be chosen in the browser's settings.</p>
++  <button onclick="location.reload()">Try again</button>
++  <p><small>${reason}</small></p>
++  <script>
++    if (location.hostname.endsWith("duckduckgo.com"))
++      document.getElementById("search").hidden = false;
++  </script>
+ </body>
+ </html>
+diff --git a/components/script/dom/servoparser/mod.rs b/components/script/dom/servoparser/mod.rs
+index a78f9464f..3cb9247b3 100644
+--- a/components/script/dom/servoparser/mod.rs
++++ b/components/script/dom/servoparser/mod.rs
+@@ -1556,7 +1556,7 @@ impl ParserContext {
+                     let bytes_resource = resources::read_bytes(Resource::BadCertHTML);
+                     let page = str::from_utf8(bytes_resource.as_ref())
+                         .expect("BadCertHTML Resource not valid utf8");
+-                    let page = page.replace("${reason}", &reason);
++                    let page = page.replace("${reason}", &escape_html(&reason));
+                     let encoded_bytes = general_purpose::STANDARD_NO_PAD.encode(bytes);
+                     let page = page.replace("${bytes}", encoded_bytes.as_str());
+                     page.replace("${secret}", &net_traits::PRIVILEGED_SECRET.to_string())
+@@ -1569,7 +1569,7 @@ impl ParserContext {
+                     let resource_bytes = resources::read_bytes(Resource::NetErrorHTML);
+                     let page = str::from_utf8(resource_bytes.as_ref())
+                         .expect("NetErrorHTML Resource not valid utf8");
+-                    page.replace("${reason}", &reason)
++                    page.replace("${reason}", &escape_html(&reason))
+                 },
+                 NetworkError::Crash(details) => {
+                     let resource_bytes = resources::read_bytes(Resource::CrashHTML);
+@@ -1602,7 +1602,7 @@ impl ParserContext {
+                 NetworkError::ProtocolHandlerSubstitutionError |
+                 NetworkError::DecompressionError => {
+                     let page = resources::read_string(Resource::NetErrorHTML);
+-                    page.replace("${reason}", &format!("{:?}", error))
++                    page.replace("${reason}", &escape_html(&format!("{:?}", error)))
+                 },
+                 NetworkError::LoadCancelled => {
+                     // The next load will show a page
+@@ -1725,6 +1725,15 @@ pub(crate) struct FragmentContext<'a> {
+     pub(crate) context_element_allows_scripting: bool,
+ }
+ 
++/// The text of an error, on its way into one of the pages that show it: parts of it can come
++/// from the site, like the names in a certificate.
++fn escape_html(text: &str) -> String {
++    text.replace('&', "&amp;")
++        .replace('<', "&lt;")
++        .replace('>', "&gt;")
++        .replace('"', "&quot;")
++}
++
+ /// <https://html.spec.whatwg.org/multipage/#insert-an-element-at-the-adjusted-insertion-location>
+ #[cfg_attr(crown, expect(crown::unrooted_must_root))]
+ fn insert_an_element_at_the_adjusted_insertion_location(
+diff --git a/components/shared/net/lib.rs b/components/shared/net/lib.rs
+index 237ad4eb7..196b96bf7 100644
+--- a/components/shared/net/lib.rs
++++ b/components/shared/net/lib.rs
+@@ -1396,7 +1396,14 @@ impl NetworkError {
+     }
+ 
+     pub fn from_hyper_error(error: &HyperError, certificate: Option<CertificateDer>) -> Self {
+-        let error_string = error.to_string();
++        // The error only says at which step it stopped, "client error (Connect)". A name that is
++        // not found or a connection that was reset is what caused it.
++        let mut error_string = error.to_string();
++        let mut cause = std::error::Error::source(error);
++        while let Some(error) = cause {
++            error_string = format!("{error_string}: {error}");
++            cause = error.source();
++        }
+         match certificate {
+             Some(certificate) => NetworkError::SslValidation(error_string, certificate.to_vec()),
+             _ => NetworkError::HttpError(error_string),

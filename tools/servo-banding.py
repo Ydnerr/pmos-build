@@ -59,6 +59,9 @@ def buka(nama, url):
     rumah = f"/tmp/rumah-{mesin}-{nama}"
     data = f"{rumah}/.local/share/cheip-web"
     os.makedirs(data, exist_ok=True)
+    if nama.endswith("-ts"):  # tanpa skrip
+        with open(f"{data}/plain", "w") as f:
+            f.write(url.split("/")[2].removeprefix("www."))
     with open(f"{data}/tabs.json", "w") as f:
         json.dump({"tabs": [{"title": "", "url": "about:blank"}], "cur": 0}, f)
     log = open(f"{foto}/{mesin}-{nama}.log", "w")

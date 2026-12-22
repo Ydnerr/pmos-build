@@ -1,0 +1,141 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 05:30:44 +0700
+Subject: [PATCH] script: Let the embedder switch off the scripts of a site
+
+On a phone with a slow processor most of the time a page takes goes to its scripts, and
+many pages are whole without them: a file on GitHub, an article, a wiki. The preference
+`dom_script_disabled_hosts` names the sites that open that way. Handlers do nothing
+there, and pictures still load as they come into view. `<noscript>` is shown once the
+embedder has marked the page with the attribute `servo-scripts-off`: the style sheet of
+the browser is the same for all pages and hides it.
+
+Unlike a sandbox without `allow-scripts` it leaves `evaluate_javascript` alone: the
+selection of text and the like are the browser's own scripts.
+---
+ components/config/prefs.rs                   |  4 ++++
+ components/layout/stylesheets/user-agent.css |  4 +++-
+ components/script/dom/document/document.rs   | 21 ++++++++++++++++++++
+ components/script/dom/element/element.rs     |  5 ++++-
+ 4 files changed, 32 insertions(+), 2 deletions(-)
+
+diff --git a/components/config/prefs.rs b/components/config/prefs.rs
+index 290d7348d..34dc0cd12 100644
+--- a/components/config/prefs.rs
++++ b/components/config/prefs.rs
+@@ -209,6 +209,9 @@ pub struct Preferences {
+     // feature: Sanitizer API | #43948 | Web/API/HTML_Sanitizer_API
+     pub dom_sanitizer_enabled: bool,
+     pub dom_script_asynch: bool,
++    /// The sites whose pages run no scripts of their own: host names, with a space between them.
++    /// Each stands for its subdomains too. Pages that are open already are left as they are.
++    pub dom_script_disabled_hosts: String,
+     // feature: Storage API | #43976 | Web/API/Storage_API
+     pub dom_storage_manager_api_enabled: bool,
+     // feature: ServiceWorker | #36538 | Web/API/Service_Worker_API
+@@ -490,6 +493,7 @@ impl Preferences {
+             dom_permissions_testing_allowed_in_nonsecure_contexts: false,
+             dom_sanitizer_enabled: false,
+             dom_script_asynch: false,
++            dom_script_disabled_hosts: String::new(),
+             dom_storage_manager_api_enabled: false,
+             dom_serviceworker_enabled: false,
+             dom_serviceworker_timeout_seconds: 60,
+diff --git a/components/layout/stylesheets/user-agent.css b/components/layout/stylesheets/user-agent.css
+index c50fcb04f..c06cee9c4 100644
+--- a/components/layout/stylesheets/user-agent.css
++++ b/components/layout/stylesheets/user-agent.css
+@@ -23,7 +23,9 @@ embed[hidden] { display: inline; height: 0; width: 0; }
+ input[type=hidden i] { display: none !important; }
+ 
+ /* TODO: This should be guarded by `@media (scripting)` once Servo supports that feature. */
+-noscript { display: none !important; }
++/* An embedder that switches off the scripts of a page (dom_script_disabled_hosts) can mark it to
++   have these shown. */
++:root:not([servo-scripts-off]) noscript { display: none !important; }
+ 
+ menu[type=popup i] {
+     display: none;
+diff --git a/components/script/dom/document/document.rs b/components/script/dom/document/document.rs
+index d8df9ba0c..42455a1c2 100644
+--- a/components/script/dom/document/document.rs
++++ b/components/script/dom/document/document.rs
+@@ -729,6 +729,9 @@ pub(crate) struct Document {
+     /// The global custom element reaction stack for this script thread.
+     #[conditional_malloc_size_of]
+     custom_element_reaction_stack: Rc<CustomElementReactionStack>,
++    /// Whether the scripts of this page are switched off for its site, with the preference
++    /// `dom_script_disabled_hosts`. Scripts of the embedder still run.
++    scripts_switched_off: bool,
+     #[no_trace]
+     /// <https://html.spec.whatwg.org/multipage/#active-sandboxing-flag-set>,
+     active_sandboxing_flag_set: Cell<SandboxingFlagSet>,
+@@ -1676,6 +1679,8 @@ impl Document {
+         // Scripting is enabled for a node node if node's node document's browsing context is non-null,
+         // and scripting is enabled for node's relevant settings object.
+         self.has_browsing_context() &&
++        // An user agent can also disable scripting.
++            !self.scripts_switched_off &&
+         // Either settings's global object is not a Window object,
+         // or settings's global object's associated Document's active sandboxing flag
+         // set does not have its sandboxed scripts browsing context flag set.
+@@ -1684,6 +1689,10 @@ impl Document {
+             )
+     }
+ 
++    pub(crate) fn scripts_switched_off(&self) -> bool {
++        self.scripts_switched_off
++    }
++
+     /// Handles any updates when the document's title has changed.
+     pub(crate) fn title_changed(&self) {
+         if self.browsing_context().is_some() {
+@@ -4333,6 +4342,14 @@ pub(crate) enum HasBrowsingContext {
+     Yes,
+ }
+ 
++/// Whether `host` is one of the names in `hosts`, or a subdomain of one of them.
++fn is_among(host: &str, hosts: &str) -> bool {
++    hosts.split_ascii_whitespace().any(|name| {
++        host.strip_suffix(name)
++            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
++    })
++}
++
+ impl Document {
+     #[expect(clippy::too_many_arguments)]
+     pub(crate) fn new_inherited(
+@@ -4359,6 +4376,9 @@ impl Document {
+         image_cache: StdArc<dyn ImageCache>,
+     ) -> Document {
+         let url = url.unwrap_or_else(|| ServoUrl::parse("about:blank").unwrap());
++        let scripts_switched_off = url
++            .host_str()
++            .is_some_and(|host| is_among(host, &pref!(dom_script_disabled_hosts)));
+ 
+         let frame_type = match window.is_top_level() {
+             true => TimerMetadataFrameType::RootWindow,
+@@ -4515,6 +4535,7 @@ impl Document {
+             root_removal_noted: Cell::new(true),
+             current_rendering_epoch: Default::default(),
+             custom_element_reaction_stack,
++            scripts_switched_off,
+             active_sandboxing_flag_set: Cell::new(creation_sandboxing_flag_set),
+             creation_sandboxing_flag_set: Cell::new(creation_sandboxing_flag_set),
+             favicon: RefCell::new(None),
+diff --git a/components/script/dom/element/element.rs b/components/script/dom/element/element.rs
+index 25eb66177..c64df8b8a 100644
+--- a/components/script/dom/element/element.rs
++++ b/components/script/dom/element/element.rs
+@@ -1885,7 +1885,10 @@ impl Element {
+     /// <https://html.spec.whatwg.org/multipage/#will-lazy-load-element-steps>
+     pub(crate) fn will_lazy_load_element_steps(&self) -> bool {
+         // Step 1. If scripting is disabled for element, then return false.
+-        if !self.owner_document().scripting_enabled() {
++        // This keeps pages from following how far someone reads without scripts. Someone who
++        // switched them off to get a lighter page is not helped by all of its pictures at once.
++        let document = self.owner_document();
++        if !document.scripting_enabled() && !document.scripts_switched_off() {
+             return false;
+         }
+         // TODO: Remove after intersection observers can see a top-level document in another

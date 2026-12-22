@@ -6,7 +6,7 @@ name: Build Servo (mesin browser) untuk Cheip OS
 #            program kita, packages/cheip-servo (tools/servo-build.sh)
 # tes      = program itu disetir shell tiruan (artifact servo-tes), dan memorinya di beberapa situs,
 #            juga punya WebKit (artifact servo-foto)
-# shell    = shell Cheip dengan semua patch: patches/shell/servo.patch, browser-look.patch, browser-search.patch
+# shell    = shell Cheip dengan semua patch: patches/shell/servo.patch, lalu browser-look, -search dan -plain
 # di-cheip = shell itu, utuh, dengan Servo sebagai browsernya: disentuh dan difoto
 # paket    = cheip-servo sebagai .apk untuk HP
 # Folder target tidak disimpan di cache: beberapa GB, dan jatah cache (10 GB) dipakai bersama. Ia

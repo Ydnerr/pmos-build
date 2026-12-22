@@ -1146,9 +1146,10 @@ jobs:
           # servo: mesin halaman Servo sebagai pilihan di opsi browser (packages/cheip-servo).
           # browser-look: bar, halaman tab baru, kartu tab dan menunya. Berlaku untuk WebKit juga.
           # browser-search: pilihan mesin pencari (DuckDuckGo diblokir di Indonesia), juga untuk keduanya.
+          # browser-plain: situs tanpa skrip, dari menu browser. Baru Servo yang bisa.
           git add -A shell
           git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          for x in servo browser-look browser-search; do
+          for x in servo browser-look browser-search browser-plain; do
             git show "$GITHUB_SHA:patches/shell/$x.patch" > "/tmp/$x.patch"
             git apply -3 "/tmp/$x.patch"
           done

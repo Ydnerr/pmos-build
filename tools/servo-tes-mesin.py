@@ -197,6 +197,23 @@ m.sampai(cur=0)
 m.suruh(close=0)
 cek("tutup tab", m.sampai(title="Satu", cur=0) and len(m.keadaan["tabs"]) == 1, m.keadaan)
 
+# ---- situs tanpa skrip ----
+hasil = "document.querySelector('#hasil').textContent + '|' + (window.luar || 0) + '|' + (document.querySelector('noscript').offsetHeight > 0)"
+m.suruh(go=f"{SITUS}/skrip")
+m.sampai(title="Skrip", scripts=True)
+cek("skrip jalan seperti biasa", m.js(hasil) == "Skrip jalan|1|false", m.js(hasil))
+diminta_dulu = len(minta("/skrip.js"))
+m.suruh(scripts=False)
+cek("situs ini tanpa skrip", m.sampai(title="Skrip", scripts=False) and m.js(hasil) == "Tanpa skrip|0|true", m.js(hasil))
+m.ketuk("#tombol")
+time.sleep(0.3)
+cek("tombolnya diam, skripnya tidak diunduh", m.js(hasil) == "Tanpa skrip|0|true" and len(minta("/skrip.js")) == diminta_dulu, m.js(hasil))
+m.foto("tanpa-skrip")
+m.suruh(scripts=True)
+cek("skripnya balik lagi", m.sampai(title="Skrip", scripts=True) and m.js(hasil) == "Skrip jalan|1|false", m.js(hasil))
+m.suruh(go=f"{SITUS}/satu")
+m.sampai(title="Satu")
+
 # ---- jari ----
 m.ketuk("#ke-dua")
 cek("ketuk tautan", m.sampai(title="Dua"), m.keadaan)

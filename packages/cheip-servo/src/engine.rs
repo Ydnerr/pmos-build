@@ -44,6 +44,7 @@ use crate::download::{self, Told, Wanted};
 use crate::finger::Finger;
 use crate::shell::{Heard, Shell};
 use crate::tabs::{Tab, Tabs};
+use crate::plain::Plain;
 use crate::{keys, lite, measure, settings};
 
 /// What reaches the window's thread from the others
@@ -145,6 +146,8 @@ pub struct Engine {
     /// So many pages stay loaded
     live: usize,
     lite: Cell<bool>,
+    /// Sites that open without scripts
+    plain: Plain,
     /// A page has the whole screen (a video)
     full: Cell<bool>,
     /// Started ahead of time: no page until the browser is opened
@@ -236,6 +239,8 @@ impl Engine {
         rules.add_stylesheet(hide.clone());
         let look = UserStyleSheet::new(settings::LOOK.into(), Url::parse("about:cheip-look")?);
         rules.add_stylesheet(Rc::new(look));
+        let plain = Plain::load(folder.join("plain"));
+        plain.tell(&servo, &rules);
 
         let (memory, _) = measure::of_the_phone();
         let engine = Rc::new_cyclic(|this| Engine {
@@ -255,6 +260,7 @@ impl Engine {
             // a second page is a second of everything: not with 738 MB
             live: if memory < 1024 { 1 } else { 2 },
             lite: Cell::new(true),
+            plain,
             full: Cell::default(),
             asleep: Cell::new(
                 address.is_none() && std::env::var_os("CHEIP_WEB_STANDBY").is_some_and(|v| v == "1"),
@@ -623,6 +629,18 @@ impl Engine {
         self.with_tab(&view, Tab::rest);
     }
 
+    /// The pages of the site on screen, with their scripts or without
+    fn set_scripts(&self, run: bool) {
+        let site = site_of(&self.tabs.borrow().current().address).unwrap_or_default();
+        if !self.plain.set(&site, !run) {
+            return;
+        }
+        if let (Some(servo), Some(rules)) = (self.servo(), &*self.rules.borrow()) {
+            self.plain.tell(&servo, rules);
+        }
+        self.reload();
+    }
+
     fn set_lite(&self, on: bool) {
         if self.lite.replace(on) == on {
             return;
@@ -688,6 +706,8 @@ impl Engine {
             "tabs": tabs.rows(),
             "cur": tabs.cur(),
             "lite": self.lite.get(),
+            // of this site; null where there is none
+            "scripts": site_of(url).map(|site| !self.plain.holds(&site)),
             "full": self.full.get(),
         })
     }
@@ -750,6 +770,8 @@ impl Engine {
             self.close_tab(number("close"));
         } else if has("lite") {
             self.set_lite(m["lite"].as_bool().unwrap_or(true));
+        } else if has("scripts") {
+            self.set_scripts(m["scripts"].as_bool().unwrap_or(true));
         } else if has("copy") {
             self.copy_selection();
         } else if has("select_all") {
@@ -1052,6 +1074,13 @@ fn same_page(now: &Url, next: &Url) -> bool {
     next.fragment().is_some() && bare(now) == bare(next)
 }
 
+/// The site an address is on, where it is one of the web
+fn site_of(address: &str) -> Option<String> {
+    let url = Url::parse(address).ok()?;
+    let host = url.host_str().filter(|_| matches!(url.scheme(), "http" | "https"))?;
+    Some(host.to_owned())
+}
+
 fn downloads() -> PathBuf {
     Path::new(&std::env::var_os("HOME").unwrap_or_else(|| "/tmp".into())).join("Downloads")
 }
@@ -1171,7 +1200,9 @@ impl WebViewDelegate for Engine {
         let host = request.url.host_str().unwrap_or_default();
         let page = view.url();
         let page = page.as_ref().and_then(Url::host_str).unwrap_or_default();
-        if self.lite.get() && lite::blocked(host, page) {
+        // (a page without scripts asks for them all the same, ahead of time or in a frame)
+        let unwanted = request.destination.is_script_like() && self.plain.holds(page);
+        if unwanted || self.lite.get() && lite::blocked(host, page) {
             let nothing = WebResourceResponse::new(request.url.clone().into_url());
             return load.intercept(nothing).cancel();
         }

@@ -43,6 +43,8 @@ HALAMAN = {
 <div class=baris><img class=paling src="{BESAR}"></div><img class=penuh src="{BESAR}"></div>""",
                       """<style>.petak{display:grid;grid-template-columns:1fr} .baris{display:flex} img{height:auto}
 .penuh{width:100%;max-width:640px} .paling{max-width:100%}</style>"""),
+    "/skrip": halaman("Skrip", """<p id=hasil>Tanpa skrip</p><script>document.querySelector("#hasil").textContent = "Skrip jalan"</script><script src=/skrip.js></script>
+<noscript><p id=ganti>Ini gantinya.</p></noscript><p><button id=tombol onclick="document.querySelector('#hasil').textContent = 'Tombol jalan'">Tombol</button></p>"""),
     "/panjang": halaman("Panjang", "".join(f"<p>{i}. {KALIMAT}</p>" for i in range(1, 31))
                         + '<p><input id=bawah placeholder="Kolom paling bawah"></p>'),
 }
@@ -75,6 +77,8 @@ class Server(http.server.BaseHTTPRequestHandler):
             isi, jenis = ZIP, "application/zip"
         elif url.path == "/ambil":
             isi, jenis = ZIP[:100000], "application/vnd.android.package-archive"
+        elif url.path == "/skrip.js":
+            isi, jenis = b"window.luar = 1", "text/javascript"
         elif url.path == "/iklan.js":
             isi, jenis = b"window.iklan = 1", "text/javascript"
         elif url.path == "/ikon.png":
