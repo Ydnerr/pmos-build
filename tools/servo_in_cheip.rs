@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use cheip_shell::{controller, ctl_wl, AppOpts, AppWindow, Kbd, Shell, Sys, Theme, WebG};
+use cheip_shell::{controller, ctl_browser, ctl_wl, AppOpts, AppWindow, Kbd, Shell, Sys, Theme, WebG};
 use serde_json::{json, Value};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{EventLoopProxy, Platform, PointerEventButton, WindowAdapter, WindowEvent};
@@ -450,12 +450,16 @@ fn main() {
     shell.invoke_close_app();
     p.wait(0.5);
     let took = p.open_browser();
+    // the bar still says what it said before, until the new engine speaks up
+    p.wait(1.5);
     let there = p.at("Kue");
     let cookie = p.js("document.cookie");
     p.check(&format!("open again ({took:.1} s): the tabs and the cookies are there: {cookie:?}"), there && web.get_tabs().row_count() == 2 && cookie.contains("kue=enak"));
 
     // ---- how it looks with real sites (only pictures: they change every day) ----
-    for (i, site) in ["https://id.m.wikipedia.org/wiki/Indonesia", "https://github.com/cheipstudio-cmyk/cheip-os", "https://servo.org/"].iter().enumerate() {
+    web.invoke_close(0);
+    let sites = ["https://id.m.wikipedia.org/wiki/Indonesia", "https://github.com/cheipstudio-cmyk/cheip-os", "https://cheipstudio-cmyk.github.io/cheip-os/", "https://servo.org/"];
+    for (i, site) in sites.iter().enumerate() {
         if i > 0 {
             web.invoke_new_tab();
             p.until(5.0, |ui| ui.global::<WebG>().get_blank());
@@ -465,6 +469,10 @@ fn main() {
         p.until(30.0, |ui| !ui.global::<WebG>().get_loading());
         // the rest of the pictures, and the icon of the site
         p.wait(5.0);
+        if i == 0 {
+            // none of the pages above on the start page
+            ctl_browser::clear_history();
+        }
         p.shot(&format!("9-site-{i}"));
     }
     web.invoke_show_tabs();
