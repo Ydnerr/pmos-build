@@ -1,0 +1,3 @@
+# Foto yang diambil shell-lihat.yml: CHEIP_ONLY, lalu ukuran layar (bawaan 720 1280)
+playing
+playing 1280 720
