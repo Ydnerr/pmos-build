@@ -1701,6 +1701,12 @@ jobs:
                   '\t\t\t\t\t\t# it downloads them again, on a 64-bit phone the arm64 ones\n'
                   '\t\t\t\t\t\tmkdir -p /etc/waydroid-extra/images\n'
                   '\t\t\t\t\t\tln -sf $I/system.img $I/vendor.img /etc/waydroid-extra/images/\n' + init)
+              # Tanpa internet (atau jam salah, jadi TLS ditolak) daftar image kosong, dan
+              # "U=$1" di bawah "set -u" mematikan setup diam-diam: log kosong, tanpa cheip-exit,
+              # Settings terus menulis "Setting up Android". Sekarang pesan gagalnya sampai
+              args = 'U=$1; H=$2; F='
+              assert s.count(args) == 1, "baris U=$1 di android setup tidak ketemu"
+              s = s.replace(args, 'U=${1:-}; H=${2:-}; F=')
               open(p, "w", encoding="utf-8").write(s)
               print("patch image Android OK")
           PYEOF
