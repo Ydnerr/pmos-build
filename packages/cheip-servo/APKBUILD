@@ -1,0 +1,28 @@
+# The browser of Cheip OS with Servo as its engine, for the Redmi 4A. Servo takes a
+# quarter of an hour and several GB to build, so .github/workflows/build-servo.yml does
+# that with tools/servo-build.sh, puts the program next to this file and packs it
+maintainer="Ydnerr <161765315+Ydnerr@users.noreply.github.com>"
+pkgname=cheip-servo
+pkgver=0.9.0_git20261223
+pkgrel=0
+pkgdesc="Servo as the page engine of Cheip OS' browser"
+url="https://servo.org"
+arch="aarch64"
+license="MPL-2.0"
+# opened while it runs, so abuild can't see them
+depends="
+	ca-certificates
+	libxkbcommon
+	mesa-egl
+	mesa-gles
+	wayland-libs-client
+	wayland-libs-cursor
+	wayland-libs-egl
+	"
+options="!check !strip" # tested before it gets here, in the same workflow
+source="cheip-servo"
+
+package() {
+	# the shell looks for it there, and starts it as it starts Cheip Web
+	install -Dm755 "$srcdir"/cheip-servo "$pkgdir"/usr/lib/cheip-servo/cheip-servo
+}

@@ -147,7 +147,7 @@ def minta(path):
 
 
 with open("/tmp/hosts", "w") as f:
-    f.write("127.0.0.1 ads.doubleclick.net\n")
+    f.write("".join(f"127.0.0.1 {h}\n" for h in ("situs.test", *servo_halaman.JARINGAN_IKLAN)))
 servo_halaman.mulai()
 os.makedirs(f"{RUMAH}/Downloads", exist_ok=True)
 os.makedirs(f"{RUMAH}/Dokumen", exist_ok=True)
@@ -304,7 +304,8 @@ m.suruh(go=f"{SITUS}/halaman.zip")
 cek("alamatnya .zip tapi halaman: dibuka", m.sampai(title="Bukan berkas"), m.keadaan)
 
 # ---- iklan, ikon, baris aneh ----
-m.suruh(go=f"{SITUS}/iklan")
+# lewat nama, bukan 127.0.0.1: di alamat itu skrip dari situs lain diblokir sebagai "mixed content"
+m.suruh(go=f"http://situs.test:{servo_halaman.PORT}/iklan")
 m.sampai(title="Iklan")
 cek("iklan tidak diminta", not minta("/iklan.js") and m.js("typeof window.iklan") == "undefined", minta("/iklan.js"))
 cek("kotak iklan disembunyikan", m.js("getComputedStyle(document.querySelector('.adsbygoogle')).display") == "none")

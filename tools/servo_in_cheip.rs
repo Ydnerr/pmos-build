@@ -302,12 +302,12 @@ fn main() {
     p.touch("#ke-dua");
     let there = p.at("Dua");
     p.check("a tap on a link", there && web.get_can_back());
-    // the bar's own back button: under the page, at the left
-    let bar = TOP + p.js("innerHeight").parse::<f32>().unwrap_or(0.0) + 32.0;
-    p.tap(28.0, bar);
+    ui.invoke_hw_back();
     let there = p.at("Satu");
-    p.check("back, from the bar", there);
-    p.tap(150.0, bar);
+    p.check("back", there);
+    // the bar is under the page
+    let bar = TOP + p.js("innerHeight").parse::<f32>().unwrap_or(0.0) + 32.0;
+    p.tap(130.0, bar);
     let open = p.until(3.0, |ui| ui.global::<WebG>().get_editing());
     p.check("the address field opens", open);
     p.typed("http://127.0.0.1:8000/dua");
@@ -315,6 +315,28 @@ fn main() {
     p.typed("\n");
     let there = p.at("Dua");
     p.check("an address typed in the shell", there);
+
+    // ---- a new tab, the cards, the menu: from the right end of the bar ----
+    p.tap(360.0 - 122.0, bar);
+    let there = p.until(5.0, |ui| ui.global::<WebG>().get_blank());
+    p.check("a new tab is the shell's start page", there && web.get_tabs().row_count() == 2);
+    p.shot("2-start-page");
+    p.tap(360.0 - 74.0, bar);
+    let open = p.until(5.0, |ui| ui.global::<WebG>().get_tabs_open());
+    let card = web.get_tabs().row_data(0).map(|t| t.shot.size().width).unwrap_or(0);
+    p.check(&format!("the tabs are cards with a picture of the page ({card} wide)"), open && card > 0);
+    p.shot("2-tabs");
+    web.set_tabs_open(false);
+    web.invoke_close(1);
+    let there = p.at("Dua");
+    p.check("a closed tab goes back to the one before", there && web.get_tabs().row_count() == 1 && !web.get_blank());
+    p.tap(360.0 - 26.0, bar);
+    let open = p.until(3.0, |ui| ui.global::<WebG>().get_menu_open());
+    p.check("the menu", open);
+    p.shot("2-menu");
+    // beside it: closed
+    p.tap(20.0, 200.0);
+    p.check("a tap beside the menu closes it", !web.get_menu_open());
 
     // ---- typing in the page ----
     p.go("/isian", "Isian");
@@ -392,7 +414,8 @@ fn main() {
     p.check(&format!("the whole screen for a page: {high} points"), full && high.parse::<f32>().unwrap_or(0.0) > bar);
     ui.invoke_hw_back();
     let back = p.until(5.0, |ui| !ui.global::<WebG>().get_full());
-    p.check("back leaves it", back && p.at("Isian"));
+    let there = p.at("Isian");
+    p.check("back leaves it", back && there);
 
     // ---- away and back, another address, closed ----
     p.js("window.kept = 'yes'");
@@ -420,6 +443,26 @@ fn main() {
     let there = p.at("Kue");
     let cookie = p.js("document.cookie");
     p.check(&format!("open again ({took:.1} s): the tabs and the cookies are there: {cookie:?}"), there && web.get_tabs().row_count() == 2 && cookie.contains("kue=enak"));
+
+    // ---- how it looks with real sites (only pictures: they change every day) ----
+    for (i, site) in ["https://id.m.wikipedia.org/wiki/Indonesia", "https://github.com/cheipstudio-cmyk/cheip-os", "https://servo.org/"].iter().enumerate() {
+        if i > 0 {
+            web.invoke_new_tab();
+            p.until(5.0, |ui| ui.global::<WebG>().get_blank());
+        }
+        web.invoke_go((*site).into());
+        p.wait(1.0);
+        p.until(30.0, |ui| !ui.global::<WebG>().get_loading());
+        // the rest of the pictures, and the icon of the site
+        p.wait(5.0);
+        p.shot(&format!("9-site-{i}"));
+    }
+    web.invoke_show_tabs();
+    p.shot("9-site-tabs");
+    web.set_tabs_open(false);
+    web.invoke_new_tab();
+    p.until(5.0, |ui| ui.global::<WebG>().get_blank());
+    p.shot("9-site-start");
 
     // ---- which engine ----
     ui.global::<AppOpts>().invoke_show("browser".into());

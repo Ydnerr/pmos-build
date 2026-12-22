@@ -1,0 +1,754 @@
+The browser in the order people know from their other phones
+
+The bar stays at the bottom, one thumb away. What changes:
+
+- The bar: the start page, the address, a new tab, how many tabs there are, the
+  menu. Back was there twice, on the bar and on the phone. The address can be
+  swiped to the tab beside it.
+- A new tab opened a search page of the web with the keyboard over it. It is the
+  shell's own page now: a place to search, the bookmarks and the sites opened the
+  most. Nothing is loaded for it.
+- The address is typed where it is, right over the keyboard, with the best match
+  above it. It used to jump to the top of the screen.
+- The tabs are cards with a picture of the page and the icon of the site. The
+  picture is the one that the recent apps take, cut to the page. The icons come from
+  the engine ("save_icon", as for the home screen), once a month for every site.
+- The menu is a card at its button, and has what was hard to find first.
+
+It goes on top of servo.patch, and is the same with WebKit and with Servo.
+
+diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
+index 52ee29e..729db14 100644
+--- a/shell/src/bin/screens.rs
++++ b/shell/src/bin/screens.rs
+@@ -350,7 +350,7 @@ fn main() {
+         ctx.advance(1500);
+         shell.invoke_unlock();
+         ctx.advance(800);
+-        let t = |title: &str, host: &str| cheip_shell::WebTab { title: title.into(), url: format!("https://{host}/").into(), host: host.into() };
++        let t = |title: &str, host: &str| cheip_shell::WebTab { title: title.into(), url: format!("https://{host}/").into(), host: host.into(), ..Default::default() };
+         let w = ui.global::<cheip_shell::WebG>();
+         w.set_tabs(slint::ModelRc::new(slint::VecModel::from(vec![t("Cheip OS", "cheipos.org"), t("Wikipedia, the free encyclopedia", "en.wikipedia.org"), t("DuckDuckGo", "duckduckgo.com")])));
+         w.set_cur(0);
+@@ -1727,11 +1727,11 @@ fn main() {
+         w.set_loading(true);
+         w.set_progress(0.6);
+         w.set_can_back(true);
+-        let t = |a: &str, h: &str| WebTab { title: a.into(), host: h.into(), url: format!("https://{h}/").into() };
++        let t = |a: &str, h: &str| WebTab { title: a.into(), host: h.into(), url: format!("https://{h}/").into(), ..Default::default() };
+         w.set_tabs(slint::ModelRc::new(slint::VecModel::from(vec![t("Nokia Lumia 735", "en.wikipedia.org"), t("Cheip OS", "cheipstudio-cmyk.github.io"), t("Weather in Sesto Calende", "html.duckduckgo.com")])));
+         w.set_cur(0);
+         w.set_suggestions(slint::ModelRc::new(slint::VecModel::from(vec![
+-            WebTab { title: "lumia".into(), host: "Search".into(), url: "".into() },
++            WebTab { title: "lumia".into(), host: "Search".into(), ..Default::default() },
+             t("Nokia Lumia 735", "en.wikipedia.org"),
+             t("Lumia 735 specs", "gsmarena.com"),
+         ])));
+diff --git a/shell/src/ctl_browser.rs b/shell/src/ctl_browser.rs
+index bae0095..e8de283 100644
+--- a/shell/src/ctl_browser.rs
++++ b/shell/src/ctl_browser.rs
+@@ -2,12 +2,13 @@
+ //! drive the page engine (system/cheip-web) over its socket, one JSON line
+ //! per command; the engine answers with its state after every change.
+ //! History for the address suggestions lives here.
++use std::collections::HashMap;
+ use std::io::{BufRead, BufReader, Write};
+ use std::os::unix::net::UnixStream;
+ use std::sync::Mutex;
+ 
+ use serde_json::{json, Value};
+-use slint::{ComponentHandle, Model, ModelRc, VecModel};
++use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
+ 
+ use crate::{controller, AppWindow, WebChoice, WebG, WebTab};
+ 
+@@ -16,6 +17,12 @@ static CONNECTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
+ static HISTORY: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+ /// a command given before the engine was up (the first address typed)
+ static QUEUED: Mutex<Vec<Value>> = Mutex::new(Vec::new());
++thread_local! {
++    /// The pages as they were last seen, for their cards: by address
++    static CARDS: std::cell::RefCell<Vec<(String, Image)>> = const { std::cell::RefCell::new(Vec::new()) };
++    /// The icons of the sites, as they are on disk (none: an empty one)
++    static ICONS: std::cell::RefCell<HashMap<String, Image>> = std::cell::RefCell::new(HashMap::new());
++}
+ /// what the page is waiting for: the engine's numbers for the open list and
+ /// for the question
+ static CHOICE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+@@ -61,9 +68,7 @@ fn push_bookmarks(ui: &AppWindow) {
+     let rows: Vec<WebTab> = list
+         .iter()
+         .map(|b| {
+-            let u = field(b, "url");
+-            let t = field(b, "title");
+-            WebTab { title: if t.is_empty() { host_of(&u).into() } else { t.into() }, host: host_of(&u).into(), url: u.into() }
++            row(&field(b, "url"), &field(b, "title"))
+         })
+         .collect();
+     let g = ui.global::<WebG>();
+@@ -71,6 +76,131 @@ fn push_bookmarks(ui: &AppWindow) {
+     g.set_bookmarks(ModelRc::new(VecModel::from(rows)));
+ }
+ 
++/// A page as a row or a card: named by its title, or else by its site
++fn row(url: &str, title: &str) -> WebTab {
++    let host = host_of(url);
++    let title = if is_blank(url) {
++        crate::i18n::tr("New tab")
++    } else if title.is_empty() {
++        host.clone()
++    } else {
++        title.to_string()
++    };
++    WebTab { title: title.into(), icon: site_icon(&host), host: host.into(), url: url.into(), shot: Image::default() }
++}
++
++/// The start page of a new tab: the shell draws it, the engine has nothing to
++/// load. Both engines open the search page when they have no tabs yet
++fn is_blank(url: &str) -> bool {
++    matches!(url, "" | "about:blank" | "https://html.duckduckgo.com/html/")
++}
++
++const BLANK: &str = "about:blank";
++
++// ---- icons of the sites ----
++
++fn icon_file(host: &str) -> Option<std::path::PathBuf> {
++    let name: String = host.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-') { c } else { '_' }).collect();
++    (!name.is_empty()).then(|| data_file(&format!("icons/site-{name}.png")))?
++}
++
++fn site_icon(host: &str) -> Image {
++    ICONS.with(|i| {
++        let read = || icon_file(host).filter(|p| p.exists()).and_then(|p| Image::load_from_path(&p).ok()).unwrap_or_default();
++        i.borrow_mut().entry(host.to_string()).or_insert_with(read).clone()
++    })
++}
++
++/// The engine saves the icon of the page that has just loaded, once for every
++/// site and again after a month
++fn keep_icon(ui: &AppWindow, host: &str) {
++    thread_local! { static ASKED: std::cell::RefCell<std::collections::HashSet<String>> = std::cell::RefCell::new(Default::default()); }
++    let Some(file) = icon_file(host) else { return };
++    if !ASKED.with(|a| a.borrow_mut().insert(host.to_string())) {
++        return;
++    }
++    let age = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
++    if age.is_some_and(|a| a < std::time::Duration::from_secs(30 * 24 * 3600)) {
++        return;
++    }
++    let (w, host) = (ui.as_weak(), host.to_string());
++    // the icon comes after the page, and the engine writes it a moment later
++    slint::Timer::single_shot(std::time::Duration::from_millis(1500), move || {
++        if w.upgrade().is_none_or(|ui| ui.global::<WebG>().get_host() != host.as_str()) {
++            ASKED.with(|a| a.borrow_mut().remove(&host));
++            return;
++        }
++        send(json!({ "save_icon": file.to_string_lossy() }));
++        slint::Timer::single_shot(std::time::Duration::from_millis(1500), move || {
++            ICONS.with(|i| i.borrow_mut().remove(&host));
++            if let Some(ui) = controller::ui_handle() {
++                push_sites(&ui);
++            }
++        });
++    });
++}
++
++/// The start page: the bookmarks, then the sites that were opened the most
++fn push_sites(ui: &AppWindow) {
++    const MOST: usize = 8;
++    let mut sites: Vec<WebTab> = read_list("bookmarks.json").iter().take(MOST).map(|b| row(&field(b, "url"), &field(b, "title"))).collect();
++    let mut often: Vec<(String, String, usize)> = Vec::new();
++    for (url, _) in HISTORY.lock().unwrap_or_else(|e| e.into_inner()).iter() {
++        let host = host_of(url);
++        match often.iter_mut().find(|(h, _, _)| *h == host) {
++            Some((_, _, n)) => *n += 1,
++            None => often.push((host, url.clone(), 1)),
++        }
++    }
++    // the same number: the latest first, as they are
++    often.sort_by_key(|(_, _, n)| std::cmp::Reverse(*n));
++    for (host, url, _) in often {
++        // where a search leads is a site, the search itself is not
++        if sites.len() >= MOST || host.is_empty() || host.ends_with("duckduckgo.com") || sites.iter().any(|s| s.host == host.as_str()) {
++            continue;
++        }
++        let scheme = url.split("://").next().unwrap_or("https");
++        let whole = url.split("://").nth(1).and_then(|u| u.split(['/', '?', '#']).next()).unwrap_or(&host);
++        sites.push(row(&format!("{scheme}://{whole}/"), ""));
++    }
++    sites.truncate(MOST);
++    ui.global::<WebG>().set_sites(ModelRc::new(VecModel::from(sites)));
++}
++
++// ---- cards of the tabs ----
++
++/// The page as it is on screen now, for its card. The picture is the one the
++/// recent apps get: a third of the size, the whole screen
++fn keep_card(ui: &AppWindow) {
++    let (g, shell) = (ui.global::<WebG>(), ui.global::<crate::Shell>());
++    let url = g.get_url().to_string();
++    if g.get_blank() || !shell.get_wl_has_frame() {
++        return;
++    }
++    shell.invoke_capture_app();
++    let Some(whole) = shell.get_has_app_shot().then(|| shell.get_app_shot().to_rgba8()).flatten() else { return };
++    // under the status bar, and as high as a card needs it
++    let (w, h) = (whole.width() as usize, whole.height() as usize);
++    let top = (28.0 * ui.window().scale_factor() / 3.0) as usize;
++    let rows = w.min(h.saturating_sub(top));
++    if rows == 0 {
++        return;
++    }
++    let mut part = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w as u32, rows as u32);
++    part.make_mut_slice().copy_from_slice(&whole.as_slice()[top * w..(top + rows) * w]);
++    CARDS.with(|c| {
++        let mut c = c.borrow_mut();
++        c.retain(|(u, _)| *u != url);
++        c.insert(0, (url, Image::from_rgba8(part)));
++        // 200 KB each
++        c.truncate(12);
++    });
++}
++
++fn card(url: &str) -> Image {
++    CARDS.with(|c| c.borrow().iter().find(|(u, _)| u == url).map(|(_, i)| i.clone())).unwrap_or_default()
++}
++
+ /// Websites put on the home screen: (id, name, url, icon picture)
+ pub fn shortcuts() -> Vec<(String, String, String, Option<std::path::PathBuf>)> {
+     read_list("shortcuts.json")
+@@ -298,6 +428,11 @@ fn apply(ui: &AppWindow, st: &Value) {
+     let b = |k: &str| st.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+     let url = s("url");
+     let title = s("title");
++    let blank = is_blank(&url);
++    if blank && !g.get_blank() {
++        push_sites(ui);
++    }
++    g.set_blank(blank);
+     g.set_url(url.clone().into());
+     g.set_host(host_of(&url).into());
+     g.set_title(title.clone().into());
+@@ -316,9 +451,8 @@ fn apply(ui: &AppWindow, st: &Value) {
+         .map(|a| {
+             a.iter()
+                 .map(|t| {
+-                    let u = t.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string();
+-                    let ti = t.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+-                    WebTab { title: if ti.is_empty() { host_of(&u).into() } else { ti.into() }, host: host_of(&u).into(), url: u.into() }
++                    let url = field(t, "url");
++                    WebTab { shot: card(&url), ..row(&url, &field(t, "title")) }
+                 })
+                 .collect()
+         })
+@@ -326,7 +460,8 @@ fn apply(ui: &AppWindow, st: &Value) {
+     g.set_tabs(ModelRc::new(VecModel::from(tabs)));
+     push_bookmarks(ui);
+     // history: a page that finished loading
+-    if !loading && url.starts_with("http") {
++    if !loading && !blank && url.starts_with("http") {
++        keep_icon(ui, &host_of(&url));
+         let mut h = HISTORY.lock().unwrap_or_else(|e| e.into_inner());
+         h.retain(|(u, _)| *u != url);
+         h.insert(0, (url, if title.is_empty() { String::new() } else { title }));
+@@ -343,7 +478,7 @@ fn suggest(ui: &AppWindow, q: &str) {
+     let mut v: Vec<WebTab> = Vec::new();
+     if !q.is_empty() {
+         // first: what was typed, as a search or an address
+-        v.push(WebTab { title: q.clone().into(), host: if q.contains('.') && !q.contains(' ') { "Go to address".into() } else { "Search".into() }, url: "".into() });
++        v.push(WebTab { title: q.clone().into(), host: if q.contains('.') && !q.contains(' ') { "Go to address".into() } else { "Search".into() }, ..Default::default() });
+     }
+     let h = HISTORY.lock().unwrap_or_else(|e| e.into_inner());
+     for (u, t) in h.iter() {
+@@ -351,7 +486,7 @@ fn suggest(ui: &AppWindow, q: &str) {
+             break;
+         }
+         if q.is_empty() || u.to_lowercase().contains(&q) || t.to_lowercase().contains(&q) {
+-            v.push(WebTab { title: if t.is_empty() { host_of(u).into() } else { t.clone().into() }, host: host_of(u).into(), url: u.clone().into() });
++            v.push(row(u, t));
+         }
+     }
+     ui.global::<WebG>().set_suggestions(ModelRc::new(VecModel::from(v)));
+@@ -380,10 +515,18 @@ pub fn wire(ui: &AppWindow) {
+     g.on_reload(|| send(json!({ "reload": 1 })));
+     g.on_stop(|| send(json!({ "stop": 1 })));
+     g.on_new_tab(|| {
+-        send(json!({ "new_tab": "" }));
+         if let Some(ui) = controller::ui_handle() {
+-            ui.global::<WebG>().set_editing(true);
++            keep_card(&ui);
+         }
++        send(json!({ "new_tab": BLANK }));
++    });
++    g.on_show_tabs(|| {
++        let Some(ui) = controller::ui_handle() else { return };
++        keep_card(&ui);
++        let g = ui.global::<WebG>();
++        let tabs: Vec<WebTab> = g.get_tabs().iter().map(|t| WebTab { shot: card(&t.url), icon: site_icon(&t.host), ..t }).collect();
++        g.set_tabs(ModelRc::new(VecModel::from(tabs)));
++        g.set_tabs_open(true);
+     });
+     g.on_select(|i| send(json!({ "select": i })));
+     g.on_close(|i| send(json!({ "close": i })));
+@@ -399,8 +542,10 @@ pub fn wire(ui: &AppWindow) {
+             suggest(&ui, t.as_str());
+         }
+     });
+-    g.on_copy_link(|| send(json!({ "go": "" })));
++    // the start page
++    g.on_copy_link(|| send(json!({ "go": BLANK })));
+     push_bookmarks(ui);
++    push_sites(ui);
+     // the star in the menu: this page in the bookmarks, or out of them
+     g.on_toggle_bookmark(|| {
+         let Some(ui) = controller::ui_handle() else { return };
+diff --git a/shell/ui/data.slint b/shell/ui/data.slint
+index e59c9a9..102b909 100644
+--- a/shell/ui/data.slint
++++ b/shell/ui/data.slint
+@@ -827,7 +827,8 @@ export global Radio {
+     callback play-episode(int);
+ }
+ 
+-export struct WebTab { title: string, url: string, host: string }
++// icon: the site's own, shot: the page as it was last seen (none: width 0)
++export struct WebTab { title: string, url: string, host: string, icon: image, shot: image }
+ // one line of a list on a page: `off` cannot be chosen
+ export struct WebChoice { label: string, group: string, on: bool, off: bool }
+ // Cheip Web: the native bar, tabs and menu over the page engine
+@@ -848,6 +849,12 @@ export global WebG {
+     in-out property <bool> editing: false;
+     in-out property <bool> tabs-open: false;
+     in-out property <bool> menu-open: false;
++    // a tab with no page yet: the shell's own start page is over it
++    in property <bool> blank: false;
++    // its sites: the bookmarks, then those opened the most
++    in property <[WebTab]> sites;
++    // the tabs as cards, each with a picture of its page
++    callback show-tabs();
+     in property <[WebTab]> suggestions;
+     callback go(string);
+     callback back();
+diff --git a/shell/ui/main.slint b/shell/ui/main.slint
+index b4f6805..e3b6bb4 100644
+--- a/shell/ui/main.slint
++++ b/shell/ui/main.slint
+@@ -9,7 +9,7 @@ import { FilesApp } from "files.slint";
+ import { StoreApp } from "store.slint";
+ import { AppOptsPage } from "appopts.slint";
+ import { DetoxApp, DetoxHome } from "detox.slint";
+-import { WebBar, WebTop, WebAddress, WebTabs, WebMenu, WebHomeSheet, WebSelBar, WebChoose, WebAsk } from "webchrome.slint";
++import { WebBar, WebTop, WebStart, WebAddress, WebTabs, WebMenu, WebHomeSheet, WebSelBar, WebChoose, WebAsk } from "webchrome.slint";
+ import { TwentyApp, TowerApp } from "games.slint";
+ import { WeatherApp } from "weather.slint";
+ import { MailApp } from "mail.slint";
+@@ -340,16 +340,19 @@ export component AppWindow inherits Window {
+                 x: 16px + (parent.width > parent.height ? (parent.width - 32px) * 0.42 : parent.width - 32px) - 52px; y: 52px;
+                 app: "calculator";
+             }
++            if Shell.app-id == "browser" && WebG.blank && !root.web-full: WebStart {
++                y: root.web-desk ? 120px : 28px; width: parent.width; height: parent.height - self.y - (root.web-desk ? 0px : 64px);
++            }
+             if Shell.app-id == "browser" && !root.web-desk && !root.web-full: WebBar { y: parent.height - 64px; width: parent.width; }
+             if Shell.app-id == "browser" && root.web-desk && !root.web-full: WebTop { y: 28px; width: parent.width; }
+             if Shell.app-id == "browser" && WebG.selection != "" && !WebG.menu-open && !WebG.tabs-open && !WebG.editing: WebSelBar {
+                 x: (parent.width - self.width) / 2; y: parent.height - 64px - self.height - 14px;
+             }
+             if Shell.app-id == "browser" && WebG.tabs-open: WebTabs { width: parent.width; height: parent.height; }
+-            if Shell.app-id == "browser" && WebG.editing: WebAddress { width: parent.width; height: parent.height; }
++            if Shell.app-id == "browser" && WebG.editing: WebAddress { width: parent.width; height: parent.height; on-top: root.web-desk; }
+             if Shell.app-id == "browser" && WebG.choosing: WebChoose { width: parent.width; height: parent.height; }
+             if Shell.app-id == "browser" && WebG.ask != "": WebAsk { width: parent.width; height: parent.height; }
+-            if Shell.app-id == "browser" && WebG.menu-open: WebMenu { width: parent.width; height: parent.height; }
++            if Shell.app-id == "browser" && WebG.menu-open: WebMenu { width: parent.width; height: parent.height; on-top: root.web-desk; }
+             if Shell.app-id == "browser" && WebG.home-sheet: WebHomeSheet { width: parent.width; height: parent.height; }
+             if Shell.app-id == "files": FilesApp { }
+             if Shell.app-id == "store": StoreApp { }
+diff --git a/shell/ui/webchrome.slint b/shell/ui/webchrome.slint
+index 2bf8cd5..4cdb653 100644
+--- a/shell/ui/webchrome.slint
++++ b/shell/ui/webchrome.slint
+@@ -17,7 +17,30 @@ component BarButton inherits Rectangle {
+     ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+ }
+ 
+-// The bar under the page: back, address (tap to type), tabs, menu
++// How many tabs there are, in a square: a tap shows them
++component TabCount inherits Rectangle {
++    callback clicked();
++    width: 48px; height: 48px; border-radius: 24px;
++    background: ta.pressed ? Theme.on-surface.with-alpha(0.1) : transparent;
++    Rectangle {
++        width: 22px; height: 22px; border-radius: 6px; border-width: 2px; border-color: Theme.on-surface;
++        Text { text: WebG.tabs.length > 99 ? ":D" : WebG.tabs.length; color: Theme.on-surface; font-family: Theme.body; font-size: 11px; font-weight: 700; }
++    }
++    ta := TouchArea { clicked => { root.clicked(); } }
++}
++
++// The icon of a site, or a globe
++component SiteIcon inherits Rectangle {
++    in property <image> icon;
++    in property <length> size: 24px;
++    in property <color> tint: Theme.on-surface-variant;
++    width: self.size; height: self.size;
++    if root.icon.width > 0: Image { width: 100%; height: 100%; source: root.icon; image-fit: contain; }
++    if root.icon.width == 0: Icon { d: Icons.globe; size: root.size; tint: root.tint; }
++}
++
++// The bar under the page: the start page, the address (tap to type, swipe for
++// the next tab), a new tab, how many there are, the menu. Back is the phone's
+ export component WebBar inherits Rectangle {
+     height: 64px;
+     background: Theme.container;
+@@ -27,33 +50,83 @@ export component WebBar inherits Rectangle {
+         background: Theme.primary;
+         animate width { duration: 250ms; easing: Theme.ease; }
+     }
+-    BarButton { x: 4px; y: 8px; icon: Icons.back; enabled: WebG.can-back; clicked => { WebG.back(); } }
++    BarButton { x: 2px; y: 8px; icon: Icons.home; clicked => { WebG.copy-link(); } }
+     // the address pill
+     Rectangle {
+-        x: 56px; y: 10px; width: parent.width - 56px - 108px; height: 44px; border-radius: 22px;
++        x: 50px; y: 10px; width: parent.width - 50px - 146px; height: 44px; border-radius: 22px;
+         background: ap.pressed ? Theme.container-highest : Theme.container-high;
+         animate background { duration: Theme.fast; }
+-        Icon { x: 14px; d: WebG.secure ? Icons.lock-f : Icons.info; size: 16px; tint: Theme.on-surface-variant; }
+-        Text {
+-            x: 38px; width: parent.width - 52px - (WebG.lite ? 22px : 0px); height: parent.height;
+-            text: WebG.loading && WebG.title == "" ? @tr("Loading…") : (WebG.host != "" ? WebG.host : @tr("Search or type an address"));
+-            color: WebG.host != "" ? Theme.on-surface : Theme.on-surface-variant;
+-            font-family: Theme.body; font-size: 15px; vertical-alignment: center; overflow: elide;
++        clip: true;
++        Rectangle {
++            x: ap.pull; width: parent.width; height: parent.height;
++            animate x { duration: ap.pressed ? 0ms : 220ms; easing: Theme.decel; }
++            Icon { x: 14px; d: WebG.blank ? Icons.search : (WebG.secure ? Icons.lock-f : Icons.info); size: 15px; tint: Theme.on-surface-variant; }
++            Text {
++                x: 36px; width: parent.width - 48px - (WebG.lite && !WebG.blank ? 18px : 0px); height: parent.height;
++                text: WebG.blank ? @tr("Search") : (WebG.loading && WebG.host == "" ? @tr("Loading…") : WebG.host);
++                color: WebG.blank ? Theme.on-surface-variant : Theme.on-surface;
++                font-family: Theme.body; font-size: 15px; vertical-alignment: center; overflow: elide;
++            }
++            if WebG.lite && !WebG.blank: Icon { x: parent.width - 26px; d: Icons.leaf-f; size: 14px; tint: Theme.primary; }
++        }
++        ap := TouchArea {
++            property <length> pull: 0px;
++            moved => {
++                let d = self.mouse-x - self.pressed-x;
++                // nothing beside the first and the last tab: it gives a little
++                let end = (d > 0px && WebG.cur == 0) || (d < 0px && WebG.cur >= WebG.tabs.length - 1);
++                self.pull = abs(d) < 10px ? 0px : (end ? d / 4 : d);
++            }
++            pointer-event(e) => {
++                if (e.kind == PointerEventKind.up) {
++                    if (self.pull > 56px && WebG.cur > 0) { WebG.select(WebG.cur - 1); }
++                    if (self.pull < -56px && WebG.cur < WebG.tabs.length - 1) { WebG.select(WebG.cur + 1); }
++                    if (self.pull == 0px) { WebG.editing = true; }
++                }
++                if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { self.pull = 0px; }
++            }
+         }
+-        if WebG.lite: Icon { x: parent.width - 30px; d: Icons.leaf-f; size: 16px; tint: Theme.primary; }
+-        ap := TouchArea { clicked => { WebG.editing = true; } }
+     }
+-    // tabs: the count in a rounded square
++    BarButton { x: parent.width - 146px; y: 8px; icon: Icons.plus; clicked => { WebG.new-tab(); } }
++    TabCount { x: parent.width - 98px; y: 8px; clicked => { WebG.show-tabs(); } }
++    BarButton { x: parent.width - 50px; y: 8px; icon: Icons.more; clicked => { WebG.menu-open = true; } }
++}
++
++// A new tab: a place to search and the sites that are used the most. The
++// shell's own, nothing is loaded for it
++export component WebStart inherits Rectangle {
++    background: Theme.surface;
++    TouchArea { }
++    property <length> side: min(parent.width, 520px);
++    property <length> cell: (root.side - 32px) / 4;
++    // two rows of sites, or what a phone on its side has room for
++    property <int> rows: min(ceil(min(8, WebG.sites.length) / 4), max(0, floor((root.height - 184px) / 100px)));
++    property <length> h: 184px + root.rows * 100px;
+     Rectangle {
+-        x: parent.width - 104px; y: 8px; width: 48px; height: 48px; border-radius: 24px;
+-        background: tb.pressed ? Theme.on-surface.with-alpha(0.1) : transparent;
++        x: (parent.width - self.width) / 2; width: root.side; height: root.h;
++        // a little above the middle, where the thumb still reaches
++        y: max(8px, (parent.height - self.height) * 0.45);
++        Icon { y: 16px; d: Icons.app-browser; size: 56px; tint: Theme.primary; }
+         Rectangle {
+-            width: 24px; height: 24px; border-radius: 7px; border-width: 2px; border-color: Theme.on-surface;
+-            Text { text: WebG.tabs.length > 99 ? ":D" : WebG.tabs.length; color: Theme.on-surface; font-family: Theme.body; font-size: 12px; font-weight: 700; }
++            x: 20px; y: 96px; width: parent.width - 40px; height: 56px; border-radius: 28px;
++            background: sb.pressed ? Theme.container-highest : Theme.container-high;
++            animate background { duration: Theme.fast; }
++            Icon { x: 20px; d: Icons.search; size: 22px; tint: Theme.on-surface-variant; }
++            Text { x: 56px; width: parent.width - 76px; height: parent.height; text: @tr("Search or type an address"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px; vertical-alignment: center; overflow: elide; }
++            sb := TouchArea { clicked => { WebG.editing = true; } }
++        }
++        for s[i] in WebG.sites: Rectangle {
++            visible: i < root.rows * 4;
++            x: 16px + mod(i, 4) * root.cell; y: 184px + floor(i / 4) * 100px; width: root.cell; height: 96px;
++            Rectangle {
++                y: 4px; width: 56px; height: 56px; border-radius: 28px;
++                background: st.pressed ? Theme.container-highest : Theme.container-high;
++                SiteIcon { icon: s.icon; size: 26px; }
++            }
++            Text { y: 68px; width: parent.width - 8px; text: s.title; color: Theme.on-surface; font-family: Theme.body; font-size: 12px; horizontal-alignment: center; overflow: elide; }
++            st := TouchArea { clicked => { WebG.go(s.url); } }
+         }
+-        tb := TouchArea { clicked => { WebG.tabs-open = true; } }
+     }
+-    BarButton { x: parent.width - 52px; y: 8px; icon: Icons.more; clicked => { WebG.menu-open = true; } }
+ }
+ 
+ // A tablet (or any wide screen): the browser as on a computer. A strip of
+@@ -120,29 +193,36 @@ export component WebTop inherits Rectangle {
+     }
+ }
+ 
+-// Typing an address: the field on top, suggestions under it
++// Typing an address. On a phone the field stays where the bar is, over the
++// keyboard, and what fits best is right above it; a tablet has both on top
+ export component WebAddress inherits Rectangle {
++    in property <bool> on-top: false;
+     background: Theme.surface;
+     TouchArea { }
+     // the address selected, so typing replaces it (as in Chrome)
+-    init => { f.text = WebG.url; f.focus-it(); f.select-all-text(); WebG.typed(""); }
+-    Rectangle {
+-        x: 8px; y: 34px; width: 48px; height: 48px; border-radius: 24px;
+-        background: cb.pressed ? Theme.on-surface.with-alpha(0.1) : transparent;
+-        Icon { d: Icons.back; size: 22px; tint: Theme.on-surface; }
+-        cb := TouchArea { clicked => { WebG.editing = false; } }
+-    }
+-    f := Field {
+-        x: 60px; y: 32px; width: parent.width - 72px; height: 52px;
+-        placeholder: @tr("Search or type an address");
+-        kind: InputType.text;
+-        edited(t) => { WebG.typed(t); }
+-        accepted(t) => { WebG.editing = false; WebG.go(t); }
++    init => { f.text = WebG.blank ? "" : WebG.url; f.focus-it(); f.select-all-text(); WebG.typed(""); }
++    property <length> bm-h: WebG.bookmarks.length > 0 && !WebG.blank ? 48px : 0px;
++    property <length> bar-y: root.on-top ? 28px : root.height - 64px;
++    list := Flickable {
++        y: root.on-top ? 28px + 64px + root.bm-h : 28px;
++        height: root.height - 28px - 64px - root.bm-h;
++        viewport-height: max(self.height, WebG.suggestions.length * 60px + 8px);
++        // the end of the list is by the field
++        viewport-y: root.on-top ? 0px : self.height - self.viewport-height;
++        for s[i] in WebG.suggestions: Rectangle {
++            y: root.on-top ? i * 60px : list.viewport-height - (i + 1) * 60px;
++            height: 60px; width: parent.width;
++            background: st.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
++            if s.url != "": SiteIcon { x: 24px; icon: s.icon; size: 22px; }
++            if s.url == "": Icon { x: 24px; d: Icons.search; size: 22px; tint: Theme.on-surface-variant; }
++            Text { x: 66px; y: 10px; width: parent.width - 86px; text: s.title; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; overflow: elide; }
++            Text { x: 66px; y: 33px; width: parent.width - 86px; text: s.host; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
++            st := TouchArea { clicked => { WebG.editing = false; WebG.go(s.url == "" ? s.title : s.url); } }
++        }
+     }
+-    // the bookmarks bar: tap to open, hold to remove
+-    property <length> bm-h: WebG.bookmarks.length > 0 ? 52px : 0px;
+-    if WebG.bookmarks.length > 0: Flickable {
+-        x: 0; y: 92px; width: parent.width; height: 48px;
++    // the bookmarks: tap to open, hold to remove
++    if root.bm-h > 0px: Flickable {
++        x: 0; y: root.on-top ? 28px + 64px : root.bar-y - 48px; width: parent.width; height: 48px;
+         viewport-width: bmrow.preferred-width + 24px;
+         bmrow := HorizontalLayout {
+             x: 12px; height: 40px; y: 4px; spacing: 8px;
+@@ -160,63 +240,60 @@ export component WebAddress inherits Rectangle {
+             }
+         }
+     }
+-    Flickable {
+-        y: 96px + root.bm-h; height: parent.height - self.y;
+-        viewport-height: WebG.suggestions.length * 64px + 16px;
+-        for s[i] in WebG.suggestions: Rectangle {
+-            y: i * 64px; height: 64px; width: parent.width;
+-            background: st.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+-            Rectangle {
+-                x: 20px; y: 12px; width: 40px; height: 40px; border-radius: 20px; background: Theme.container-high;
+-                Icon { d: s.url == "" ? Icons.search : Icons.history; size: 20px; tint: Theme.on-surface-variant; }
+-            }
+-            Text { x: 76px; y: 12px; width: parent.width - 96px; text: s.title; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; overflow: elide; }
+-            Text { x: 76px; y: 36px; width: parent.width - 96px; text: s.host; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+-            st := TouchArea { clicked => { WebG.editing = false; WebG.go(s.url == "" ? s.title : s.url); } }
++    Rectangle {
++        y: root.bar-y; height: 64px;
++        background: Theme.container;
++        BarButton { x: 2px; y: 8px; icon: Icons.back; clicked => { WebG.editing = false; } }
++        f := Field {
++            x: 50px; y: 8px; width: parent.width - 62px; height: 48px; border-radius: 24px;
++            placeholder: @tr("Search or type an address");
++            kind: InputType.text;
++            edited(t) => { WebG.typed(t); list.viewport-y = root.on-top ? 0px : list.height - list.viewport-height; }
++            accepted(t) => { WebG.editing = false; WebG.go(t); }
+         }
+     }
+ }
+ 
+-// Open tabs as cards, a new tab button
++// Open tabs as cards, each with a picture of its page
+ export component WebTabs inherits Rectangle {
+     background: Theme.surface;
+     TouchArea { }
+-    Text { x: 24px; y: 40px; text: WebG.tabs.length == 1 ? @tr("1 tab") : WebG.tabs.length + @tr(" tabs"); color: Theme.on-surface; font-family: Theme.display; font-size: 26px; font-weight: 500; }
+-    Rectangle {
+-        x: parent.width - 64px; y: 32px; width: 48px; height: 48px; border-radius: 24px;
+-        background: dn.pressed ? Theme.on-surface.with-alpha(0.1) : transparent;
+-        Icon { d: Icons.check; size: 22px; tint: Theme.on-surface; }
+-        dn := TouchArea { clicked => { WebG.tabs-open = false; } }
+-    }
+-    property <length> cw: (root.width - 44px) / 2;
++    property <int> cols: max(2, floor((root.width - 20px) / 190px));
++    property <length> cw: (root.width - 20px - root.cols * 12px) / root.cols;
++    property <length> ch: 40px + root.cw * 0.95;
+     Flickable {
+-        y: 96px; height: parent.height - 96px - 88px;
+-        viewport-height: ceil(WebG.tabs.length / 2) * 172px + 12px;
+-        for t[i] in WebG.tabs: Rectangle {
+-            x: 16px + mod(i, 2) * (root.cw + 12px); y: floor(i / 2) * 172px;
+-            width: root.cw; height: 160px; border-radius: 22px;
+-            background: i == WebG.cur ? Theme.primary-container : Theme.container-high;
+-            border-width: i == WebG.cur ? 2px : 0px; border-color: Theme.primary;
+-            Text { x: 14px; y: 14px; width: parent.width - 52px; text: t.host; color: i == WebG.cur ? Theme.on-primary-container : Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
+-            Text { x: 14px; y: 40px; width: parent.width - 28px; height: 100px; text: t.title; color: i == WebG.cur ? Theme.on-primary-container : Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 500; wrap: word-wrap; overflow: elide; }
++        y: 28px; height: parent.height - 28px - 64px;
++        viewport-height: ceil(WebG.tabs.length / root.cols) * (root.ch + 12px) + 12px;
++        for t[i] in WebG.tabs: card := Rectangle {
++            property <bool> here: i == WebG.cur;
++            property <color> ink: self.here ? Theme.on-primary : Theme.on-surface;
++            x: 16px + mod(i, root.cols) * (root.cw + 12px); y: 12px + floor(i / root.cols) * (root.ch + 12px);
++            width: root.cw; height: root.ch; border-radius: 20px;
++            background: self.here ? Theme.primary : Theme.container-highest;
++            SiteIcon { x: 12px; y: 10px; icon: t.icon; size: 18px; tint: card.ink; }
++            Text { x: 38px; y: 0px; width: parent.width - 38px - 38px; height: 38px; text: t.title; color: card.ink; font-family: Theme.body; font-size: 13px; font-weight: 500; vertical-alignment: center; overflow: elide; }
++            // the page
++            Rectangle {
++                x: 4px; y: 38px; width: parent.width - 8px; height: parent.height - 42px; border-radius: 16px; clip: true;
++                background: Theme.surface;
++                if t.shot.width > 0: Image { width: 100%; height: 100%; source: t.shot; image-fit: cover; vertical-alignment: top; }
++                if t.shot.width == 0: SiteIcon { icon: t.icon; size: 40px; tint: Theme.outline; }
++            }
+             TouchArea { clicked => { WebG.select(i); WebG.tabs-open = false; } }
+             Rectangle {
+-                x: parent.width - 44px; y: 4px; width: 40px; height: 40px; border-radius: 20px;
+-                background: xc.pressed ? Theme.on-surface.with-alpha(0.1) : transparent;
+-                Icon { d: Icons.close; size: 18px; tint: i == WebG.cur ? Theme.on-primary-container : Theme.on-surface-variant; }
++                x: parent.width - 40px; y: 0px; width: 40px; height: 38px; border-radius: 19px;
++                background: xc.pressed ? Theme.on-surface.with-alpha(0.12) : transparent;
++                Icon { d: Icons.close; size: 16px; tint: card.ink; }
+                 xc := TouchArea { clicked => { WebG.close(i); } }
+             }
+         }
+     }
+     Rectangle {
+-        x: (parent.width - 200px) / 2; y: parent.height - 76px; width: 200px; height: 56px; border-radius: 28px;
+-        background: nt.pressed ? Theme.primary.darker(0.15) : Theme.primary;
+-        HorizontalLayout {
+-            alignment: center; spacing: 8px;
+-            Icon { d: Icons.plus; size: 22px; tint: Theme.on-primary; y: 17px; }
+-            Text { text: @tr("New tab"); color: Theme.on-primary; font-family: Theme.body; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+-        }
+-        nt := TouchArea { clicked => { WebG.tabs-open = false; WebG.new-tab(); } }
++        y: parent.height - 64px; height: 64px;
++        background: Theme.container;
++        BarButton { x: 8px; y: 8px; icon: Icons.plus; clicked => { WebG.tabs-open = false; WebG.new-tab(); } }
++        Text { x: 64px; width: parent.width - 128px; height: parent.height; text: WebG.tabs.length == 1 ? @tr("1 tab") : WebG.tabs.length + @tr(" tabs"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
++        BarButton { x: parent.width - 56px; y: 8px; icon: Icons.check; clicked => { WebG.tabs-open = false; } }
+     }
+ }
+ 
+@@ -225,56 +302,50 @@ component MenuRow inherits Rectangle {
+     in property <string> label;
+     in property <bool> enabled: true;
+     callback clicked();
+-    height: 56px;
++    height: 52px;
+     background: ta.pressed && root.enabled ? Theme.on-surface.with-alpha(0.08) : transparent;
+-    Icon { x: 24px; d: root.icon; size: 22px; tint: root.enabled ? Theme.on-surface-variant : Theme.on-surface.with-alpha(0.3); }
+-    Text { x: 64px; text: root.label; color: root.enabled ? Theme.on-surface : Theme.on-surface.with-alpha(0.3); font-family: Theme.body; font-size: 16px; vertical-alignment: center; }
++    Icon { x: 20px; d: root.icon; size: 22px; tint: root.enabled ? Theme.on-surface-variant : Theme.on-surface.with-alpha(0.3); }
++    Text { x: 58px; text: root.label; color: root.enabled ? Theme.on-surface : Theme.on-surface.with-alpha(0.3); font-family: Theme.body; font-size: 16px; vertical-alignment: center; }
+     ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+ }
+ 
+-component BarRound inherits Rectangle {
+-    in property <string> icon;
+-    in property <bool> enabled: true;
+-    callback clicked();
+-    height: 56px; border-radius: 28px;
+-    background: ta.pressed && root.enabled ? Theme.container-highest : Theme.container-high;
+-    Icon { d: root.icon; size: 22px; tint: root.enabled ? Theme.on-surface : Theme.on-surface.with-alpha(0.3); }
+-    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+-}
+-
+-// The menu: a sheet from the bottom
++// The menu: a card that grows out of its button, at the bottom on a phone and
++// at the top on a tablet
+ export component WebMenu inherits Rectangle {
+-    // swipe it down or tap outside to close
+-    BottomSheet {
+-        width: root.width; height: root.height;
+-        open: true;
+-        sheet-height: col.preferred-height + 34px;
+-        closed => { WebG.menu-open = false; }
++    in property <bool> on-top: false;
++    property <bool> shown: false;
++    Timer { interval: 10ms; running: !root.shown; triggered => { root.shown = true; } }
++    TouchArea { clicked => { WebG.menu-open = false; } }
++    card := Rectangle {
++        width: min(300px, root.width - 16px); height: col.preferred-height;
++        x: root.width - self.width - 8px;
++        y: (root.on-top ? 28px + 92px : root.height - self.height - 64px - 8px) + (root.shown ? 0px : (root.on-top ? -16px : 16px));
++        opacity: root.shown ? 1 : 0;
++        animate y, opacity { duration: 180ms; easing: Theme.decel; }
++        border-radius: 24px; background: Theme.container-high; clip: true;
++        TouchArea { }
+         col := VerticalLayout {
+-            y: 22px; height: self.preferred-height;
++            padding-top: 6px; padding-bottom: 8px;
++            // forward, bookmark, share, reload
+             HorizontalLayout {
+-                padding-left: 16px; padding-right: 16px; spacing: 8px; height: 64px;
+-                BarRound { icon: Icons.back; enabled: WebG.can-back; clicked => { WebG.menu-open = false; WebG.back(); } }
+-                BarRound { icon: Icons.forward; enabled: WebG.can-forward; clicked => { WebG.menu-open = false; WebG.forward(); } }
+-                BarRound { icon: WebG.loading ? Icons.close : Icons.refresh; clicked => { WebG.menu-open = false; if (WebG.loading) { WebG.stop(); } else { WebG.reload(); } } }
+-                BarRound { icon: Icons.plus; clicked => { WebG.menu-open = false; WebG.new-tab(); } }
++                height: 52px; padding-left: 8px; padding-right: 8px; alignment: space-between;
++                BarButton { y: 2px; icon: Icons.forward; enabled: WebG.can-forward; clicked => { WebG.menu-open = false; WebG.forward(); } }
++                BarButton { y: 2px; icon: WebG.bookmarked ? Icons.star-f : Icons.star; enabled: !WebG.blank; clicked => { WebG.menu-open = false; WebG.toggle-bookmark(); } }
++                BarButton { y: 2px; icon: Icons.share; enabled: !WebG.blank; clicked => { WebG.menu-open = false; ShareG.share(WebG.title, WebG.url); } }
++                BarButton { y: 2px; icon: WebG.loading ? Icons.close : Icons.refresh; enabled: !WebG.blank; clicked => { WebG.menu-open = false; if (WebG.loading) { WebG.stop(); } else { WebG.reload(); } } }
+             }
++            Rectangle { height: 1px; background: Theme.outline-variant; }
++            MenuRow { icon: Icons.plus; label: @tr("New tab"); clicked => { WebG.menu-open = false; WebG.new-tab(); } }
++            MenuRow { icon: Icons.tabs; label: @tr("Tabs"); clicked => { WebG.menu-open = false; WebG.show-tabs(); } }
++            MenuRow { icon: Icons.home; label: @tr("Add to home screen"); enabled: !WebG.blank; clicked => { WebG.menu-open = false; WebG.home-sheet = true; } }
++            // Lite: a second line says what it does
+             Rectangle {
+-                height: 76px;
+-                Rectangle {
+-                    x: 16px; width: parent.width - 32px; height: 68px; border-radius: 22px;
+-                    background: WebG.lite ? Theme.primary-container : Theme.container-high;
+-                    Icon { x: 16px; d: Icons.leaf-f; size: 22px; tint: WebG.lite ? Theme.on-primary-container : Theme.on-surface-variant; }
+-                    Text { x: 52px; y: 12px; text: @tr("Lite"); color: WebG.lite ? Theme.on-primary-container : Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+-                    Text { x: 52px; y: 36px; width: parent.width - 130px; text: @tr("No ads, no trackers, faster pages"); color: WebG.lite ? Theme.on-primary-container : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+-                    Switch { x: parent.width - 64px; on: WebG.lite; toggled(v) => { WebG.set-lite(v); } }
+-                }
++                height: 64px;
++                Icon { x: 20px; d: Icons.leaf-f; size: 22px; tint: WebG.lite ? Theme.primary : Theme.on-surface-variant; }
++                Text { x: 58px; y: 12px; text: @tr("Lite"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
++                Text { x: 58px; y: 35px; width: parent.width - 134px; text: @tr("No ads, no trackers, faster pages"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
++                Switch { x: parent.width - 68px; on: WebG.lite; toggled(v) => { WebG.set-lite(v); } }
+             }
+-            MenuRow { icon: WebG.bookmarked ? Icons.star-f : Icons.star; label: WebG.bookmarked ? @tr("Remove bookmark") : @tr("Add to bookmarks"); enabled: WebG.url != ""; clicked => { WebG.menu-open = false; WebG.toggle-bookmark(); } }
+-            MenuRow { icon: Icons.share; label: @tr("Share"); enabled: WebG.url != ""; clicked => { WebG.menu-open = false; ShareG.share(WebG.title, WebG.url); } }
+-            MenuRow { icon: Icons.plus; label: @tr("Add to home screen"); enabled: WebG.url != ""; clicked => { WebG.menu-open = false; WebG.home-sheet = true; } }
+-            MenuRow { icon: Icons.home; label: @tr("Start page"); clicked => { WebG.menu-open = false; WebG.copy-link(); } }
+-            MenuRow { icon: Icons.tabs; label: @tr("Tabs"); clicked => { WebG.menu-open = false; WebG.tabs-open = true; } }
+             MenuRow { icon: Icons.gear; label: @tr("Settings"); clicked => { WebG.menu-open = false; AppOpts.show("browser"); } }
+         }
+     }

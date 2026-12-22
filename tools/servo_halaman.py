@@ -9,6 +9,7 @@ import threading
 import urllib.parse
 
 PORT = 8000
+JARINGAN_IKLAN = ("ads.doubleclick.net", "cdn.taboola.com")
 SITUS = f"http://127.0.0.1:{PORT}"
 ZIP = bytes(range(256)) * 12000  # 3 MB
 diminta = []  # (host, path, header) semua permintaan ke server
@@ -30,7 +31,7 @@ HALAMAN = {
     "/halaman.zip": halaman("Bukan berkas", "<p>Alamatnya .zip, isinya halaman.</p>"),
     "/kue": halaman("Kue", "<p>Kue disimpan.</p>"),
     "/iklan": halaman("Iklan", '<p>Ada iklan di sini.</p><div class=adsbygoogle style="height:90px;background:red"></div>'
-                               f'<script src="http://ads.doubleclick.net:{PORT}/iklan.js"></script>'),
+                               + "".join(f'<script src="http://{h}:{PORT}/iklan.js"></script>' for h in JARINGAN_IKLAN)),
     "/isian": halaman("Isian", """<p><input id=kolom placeholder=Ketik></p><p><input id=berkas type=file></p>
 <p><select id=pilih><option>Satu<option>Dua<optgroup label=Lain><option>Tiga<option disabled>Empat</optgroup></select></p>
 <p><button id=penuh onclick="document.documentElement.requestFullscreen()">Layar penuh</button></p>"""),
@@ -44,6 +45,12 @@ HALAMAN = {
 
 class Server(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+
+    def handle(self):
+        try:
+            super().handle()
+        except ConnectionError:
+            pass  # unduhan yang dibatalkan
 
     def log_message(self, *_):
         pass

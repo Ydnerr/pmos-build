@@ -38,21 +38,14 @@
     return found;
   }
 
+  // Servo cannot say where a piece of text is, only which element is there. One
+  // with text of its own will do: beside its words the double click takes none
   function textUnderFinger() {
     const element = elementAt();
     if (!element || element.isContentEditable) return false;
     if (element.closest("input, textarea, select, button, canvas, video")) return false;
     if (getComputedStyle(element).userSelect === "none") return false;
-    const near = (box) =>
-      x > box.left - 4 && x < box.right + 4 && y > box.top - 4 && y < box.bottom + 4;
-    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    const range = document.createRange();
-    for (let text, seen = 0; (text = texts.nextNode()) && seen < 400; seen++) {
-      if (!text.data.trim()) continue;
-      range.selectNodeContents(text);
-      if (Array.from(range.getClientRects()).some(near)) return true;
-    }
-    return false;
+    return Array.from(element.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim());
   }
 
   switch (what) {

@@ -714,6 +714,13 @@ impl Engine {
         let has = |name: &str| m.get(name).is_some();
         let text = |name: &str| m[name].as_str().unwrap_or_default();
         let number = |name: &str| m[name].as_u64().map_or(usize::MAX, |n| n as usize);
+        if has("can") {
+            // what this shell is like: nothing to do for it
+            let can = m["can"].as_array().into_iter().flatten();
+            let can = can.filter_map(|c| c.as_str().map(str::to_owned));
+            self.can.replace(can.collect());
+            return;
+        }
         if self.asleep.replace(false) && !["go", "new_tab", "select"].into_iter().any(has) {
             let cur = self.tabs.borrow().cur();
             self.show_tab(cur);
@@ -721,7 +728,6 @@ impl Engine {
         // the shell is waiting for an answer, even if nothing has changed
         self.tell_again();
         if has("go") {
-            self.tapped();
             self.go(text("go"));
         } else if has("back") {
             self.back();
@@ -757,10 +763,6 @@ impl Engine {
             if let Err(e) = self.save_icon(Path::new(text("save_icon"))) {
                 eprintln!("the icon of the page: {e}");
             }
-        } else if has("can") {
-            let can = m["can"].as_array().into_iter().flatten();
-            let can = can.filter_map(|c| c.as_str().map(str::to_owned));
-            self.can.replace(can.collect());
         } else if self.test {
             self.test_command(m);
         }

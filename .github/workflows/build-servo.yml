@@ -5,11 +5,13 @@ name: Build Servo (mesin browser) untuk Cheip OS
 # servo    = Servo (rilis di packages/cheip-servo/versi, plus patches dan patches-stylo di situ) dan
 #            program kita, packages/cheip-servo (tools/servo-build.sh)
 # tes      = program itu disetir shell tiruan, lalu memorinya di beberapa situs, juga punya WebKit
-# shell    = shell Cheip dengan semua patch dan patches/shell/servo.patch
+# shell    = shell Cheip dengan semua patch, patches/shell/servo.patch dan browser-look.patch
 # di-cheip = shell itu, utuh, dengan Servo sebagai browsernya: disentuh dan difoto
+# paket    = cheip-servo sebagai .apk untuk HP
 # Folder target tidak disimpan di cache: beberapa GB, dan jatah cache (10 GB) dipakai bersama. Ia
 # disimpan sebagai artifact servo-kerja-<versi>-<patch> (3 hari), yang tidak memakan jatah itu: run
-# berikutnya melanjutkan dari situ dan hanya membuild cheip-servo (menit, bukan seperempat jam).
+# berikutnya melanjutkan dari situ dan hanya membuild cheip-servo dan yang kena patch baru (menit,
+# bukan seperempat jam). Shell-nya sama, di servo-shell-kerja-*.
 # Branch servo = simpanan kerja, tidak memulai build. Build dimulai dengan push ke servo-coba.
 on:
   push:
@@ -86,7 +88,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          N="servo-biner-$(git ls-files packages/cheip-servo tools/servo-build.sh | xargs cat | sha256sum | cut -c1-8)"
+          N="servo-biner-$(git ls-files packages/cheip-servo tools/servo-build.sh | grep -v APKBUILD | xargs cat | sha256sum | cut -c1-8)"
           echo "nama=$N" >> "$GITHUB_OUTPUT"
           R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$N&per_page=10" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
           [ -n "$R" ] || { echo "$N belum ada"; exit 0; }
@@ -107,18 +109,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # versi Servo + patch-nya: salah satunya berubah = build penuh
-          N="servo-kerja-$(cat packages/cheip-servo/versi)-$(cat packages/cheip-servo/patches*/*.patch | sha256sum | cut -c1-8)"
-          echo "nama=$N" >> "$GITHUB_OUTPUT"
-          R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$N&per_page=10" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
-          [ -n "$R" ] || { echo "$N belum ada, build penuh"; exit 0; }
-          if gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D kerja; then
-            ls -l kerja
+          # namanya versi Servo + semua patch yang terpasang di situ
+          mapfile -t P < <(ls packages/cheip-servo/patches-stylo/*.patch packages/cheip-servo/patches/*.patch)
+          S=$(ls packages/cheip-servo/patches-stylo/*.patch | wc -l)
+          nama() { echo "servo-kerja-$(cat packages/cheip-servo/versi)-$(cat "${P[@]:0:$1}" | sha256sum | cut -c1-8)"; }
+          echo "nama=$(nama ${#P[@]})" >> "$GITHUB_OUTPUT"
+          # yang patch-nya sama, atau yang belum punya beberapa patch terakhir: sisanya dipasang di sini
+          for ((k = ${#P[@]}; k >= S; k--)); do
+            N=$(nama "$k")
+            R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$N&per_page=10" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
+            [ -n "$R" ] || continue
+            gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D kerja || continue
             # waktu ubah file dipertahankan: dari situ cargo tahu apa yang sudah jadi
-            sudo tar --zstd -xpf kerja/servo-kerja.tar.zst && rm -rf kerja
+            sudo tar --zstd -xpf kerja/servo-kerja.tar.zst && rm -r kerja
+            echo "melanjutkan dari run $R, $k dari ${#P[@]} patch sudah terpasang"
+            for p in "${P[@]:$k}"; do
+              echo "$(basename "$p")"; (cd servo-src && sudo patch -p1 --no-backup-if-mismatch -s) < "$p"
+            done
             echo "ada=ya" >> "$GITHUB_OUTPUT"
-            echo "melanjutkan dari run $R"
-          fi
+            exit 0
+          done
+          echo "belum ada, build penuh"
 
       - name: Kosongkan disk, tambah swap
         if: steps.biner.outputs.ada != 'ya' && steps.kerja.outputs.ada != 'ya'
@@ -231,6 +242,51 @@ jobs:
           path: servo-foto
           if-no-files-found: ignore
 
+  paket:
+    name: Paket untuk HP
+    needs: servo
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.servo.outputs.biner }}
+          path: servo-hasil
+
+      - name: abuild, lalu coba dipasang di Alpine yang bersih
+        run: |
+          mkdir -p servo-apk; cp servo-hasil/cheip-servo packages/cheip-servo/
+          docker run --rm -v "$PWD:/w" alpine:edge sh -euc '
+            apk upgrade -q
+            apk add -q alpine-sdk
+            git config --global --add safe.directory "*"
+            # kunci sekali pakai, bagian privatnya hilang bersama container ini
+            PACKAGER="Servo CI <servo@pmos-build>" abuild-keygen -an
+            cp $(ls /root/.config/abuild/*.rsa.pub /root/.abuild/*.rsa.pub 2>/dev/null | head -n 1) /etc/apk/keys/
+            cd /w/packages/cheip-servo
+            abuild -F checksum
+            REPODEST=/w/servo-repo abuild -F -r
+            cp /w/servo-repo/packages/aarch64/cheip-servo-[0-9]*.apk /w/servo-apk/
+          '
+          docker run --rm -v "$PWD:/w" alpine:edge sh -euc '
+            apk upgrade -q
+            apk add --allow-untrusted /w/servo-apk/cheip-servo-[0-9]*.apk | tail -n 3
+            apk info -R cheip-servo; apk info -s cheip-servo
+            # semua library-nya ada: tanpa layar ia berhenti di Wayland, bukan di linker
+            XDG_RUNTIME_DIR=/tmp /usr/lib/cheip-servo/cheip-servo 2>&1 | tail -n 3 | tee /tmp/kata
+            ! grep -qi "error loading\|not found\|relocating" /tmp/kata
+          '
+          sudo chown -R "$USER" servo-apk; ls -l servo-apk; sha256sum servo-apk/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: servo-apk
+          path: servo-apk
+          compression-level: 0
+          if-no-files-found: error
+
   shell:
     name: Shell Cheip dengan Servo
     runs-on: ubuntu-24.04-arm
@@ -271,8 +327,8 @@ jobs:
           PYEOF
           # step terakhir tadi mengedit file tanpa git, dan -3 hanya mau kalau index-nya sama
           git add -A shell
-          git apply -3 ../build/patches/shell/servo.patch
-          grep -n "pub fn servo" shell/src/ctl_appopts.rs
+          git apply -3 ../build/patches/shell/servo.patch ../build/patches/shell/browser-look.patch
+          grep -n "pub fn servo" shell/src/ctl_appopts.rs; grep -n "component WebStart" shell/ui/webchrome.slint
           # shell utuh yang disentuh dan difoto, dijalankan di job di-cheip
           cp ../build/tools/servo_in_cheip.rs shell/src/bin/
 
@@ -285,15 +341,21 @@ jobs:
           echo "nama=$N" >> "$GITHUB_OUTPUT"
           R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$N&per_page=10" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
           [ -n "$R" ] || { echo "$N belum ada"; exit 0; }
-          if gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D kerja; then
-            sudo tar --zstd -xpf kerja/shell-kerja.tar.zst && rm -rf kerja
-            echo "ada=ya" >> "$GITHUB_OUTPUT"
-            echo "melanjutkan dari run $R"
-          fi
+          gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D kerja || exit 0
+          sudo tar --zstd -xpf kerja/shell-kerja.tar.zst && rm -r kerja
+          echo "melanjutkan dari run $R"
+          # cargo melihat waktu ubah file, dan di sini semuanya baru. Yang isinya sama dengan build itu
+          # diberi waktu lama: yang dibuild ulang hanya yang benar-benar berubah
+          [ -s shell-isi.txt ] || exit 0
+          (cd cheip && find . -path ./.git -prune -o -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort) > isi-baru.txt
+          LC_ALL=C comm -12 isi-baru.txt shell-isi.txt | cut -c67- | (cd cheip && tr '\n' '\0' | xargs -0 touch -h -d 2020-01-01)
+          echo "berubah: $(LC_ALL=C comm -23 isi-baru.txt shell-isi.txt | cut -c67- | tr '\n' ' ' | cut -c1-600)"
 
       - name: Build (Alpine edge, aarch64)
+        id: build
         run: |
           mkdir -p tes shell-target shell-cargo
+          (cd cheip && find . -path ./.git -prune -o -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort) > isi-baru.txt
           docker run --rm -v "$PWD:/w" -w /w/cheip/shell alpine:edge sh -euc '
             apk upgrade -q
             apk add -q build-base cargo clang lld pkgconf python3 gstreamer-dev gst-plugins-base-dev fontconfig-dev libxkbcommon-dev eudev-dev libinput-dev mesa-dev libdrm-dev
@@ -303,6 +365,7 @@ jobs:
               --no-default-features --features screens --bin servo_in_cheip
             cp /w/shell-target/debug/servo_in_cheip /w/tes/
           '
+          mv isi-baru.txt shell-isi.txt
           sudo chown -R "$USER" tes; ls -l tes; sudo du -sh shell-target shell-cargo
 
       - uses: actions/upload-artifact@v4
@@ -312,19 +375,20 @@ jobs:
           retention-days: 3
 
       - name: Bungkus hasil kerja untuk run berikutnya
-        if: steps.kerja.outputs.ada != 'ya'
+        # juga kalau gagal: crate lain sudah jadi, dan itu bagian yang lama
+        if: ${{ !cancelled() && steps.build.conclusion != 'skipped' }}
         run: |
-          mkdir -p kerja
-          sudo env ZSTD_CLEVEL=3 ZSTD_NBTHREADS=0 tar --zstd -cpf kerja/shell-kerja.tar.zst --exclude=shell-cargo/registry/cache --exclude='shell-target/debug/incremental' shell-target shell-cargo
+          mkdir -p kerja; touch shell-isi.txt
+          sudo env ZSTD_CLEVEL=3 ZSTD_NBTHREADS=0 tar --zstd -cpf kerja/shell-kerja.tar.zst --exclude=shell-cargo/registry/cache shell-target shell-cargo shell-isi.txt
           sudo chown -R "$USER" kerja; ls -l kerja
 
       - uses: actions/upload-artifact@v4
-        if: steps.kerja.outputs.ada != 'ya'
+        if: ${{ !cancelled() && steps.build.conclusion != 'skipped' }}
         with:
           name: ${{ steps.kerja.outputs.nama }}
           path: kerja
           compression-level: 0
-          retention-days: 3
+          retention-days: 2
 
   di-cheip:
     name: Di dalam shell Cheip

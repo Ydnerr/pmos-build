@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 04:06:13 +0700
+Subject: [PATCH] script: Hide the picker of a `<select>` when it loses the
+ focus
+
+It was hidden on every focus event but `blur`. Pressing on a `<select>` opens its
+picker and then focuses it, so the first press opened a picker that was gone at
+once, and whatever the embedder answered was ignored. Only a second press, on a
+`<select>` that had the focus already, worked.
+
+https://github.com/servo/servo/pull/50649 (open) does this among other things.
+
+Written for the browser of Cheip OS, on top of Servo 0.9.0.
+---
+ components/script/dom/html/form_controls/htmlselectelement.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/components/script/dom/html/form_controls/htmlselectelement.rs b/components/script/dom/html/form_controls/htmlselectelement.rs
+index c19f21fe4..156fe58d4 100644
+--- a/components/script/dom/html/form_controls/htmlselectelement.rs
++++ b/components/script/dom/html/form_controls/htmlselectelement.rs
+@@ -1025,7 +1025,7 @@ impl VirtualMethods for HTMLSelectElement {
+     fn handle_event(&self, cx: &mut js::context::JSContext, event: &Event) {
+         self.super_type().unwrap().handle_event(cx, event);
+         if let Some(event) = event.downcast::<FocusEvent>() &&
+-            *event.upcast::<Event>().type_() != *"blur"
++            *event.upcast::<Event>().type_() == *"blur"
+         {
+             self.owner_document()
+                 .embedder_controls()
