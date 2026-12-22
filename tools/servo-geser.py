@@ -7,10 +7,12 @@ sama dengan di HP, tapi yang lebih hemat di sini juga lebih hemat di sana.
 """
 import json
 import os
+import queue
 import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 MESIN, FOTO = sys.argv[1:3]
@@ -18,7 +20,7 @@ SOCK = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
 HALAMAN = "https://id.m.wikipedia.org/wiki/Indonesia"
 SETELAN = {
     "sekarang": {},
-    "memori dilepas setelah 1 detik": {"_RJEM_MALLOC_CONF": "dirty_decay_ms:1000"},
+    "memori dilepas seketika": {"_RJEM_MALLOC_CONF": "dirty_decay_ms:0"},
     "memori dilepas setelah 5 detik": {"_RJEM_MALLOC_CONF": "dirty_decay_ms:5000,muzzy_decay_ms:5000"},
 }
 
@@ -38,21 +40,27 @@ def coba(nama, tambahan):
                 if time.time() > batas:
                     return print(f"{nama}: tidak bisa dihubungi", flush=True)
                 time.sleep(0.2)
-        s.settimeout(0.5)
-        sisa = b""
+        pesan = queue.Queue()
+
+        def baca():
+            # terus dibaca, seperti oleh shell: mesinnya menutup sambungan yang tidak dibaca
+            try:
+                for b in s.makefile("rb"):
+                    pesan.put(json.loads(b))
+            except (OSError, ValueError):
+                pass
+
+        threading.Thread(target=baca, daemon=True).start()
 
         def tunggu(syarat, lama):
-            nonlocal sisa
             batas = time.time() + lama
             while time.time() < batas:
                 try:
-                    sisa += s.recv(1 << 20)
-                except TimeoutError:
-                    continue
-                *baris, sisa = sisa.split(b"\n")
-                for b in baris:
-                    if syarat(m := json.loads(b)):
-                        return m
+                    m = pesan.get(timeout=max(batas - time.time(), 0.01))
+                except queue.Empty:
+                    break
+                if syarat(m):
+                    return m
             return {}
 
         def kirim(m):

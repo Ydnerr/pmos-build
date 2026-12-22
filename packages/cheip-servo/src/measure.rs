@@ -10,9 +10,10 @@ use std::time::{Duration, Instant};
 use servo::profile_traits::mem::{MemoryReportResult, ReportKind};
 
 /// jemalloc for a small memory: two arenas and not four for every core, and what
-/// is freed goes back to the system at once
+/// is freed goes back to the system within a second. At once was too soon: every
+/// frame of a page that scrolls frees what the next one takes again
 #[unsafe(export_name = "_rjem_malloc_conf")]
-pub static MALLOC_CONF: &[u8; 45] = b"narenas:2,dirty_decay_ms:0,muzzy_decay_ms:0\0\0";
+pub static MALLOC_CONF: &[u8; 48] = b"narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:0\0\0";
 
 /// What this process holds in memory, now and at its highest. "Its own" is what
 /// the system cannot take back without swap: the rest is the program's file
