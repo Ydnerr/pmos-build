@@ -1,23 +1,25 @@
 #!/bin/sh
-# Android 11 untuk Waydroid di Redmi 4A (rolex).
+# Image Android yang bisa memakai GPU Redmi 4A (rolex) untuk Waydroid, di HP yang
+# sudah jalan. Image Cheip buatan build-cheip-rolex.yml tidak perlu ini: di sana
+# cheip-helper sudah dipatch dan tile Android langsung mengambil image yang benar.
 #
 # "cheip-helper android setup" mengambil entri TERAKHIR dari daftar image
-# Waydroid, padahal daftarnya urut dari yang terbaru: yang terpasang adalah
-# Android 10 buatan Agustus 2021 (vendor 26 MB). Driver GPU di dalamnya (Mesa
-# 21) hanya kenal Adreno 305, 306, 320 dan 330. Di Adreno 308 (rolex) EGL gagal,
-# helper menunggu 10 menit lalu pindah ke SwiftShader (gambar lewat CPU), dan
-# aplikasi Android berhenti di layar hitam.
-# Adreno 308 (FD306A, chip id 0x03000620) ada di Mesa sejak 24.3. Image di bawah
-# ini memakai Mesa yang lebih baru dari itu dan masih Android 11 32-bit, jadi
-# RAM-nya tidak sebesar image Android 13.
+# Waydroid, padahal daftarnya urut dari yang terbaru: Android 10 buatan 31
+# Agustus 2021 (vendor 26 MB). Mesa di situ (21.1) hanya kenal Adreno 305, 307,
+# 320 dan 330. Di Adreno 308 EGL gagal, helper menunggu 10 menit lalu pindah ke
+# SwiftShader (gambar lewat CPU), dan app Android berhenti di layar hitam.
+# Adreno 308 (FD306A, chip id 0x03000620) ada di Mesa Waydroid sejak 24.3.
 #
-#   sudo sh rolex-android11.sh           cek saja, tidak mengubah apa pun
-#   sudo sh rolex-android11.sh pasang    unduh (625 MB), ganti image, siapkan
-#   sudo sh rolex-android11.sh log       baris log grafis untuk dilaporkan
-#   sudo sh rolex-android11.sh bersih    hapus data Android lama yang disimpan
+#   sudo sh rolex-android.sh              cek saja, tidak mengubah apa pun
+#   sudo sh rolex-android.sh pasang       Android 13 32-bit, 726 MB: yang akhirnya
+#                                         dipakai Cheip di Lumia
+#   sudo sh rolex-android.sh pasang 11    Android 11 32-bit, 625 MB: lebih ringan,
+#                                         cadangan kalau 13 bermasalah
+#   sudo sh rolex-android.sh log          baris log grafis untuk dilaporkan
+#   sudo sh rolex-android.sh bersih       hapus data Android lama yang disimpan
 #
-# Zip disimpan di ~/android11, jadi bisa disalin ke HP lain sebelum flash dan
-# dipakai lagi tanpa mengunduh ulang. Unduhan yang putus dilanjutkan.
+# Zip disimpan di ~/android13 atau ~/android11, jadi bisa disalin ke HP lain
+# sebelum flash dan dipakai lagi. Unduhan yang putus dilanjutkan.
 set -u
 
 W=${W:-/var/lib/waydroid}
@@ -30,20 +32,33 @@ I=$W/images
 CFG=$W/waydroid.cfg
 SOFT=$CHEIP/android-soft
 
-SYS_F=${SYS_F:-lineage-18.1-20250628-VANILLA-waydroid_arm-system.zip}
-SYS_S=${SYS_S:-98684dce6fe22b327766be0a499a671119949e67f1fe6ddf476a3a8ceb51cdc4}
-SYS_B=${SYS_B:-590168555}
-SYS_U=${SYS_U:-https://sourceforge.net/projects/waydroid/files/images/system/lineage/waydroid_arm/$SYS_F/download}
-VEN_F=${VEN_F:-lineage-18.1-20250628-MAINLINE-waydroid_arm-vendor.zip}
-VEN_S=${VEN_S:-4178016188dd9871058af6fced3c66a42ad4c3fb89a8e5735e144f95ac609f9c}
-VEN_B=${VEN_B:-65154115}
-VEN_U=${VEN_U:-https://sourceforge.net/projects/waydroid/files/images/vendor/waydroid_arm/$VEN_F/download}
+SF=https://sourceforge.net/projects/waydroid/files/images
+VERSI=${2:-13}
+case "$VERSI" in
+	13)
+		SYS_F=${SYS_F:-lineage-20.0-20260927-VANILLA-waydroid_arm-system.zip}
+		SYS_S=${SYS_S:-c36f1298165c572c803c0d76ed6086d37e7639dbb3d8bcec0f5e16984e494152}
+		SYS_B=${SYS_B:-688923306}
+		VEN_F=${VEN_F:-lineage-20.0-20261022-MAINLINE-waydroid_arm-vendor.zip}
+		VEN_S=${VEN_S:-c3e903a28f5e42c48a6e9bd6af5f70d9762a635cdddde1608e10c2622e6a78d5}
+		VEN_B=${VEN_B:-72763290} ;;
+	11)
+		SYS_F=${SYS_F:-lineage-18.1-20250628-VANILLA-waydroid_arm-system.zip}
+		SYS_S=${SYS_S:-98684dce6fe22b327766be0a499a671119949e67f1fe6ddf476a3a8ceb51cdc4}
+		SYS_B=${SYS_B:-590168555}
+		VEN_F=${VEN_F:-lineage-18.1-20250628-MAINLINE-waydroid_arm-vendor.zip}
+		VEN_S=${VEN_S:-4178016188dd9871058af6fced3c66a42ad4c3fb89a8e5735e144f95ac609f9c}
+		VEN_B=${VEN_B:-65154115} ;;
+	*) echo "Pilihan versi: 13 atau 11."; exit 2 ;;
+esac
+SYS_U=$SF/system/lineage/waydroid_arm/$SYS_F/download
+VEN_U=$SF/vendor/waydroid_arm/$VEN_F/download
 
 [ "$(id -u)" = 0 ] || { echo "Jalankan pakai sudo."; exit 1; }
 U=${U:-$(awk -F: '$3==10000{print $1}' /etc/passwd)}
 H=${H:-$(awk -F: '$3==10000{print $6}' /etc/passwd)}
 [ -n "$U" ] && [ -d "$H" ] || { echo "User 10000 tidak ketemu."; exit 1; }
-Z=$H/android11
+Z=$H/android$VERSI
 D=$H/.local/share/waydroid
 
 gagal() { echo "GAGAL: $*"; exit 1; }
@@ -79,13 +94,14 @@ cek() {
 	echo "Container : $(status)"
 	echo
 	case "$v" in
-		11*) if [ -e "$SOFT" ]; then
-			echo "Android 11 sudah terpasang tapi boot GPU gagal. Kirim hasil: sudo sh $0 log"
-		else
-			echo "Android 11 sudah terpasang. Nyalakan dari tile Android."
-		fi ;;
-		*) echo "Image ini belum kenal Adreno 308. Ganti ke Android 11 (unduh 625 MB, pakai WiFi):"
+		''|7*|8*|9*|10*)
+			echo "Image ini belum kenal Adreno 308. Ganti (unduh 726 MB, pakai WiFi):"
 			echo "  sudo sh $0 pasang" ;;
+		*) if [ -e "$SOFT" ]; then
+			echo "Android $v seharusnya kenal Adreno 308, tapi boot GPU gagal. Kirim hasil: sudo sh $0 log"
+		else
+			echo "Android $v sudah terpasang. Nyalakan dari tile Android."
+		fi ;;
 	esac
 }
 
@@ -161,7 +177,7 @@ pasang() {
 	kb=$(df -Pk "$W" | awk 'NR==2{print $4}')
 	[ $((kb + ${lama:-0})) -gt $((perlu + 100000)) ] || gagal "image baru perlu $((perlu / 1024)) MB, ruang tidak cukup."
 
-	# Data Android 10 tidak dipakai Android 11: disimpan, tidak dihapus
+	# Data dari versi Android lain tidak dipakai lagi: disimpan, tidak dihapus
 	if [ -d "$D" ]; then
 		O=$H/.local/share/waydroid-lama
 		[ -e "$O" ] && O=$O-$(date +%s)
@@ -230,5 +246,5 @@ case "${1:-cek}" in
 	pasang) pasang ;;
 	log) log_grafis ;;
 	bersih) bersih ;;
-	*) echo "Pakai: sudo sh $0 [cek|pasang|log|bersih]"; exit 2 ;;
+	*) echo "Pakai: sudo sh $0 [cek|pasang [13|11]|log|bersih]"; exit 2 ;;
 esac

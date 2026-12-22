@@ -1678,6 +1678,35 @@ jobs:
           PYEOF
           sh -n system/cheip-helper
 
+      - name: Android (Waydroid) - image terbaru, tanpa unduh dua kali (calon PR)
+        run: |
+          # cheip-helper "android setup" mengambil entri TERAKHIR daftar image Waydroid, padahal
+          # daftarnya urut dari yang terbaru: Android 10 buatan 31 Agustus 2021. Mesa di situ (21.1)
+          # belum kenal Adreno 308, jadi Android pindah ke SwiftShader dan app tampil hitam. Setelah
+          # itu "waydroid init -i" mengabaikan image tadi dan mengunduh lagi dari awal (di HP 64-bit
+          # versi arm64, 912 MB), kecuali image-nya ada di /etc/waydroid-extra/images.
+          # Sekarang: entri pertama (Android 13 32-bit, sama dengan yang akhirnya dipakai Lumia),
+          # lalu di-link ke folder itu supaya init memakainya. Belum dites di HP.
+          python3 - <<'PYEOF'
+          p = "system/cheip-helper"
+          s = open(p, encoding="utf-8").read()
+          pick = '["response"][-1]; print(r["url"], r["id"])'
+          init = '\t\t\t\t\t\twaydroid init -f -i $I >> $P.log 2>&1 || rc=$?\n'
+          if s.count(pick) != 1 or s.count(init) != 1:
+              print("::warning::cheip-helper android setup sudah berubah di Cheip, patch image Android dilewati")
+          else:
+              s = s.replace(pick, '["response"][0]; print(r["url"], r["id"])')
+              s = s.replace(init,
+                  '\t\t\t\t\t\t# init only keeps images it finds in this folder: with -i alone\n'
+                  '\t\t\t\t\t\t# it downloads them again, on a 64-bit phone the arm64 ones\n'
+                  '\t\t\t\t\t\tmkdir -p /etc/waydroid-extra/images\n'
+                  '\t\t\t\t\t\tln -sf $I/system.img $I/vendor.img /etc/waydroid-extra/images/\n' + init)
+              open(p, "w", encoding="utf-8").write(s)
+              print("patch image Android OK")
+          PYEOF
+          sh -n system/cheip-helper
+          grep -n 'waydroid-extra' system/cheip-helper || true
+
       - name: Versi dan shell di dalam source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
