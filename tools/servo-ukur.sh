@@ -13,6 +13,8 @@ export XDG_RUNTIME_DIR=/tmp/run; mkdir -m 700 $XDG_RUNTIME_DIR
 weston --backend=headless --renderer=pixman --width=360 --height=612 --scale=2 --shell=kiosk --socket=servo --idle-time=0 > $F/weston.log 2>&1 &
 sleep 3
 export WAYLAND_DISPLAY=servo XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1
+# nama GPU di HP (Adreno 308): Servo menggambar dengan cara lain di situ (patch 0015), dan cara itu yang dites
+export force_gl_renderer=FD306A
 
 if [ "$1" = tes ]; then
 	# laporan yang dipakai di HP, dicoba pada mesin yang sedang dites (busybox yang sama)

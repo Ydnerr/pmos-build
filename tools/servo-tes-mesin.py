@@ -157,6 +157,8 @@ simpan_tab("/satu")
 
 m = Mesin()
 cek("tab terakhir kebuka lagi", m.sampai(title="Satu", url=f"{SITUS}/satu", cur=0), m.keadaan)
+mesin_log = open(f"{FOTO}/mesin.log").read()
+cek("digambar seperti di GPU HP", "GL: FD306A" in mesin_log, mesin_log)
 cek("shell gelap, halaman biasa: teksnya tetap hitam", m.js("getComputedStyle(document.body).color + matchMedia('(prefers-color-scheme: dark)').matches")
     == "rgb(0, 0, 0)true", m.js("getComputedStyle(document.body).color"))
 cek("nama browsernya HP", "Mobile" in (minta("/satu") or [{}])[0].get("User-Agent", ""), diminta[:1])

@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 05:23:30 +0700
+Subject: [PATCH] paint: Draw without instancing on Adreno 3xx with Mesa
+
+On a Redmi 4A (Adreno 308, FD306A in Mesa 26.3.2) parts of pages had no text: in a
+tile the first glyphs were there and all the others were missing, the line cut in the
+middle of a word.
+
+WebRender draws all glyphs of a batch with one instanced draw. The draw command of
+these chips has 8 bits for the number of instances, and Mesa puts the number in there
+as it is (`uint8_t instances` in freedreno_draw.h, the same in a2xx), so anything over
+256 instances is cut to the rest: 277 glyphs become 21, which is what was on the screen
+("memimpin Pemerintahan D"). Until the driver splits such draws, WebRender can repeat
+the data for each vertex instead of using instances. It has an option for that.
+
+The other place for this fix is Mesa: draws with more than 256 instances in
+fd3_draw_vbo have to be split.
+---
+ components/paint/painter.rs | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/components/paint/painter.rs b/components/paint/painter.rs
+index 622e6dd53..891fa91a5 100644
+--- a/components/paint/painter.rs
++++ b/components/paint/painter.rs
+@@ -212,6 +212,12 @@ impl Painter {
+         } else {
+             UploadMethod::PixelBuffer(ONE_TIME_USAGE_HINT)
+         };
++
++        // Mesa's driver for Adreno 3xx (FD305, FD306A, ...) keeps the number of instances of a draw
++        // in 8 bits, as the command of these chips does, without splitting larger draws. WebRender
++        // draws a tile's whole text at once, one instance for each glyph: of 277 there were 21.
++        let enable_instancing = !webrender_gl.get_string(RENDERER).starts_with("FD3");
++
+         let worker_threads = std::thread::available_parallelism()
+             .map(|i| i.get())
+             .unwrap_or(pref!(thread_pool_fallback_workers) as usize)
+@@ -253,6 +259,7 @@ impl Painter {
+                 enable_dithering: true,
+                 clear_color,
+                 upload_method,
++                enable_instancing,
+                 workers,
+                 size_of_op: Some(servo_allocator::usable_size),
+                 // This ensures that we can use the `PainterId` as the `IdNamespace`, which allows mapping

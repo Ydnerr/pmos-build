@@ -23,6 +23,8 @@ if [ "$(id -u)" = 0 ]; then
 	exec su cheip -s /bin/sh -c "sh $0 $*"
 fi
 export HOME=/home/cheip XDG_RUNTIME_DIR=/run/user/10000 LIBGL_ALWAYS_SOFTWARE=1 CHEIP_SERVO_TEST=1
+# nama GPU di HP (Adreno 308): Servo menggambar dengan cara lain di situ (patch 0015), dan cara itu yang dites
+export force_gl_renderer=FD306A
 N=cheip${1:+-$1}
 python3 /w/tools/servo_halaman.py &
 r=0
