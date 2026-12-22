@@ -1,0 +1,92 @@
+From e3b0d8ca7f4486ab10143fb0697a885e75909f2c Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 16:56:31 +0700
+Subject: [PATCH] drm/msm/adreno: power-cycle the GPU through runtime PM on
+ recovery
+
+An Adreno 308 (MSM8917, Xiaomi Redmi 4A) that hangs once does not come
+back. The software reset leaves the CP stuck in the middle of CP_ME_INIT,
+the hardware init fails, the next submit hangs too, and so on every two
+seconds:
+
+  adreno_idle: 03000620: timeout waiting to drain ringbuffer 0 rptr/wptr = 10/12
+  recover_worker: 03000620: hangcheck recover!
+  adreno_recover: gpu hw init failed: -22
+  hangcheck_handler: 03000620: hangcheck detected gpu lockup rb 0!
+
+adreno_recover() wants the device to be off at this point, but it only
+turns off its clocks and regulators. On SoCs where a power domain feeds the
+GPU, the domain stays on as long as somebody holds a runtime PM reference,
+and the recover worker does, as do the submits that are left. It would go
+off once the GPU has been idle for long enough, which a display server that
+always has its next frame ready never lets happen.
+
+Drop all references for a moment, as a6xx_recover() does, so that the
+domain is really turned off and on again.
+---
+ drivers/gpu/drm/msm/adreno/adreno_gpu.c | 45 ++++++++++++++++++++++---
+ 1 file changed, 41 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.c b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
+index 03f96a1..0a16054 100644
+--- a/drivers/gpu/drm/msm/adreno/adreno_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
+@@ -705,14 +705,51 @@ struct msm_ringbuffer *adreno_active_ring(struct msm_gpu *gpu)
+ 
+ void adreno_recover(struct msm_gpu *gpu)
+ {
++	struct device *pdev = &gpu->pdev->dev;
+ 	struct drm_device *dev = gpu->dev;
++	int active_submits;
+ 	int ret;
+ 
+-	// XXX pm-runtime??  we *need* the device to be off after this
+-	// so maybe continuing to call ->pm_suspend/resume() is better?
++	/*
++	 * The device has to be off after this. Clocks and regulators are not
++	 * enough where a power domain feeds the GPU: the domain goes off only
++	 * once runtime PM suspends the device, so give up every reference for
++	 * a moment. Without it an Adreno 308 that hung stays stuck in
++	 * CP_ME_INIT, and with a display server that always has the next frame
++	 * ready it never gets to be idle long enough to be suspended.
++	 */
++	pm_runtime_dont_use_autosuspend(pdev);
++
++	/* active_submits won't change until we make a submission */
++	mutex_lock(&gpu->active_lock);
++	active_submits = gpu->active_submits;
++
++	/*
++	 * Temporarily clear active_submits count to silence a WARN() in the
++	 * runtime suspend cb
++	 */
++	gpu->active_submits = 0;
++
++	/* Drop the rpm refcount from active submits */
++	if (active_submits)
++		pm_runtime_put(pdev);
++
++	/* And the final one from recover worker */
++	pm_runtime_put_sync(pdev);
++
++	if (!pm_runtime_suspended(pdev))
++		DRM_DEV_ERROR(dev->dev, "%s: still powered, reset may fail\n",
++			      gpu->name);
++
++	pm_runtime_use_autosuspend(pdev);
++
++	if (active_submits)
++		pm_runtime_get(pdev);
++
++	pm_runtime_get_sync(pdev);
+ 
+-	gpu->funcs->pm_suspend(gpu);
+-	gpu->funcs->pm_resume(gpu);
++	gpu->active_submits = active_submits;
++	mutex_unlock(&gpu->active_lock);
+ 
+ 	ret = msm_gpu_hw_init(gpu);
+ 	if (ret) {
+-- 
+2.43.0
+

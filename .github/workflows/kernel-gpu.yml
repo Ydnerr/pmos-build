@@ -1,0 +1,347 @@
+name: Kernel tes, GPU pulih setelah macet
+
+# Kernel yang sama dengan build-cheip-rolex.yml ditambah
+# patches/linux/0002-drm-msm-adreno-power-cycle-the-GPU-on-recovery.patch. Hanya untuk tes: tidak
+# menyentuh release kernel-bin. Jalan di push ke branch kernel-gpu.
+on:
+  push:
+    branches: [kernel-gpu]
+
+env:
+  PMOS_DEVICE: qcom-msm89x7
+
+jobs:
+  kernel:
+    # jalan bareng shell-aarch64; image menunggu dua-duanya
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: pb
+
+      - name: Kosongkan disk runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost || true
+          df -h /
+
+      - name: pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          sudo modprobe loop || true
+          yes "" | pmbootstrap init || true
+          pmbootstrap config user cheip
+          pmbootstrap config hostname cheip-os
+          pmbootstrap config nonfree_firmware true || echo "::warning::nonfree_firmware tidak bisa diset"
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+
+      - name: Kernel msm89x7 dengan patch WiFi wcn36xx (opsional, lama)
+        env:
+          IN_WCN_PATCH: btc-ra
+          IN_LINK: "true"
+          IN_KCACHE: "false"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pmbootstrap config device "$PMOS_DEVICE"
+          # Kernel dibuild dari source pmaports dengan patch kecil di driver wcn36xx, lalu dipakai
+          # oleh "Install image" (pkgrel dinaikkan supaya menang dari kernel di repo).
+          KAPK=$(find "$APORTS" -type f -path '*/linux-postmarketos-qcom-msm89x7/APKBUILD' | head -1)
+          [ -n "$KAPK" ] || { echo "::error::APKBUILD kernel msm89x7 tidak ketemu"; exit 1; }
+          KDIR=$(dirname "$KAPK")
+          echo "kernel: $KDIR"; grep -E '^(pkgver|pkgrel)=' "$KAPK"
+
+          # Skrip ini dijalankan dari prepare() di dalam source kernel (cwd = builddir)
+          cat > "$KDIR/cheip-wcn36xx.sh" <<'SHEOF'
+          #!/bin/sh
+          set -e
+          MODE="$1"
+          D=drivers/net/wireless/ath/wcn36xx
+
+          btc_ra() {
+          	# patches/linux/0001-wifi-wcn36xx-fix-packet-loss-on-WCN3620.patch (sama persis, dikirim ke
+          	# nura/pmaports#5127): khusus WCN3620, ENABLE_DYNAMIC_RA_START_RATE 133 -> 0 dan
+          	# BTC_EXECUTION_MODE 2 (PTA only), seperti seri "wifi: wcn36xx: Add support for WCN3610".
+          	patch -p1 --no-backup-if-mismatch <<'WCNEOF'
+          diff --git a/drivers/net/wireless/ath/wcn36xx/smd.c b/drivers/net/wireless/ath/wcn36xx/smd.c
+          index 2fb155f..91e2ce5 100644
+          --- a/drivers/net/wireless/ath/wcn36xx/smd.c
+          +++ b/drivers/net/wireless/ath/wcn36xx/smd.c
+          @@ -638,8 +638,23 @@ int wcn36xx_smd_start(struct wcn36xx *wcn)
+           	}
+           
+           	for (i = 0; i < cfg_elements; i++) {
+          -		ret = put_cfg_tlv_u32(wcn, &len, cfg_vals[i].cfg_id,
+          -				      cfg_vals[i].value);
+          +		u32 value = cfg_vals[i].value;
+          +
+          +		/*
+          +		 * WCN3620 loses most incoming packets with the dynamic RA start
+          +		 * rate on and without PTA-only coexistence (as the WCN3610)
+          +		 */
+          +		if (wcn->rf_id == RF_IRIS_WCN3620 &&
+          +		    cfg_vals[i].cfg_id == WCN36XX_HAL_CFG_ENABLE_DYNAMIC_RA_START_RATE)
+          +			value = 0;
+          +
+          +		ret = put_cfg_tlv_u32(wcn, &len, cfg_vals[i].cfg_id, value);
+          +		if (ret)
+          +			goto out;
+          +	}
+          +	if (wcn->rf_id == RF_IRIS_WCN3620) {
+          +		ret = put_cfg_tlv_u32(wcn, &len,
+          +				      WCN36XX_HAL_CFG_BTC_EXECUTION_MODE, 2);
+           		if (ret)
+           			goto out;
+           	}
+          WCNEOF
+          	echo "== cheip btc-ra (patch WCN3620) =="
+          	grep -n -A3 'RF_IRIS_WCN3620 &&' $D/smd.c
+          	grep -n 'WCN36XX_HAL_CFG_BTC_EXECUTION_MODE, 2' $D/smd.c
+          }
+
+          no_rx_ampdu() {
+          	# Sesi RX A-MPDU ditolak lewat pembungkus .ampdu_action (fungsi asli tidak diubah)
+          	F=$D/main.c
+          	grep -q '\.ampdu_action[[:space:]]*=[[:space:]]*wcn36xx_ampdu_action' "$F"
+          	grep -q '^static const struct ieee80211_ops' "$F"
+          	sed -i 's/\.ampdu_action[[:space:]]*=[[:space:]]*wcn36xx_ampdu_action/.ampdu_action = cheip_ampdu_action/' "$F"
+          	sed -i '/^static const struct ieee80211_ops/i static int cheip_ampdu_action(struct ieee80211_hw *hw, struct ieee80211_vif *vif, struct ieee80211_ampdu_params *params);' "$F"
+          	cat >> "$F" <<'CEOF'
+
+          /* Cheip OS rolex test: refuse RX A-MPDU sessions */
+          static int cheip_ampdu_action(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+          			      struct ieee80211_ampdu_params *params)
+          {
+          	if (params->action == IEEE80211_AMPDU_RX_START)
+          		return -EOPNOTSUPP;
+          	return wcn36xx_ampdu_action(hw, vif, params);
+          }
+          CEOF
+          	echo "== cheip no-rx-ampdu =="; grep -n 'cheip_ampdu_action' "$F"
+          }
+
+          cw2015_charger() {
+          	# rolex: CW2015 is not linked to the SMB358 charger in the DTB (power-supplies made
+          	# power_supply_am_i_supplied() crash: the charger registers two supplies from one
+          	# node). Without it the gauge always thinks it is discharging: status Discharging
+          	# and, through the "voltage spikes during discharge" hysteresis, the percentage
+          	# never climbs while charging. Fallback: ask the SMB358 supplies directly.
+          	F=drivers/power/supply/cw2015_battery.c
+          	[ -f "$F" ] || { echo "cheip cw2015: $F tidak ada, dilewati"; return 0; }
+          	grep -q '^static void cw_update_charge_status(struct cw_battery \*cw_bat)$' "$F"
+          	grep -q '^	ret = power_supply_am_i_supplied(cw_bat->rk_bat);$' "$F"
+          	sed -i 's/^	ret = power_supply_am_i_supplied(cw_bat->rk_bat);$/	ret = power_supply_am_i_supplied(cw_bat->rk_bat);\n	if (ret <= 0)\n		ret = cheip_charger_online();/' "$F"
+          	awk '
+          	/^static void cw_update_charge_status\(struct cw_battery \*cw_bat\)$/ && !d {
+          		print "/* Cheip OS rolex: the charger is not linked in the DTB, ask it directly */"
+          		print "static int cheip_charger_online(void)"
+          		print "{"
+          		print "\tstatic const char * const names[] = { \"smb347-usb\", \"smb347-mains\" };"
+          		print "\tunion power_supply_propval val;"
+          		print "\tstruct power_supply *psy;"
+          		print "\tint i, online = 0;"
+          		print ""
+          		print "\tfor (i = 0; i < ARRAY_SIZE(names) && !online; i++) {"
+          		print "\t\tpsy = power_supply_get_by_name(names[i]);"
+          		print "\t\tif (!psy)"
+          		print "\t\t\tcontinue;"
+          		print "\t\tif (!power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &val))"
+          		print "\t\t\tonline = !!val.intval;"
+          		print "\t\tpower_supply_put(psy);"
+          		print "\t}"
+          		print "\treturn online;"
+          		print "}"
+          		print ""
+          		d = 1
+          	}
+          	{ print }
+          	' "$F" > "$F.cheip"
+          	mv "$F.cheip" "$F"
+          	echo "== cheip cw2015 =="; grep -n -A2 'power_supply_am_i_supplied(cw_bat->rk_bat)' "$F"; grep -n 'cheip_charger_online' "$F"
+          }
+
+          patch -p1 --no-backup-if-mismatch < "$(dirname "$0")/cheip-gpu-recover.patch"
+          grep -n 'still powered, reset may fail' drivers/gpu/drm/msm/adreno/adreno_gpu.c
+
+          # nocw: gauge di-link ke charger lewat DTB (power-supplies), fallback kernel tidak dipakai
+          [ "${2:-}" = nocw ] && echo "cheip cw2015: dilewati (link DTB)" || cw2015_charger
+          case "$MODE" in
+          	btc-ra) btc_ra ;;
+          	btc-ra-no-ampdu) btc_ra; no_rx_ampdu ;;
+          	no-rx-ampdu) no_rx_ampdu ;;
+          	*) echo "cheip-wcn36xx: mode tidak dikenal: $MODE"; exit 1 ;;
+          esac
+          SHEOF
+
+          cp "$GITHUB_WORKSPACE"/pb/patches/linux/0002-*.patch "$KDIR/cheip-gpu-recover.patch"
+          KMODE="$IN_WCN_PATCH"
+          # cw2015_link_charger=true: gauge di-link lewat DTB, patch kernel cw2015 tidak dipasang
+          [ "$IN_LINK" = true ] && KMODE="$KMODE nocw"
+          python3 - "$KAPK" "$KMODE" <<'PY'
+          import re, sys
+          p, mode = sys.argv[1], sys.argv[2]
+          s = open(p).read()
+          if "cheip-wcn36xx.sh" not in s:
+              s, n = re.subn(r"^(\s*)default_prepare\s*$",
+                             r'\g<0>\n\1sh "$startdir/cheip-wcn36xx.sh" %s' % mode, s, count=1, flags=re.M)
+              if n != 1:
+                  sys.exit("default_prepare tidak ketemu di APKBUILD kernel")
+          s, n = re.subn(r"^pkgrel=(\d+)", lambda m: "pkgrel=%d" % (int(m.group(1)) + 2), s, count=1, flags=re.M)
+          if n != 1:
+              sys.exit("pkgrel tidak ketemu")
+          open(p, "w").write(s)
+          PY
+          grep -n -A3 'default_prepare' "$KAPK"; grep '^pkgrel=' "$KAPK"
+
+          # Source kernel diunduh dulu ke cache distfiles pmbootstrap dengan retry. Kalau langsung
+          # lewat abuild, satu kali "429 Too Many Requests" dari codeload.github.com membatalkan build.
+          DIST="$WORK/cache_distfiles"
+          sudo mkdir -p "$DIST"
+          RESUM=0
+          # Debug suspend (WoWLAN rolex batal tidur ~0,8 dtk tanpa jejak): /sys/power/pm_debug_messages,
+          # pm_wakeup_irq, pm_print_times. Config kernel berubah, jadi checksum dihitung ulang.
+          KCFG=$(ls "$KDIR"/config-*aarch64 2>/dev/null | head -1)
+          if [ -n "$KCFG" ]; then
+            for o in CONFIG_PM_DEBUG CONFIG_PM_SLEEP_DEBUG; do
+              sed -i "/^$o=/d; /^# $o is not set/d" "$KCFG"
+              echo "$o=y" >> "$KCFG"
+            done
+            grep -E '^CONFIG_PM_(SLEEP_)?DEBUG=' "$KCFG"
+            RESUM=1
+          else
+            echo "::warning::config kernel aarch64 tidak ketemu di $KDIR, PM debug dilewati"
+          fi
+
+          # Cache kernel jadi (release kernel-bin): kunci = resep kernel (APKBUILD setelah dipatch,
+          # skrip patch, config). Sama persis -> pakai apk dari release, build ~50 menit dilewati.
+          KKEY=k$(cat "$KAPK" "$KDIR/cheip-wcn36xx.sh" ${KCFG:+"$KCFG"} | sha256sum | cut -c1-16)
+          echo "KKEY=$KKEY" >> "$GITHUB_ENV"
+          echo "kunci resep kernel: $KKEY"
+          if [ "$IN_KCACHE" = "true" ]; then
+            KC=$(mktemp -d)
+            if gh release download kernel-bin -R "$GITHUB_REPOSITORY" -p "$KKEY--*" -D "$KC" 2>/dev/null \
+               && ls "$KC"/*.apk >/dev/null 2>&1 && ls "$KC"/*.rsa.pub >/dev/null 2>&1; then
+              mkdir -p out-kernel
+              for f in "$KC"/*; do cp "$f" "out-kernel/${f##*/$KKEY--}"; done
+              ls -la out-kernel
+              echo "KCACHED=1" >> "$GITHUB_ENV"
+              echo "::notice::kernel dari cache release kernel-bin ($KKEY), build dilewati"
+              exit 0
+            fi
+            echo "cache kernel $KKEY belum ada, build"
+          fi
+          SRCS=$(cd "$KDIR" && bash -c 'CARCH=aarch64; srcdir=/tmp; startdir=$PWD; . ./APKBUILD >/dev/null 2>&1; echo "$source"')
+          for src in $SRCS; do
+            case "$src" in
+              *::http*) name="${src%%::*}"; url="${src#*::}" ;;
+              http*) name="${src##*/}"; url="$src" ;;
+              *) continue ;;
+            esac
+            if [ -s "$DIST/$name" ]; then echo "sudah ada di cache: $name"; continue; fi
+            ok=0
+            # Jalur utama: git clone dangkal (jalur git, bukan unduhan arsip codeload
+            # yang sering kena 429), lalu dibungkus ulang jadi tar.gz dengan folder yang sama seperti
+            # arsip GitHub (REPO-TAG tanpa v). Checksum APKBUILD lalu dihitung ulang.
+            if [ "$ok" != 1 ]; then
+              case "$url" in
+                https://github.com/*/archive/*.tar.gz)
+                  OWNREPO=$(echo "$url" | sed -E 's#https://github.com/([^/]+/[^/]+)/archive/.*#\1#')
+                  REF=$(echo "$url" | sed -E 's#.*/archive/(refs/(tags|heads)/)?##; s#\.tar\.gz$##')
+                  PFX="${OWNREPO#*/}-${REF#v}"
+                  GD=$(mktemp -d)
+                  echo "coba git clone $OWNREPO @ $REF"
+                  for wait in 0 60 180; do
+                    [ "$wait" -gt 0 ] && { echo "tunggu ${wait} detik lalu clone lagi"; sleep "$wait"; }
+                    rm -rf "$GD/src"
+                    if git -c http.extraHeader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+                         clone -q --depth 1 --branch "$REF" "https://github.com/$OWNREPO.git" "$GD/src"; then
+                      (cd "$GD/src" && git archive --format=tar --prefix="$PFX/" HEAD) | gzip -n > "$GD/$name"
+                      if gzip -t "$GD/$name"; then
+                        sudo mv "$GD/$name" "$DIST/$name"; ok=1; RESUM=1
+                        echo "OK: $name dari git clone (folder $PFX/)"
+                      fi
+                      break
+                    fi
+                  done
+                  rm -rf "$GD"
+                  ;;
+              esac
+            fi
+            # Cadangan: release "kernel-src" di repo workflow ini (kalau git clone gagal)
+            if [ "$ok" != 1 ]; then
+              TAG="${url##*/}"; TAG="${TAG%.tar.gz}"; TAG="${TAG#v}"
+              RD=$(mktemp -d)
+              if gh release download kernel-src -R "$GITHUB_REPOSITORY" -D "$RD" -p "$name" 2>/dev/null \
+                 || gh release download kernel-src -R "$GITHUB_REPOSITORY" -D "$RD" -p "*${TAG}*.tar.gz" 2>/dev/null; then
+                f=$(ls "$RD"/*.tar.gz | head -1)
+                if [ -n "$f" ] && gzip -t "$f"; then
+                  sudo mv "$f" "$DIST/$name"; ok=1
+                  echo "OK: $name dari release kernel-src ($(basename "$f"))"
+                else
+                  echo "::warning::file di release kernel-src rusak atau kosong, coba GitHub langsung"
+                fi
+              else
+                echo "release kernel-src tidak ada (atau tanpa file $TAG), download langsung dari GitHub"
+              fi
+            fi
+            [ "$ok" = 1 ] || for wait in 0 60 120 240 480; do
+              [ "$wait" -gt 0 ] && { echo "tunggu ${wait} detik lalu coba lagi"; sleep "$wait"; }
+              if sudo curl -fL --retry 3 --retry-delay 30 --retry-all-errors -o "$DIST/$name.part" "$url"; then
+                sudo mv "$DIST/$name.part" "$DIST/$name"; ok=1; break
+              fi
+            done
+            if [ "$ok" != 1 ]; then
+              echo "::error::gagal mengunduh $url (GitHub membatasi unduhan, 429). Jalankan ulang nanti, atau upload file itu ke release 'kernel-src' di repo ini."
+              exit 1
+            fi
+            sudo chmod a+r "$DIST/$name"
+            echo "OK: $name ($(sudo du -h "$DIST/$name" | cut -f1))"
+          done
+
+          # source dibungkus ulang dari git clone: checksum APKBUILD dihitung ulang dari file itu
+          if [ "$RESUM" = 1 ]; then
+            pmbootstrap checksum linux-postmarketos-qcom-msm89x7 || { tail -n 60 "$WORK/log.txt"; exit 1; }
+            grep -A3 '^sha512sums' "$KAPK" | head -4
+          fi
+          # file .sh bukan bagian source=, jadi checksum tidak berubah
+          pmbootstrap build --arch aarch64 --force linux-postmarketos-qcom-msm89x7 \
+            || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          grep -a -n -E 'cheip|BTC_EXECUTION_MODE|DYNAMIC_RA_START_RATE' "$WORK/log.txt" | head -20 || true
+          ls -la "$WORK/packages/"*/aarch64/linux-postmarketos-qcom-msm89x7-* 2>/dev/null || true
+
+      - name: Kumpulkan paket kernel
+        if: env.KCACHED != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out-kernel
+          sudo cp "$WORK/packages/edge/aarch64/"linux-postmarketos-qcom-msm89x7-*.apk out-kernel/
+          sudo cp "$WORK/config_abuild/"*.rsa.pub out-kernel/
+          sudo chown -R "$USER":"$USER" out-kernel
+          ls -la out-kernel
+          # yang dites di HP cukup driver GPU-nya: satu modul, kernel dan DTB tidak diganti
+          mkdir -p x && tar -xzf out-kernel/linux-postmarketos-qcom-msm89x7-[0-9]*.apk -C x lib/modules 2>/dev/null \
+            || tar -xzf out-kernel/linux-postmarketos-qcom-msm89x7-[0-9]*.apk -C x usr/lib/modules
+          M=$(find x -name 'msm.ko*'); ls -l $M; V=$(echo "$M" | sed 's#.*/modules/\([^/]*\)/.*#\1#'); echo "$V"
+          mkdir -p out-msm && cp $M out-msm/ && echo "$V" > out-msm/versi.txt
+          { modinfo "$M" 2>/dev/null || true; } | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msm-gpu-recover
+          path: out-msm/
+          compression-level: 0
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-gpu-recover
+          path: out-kernel/
+          compression-level: 0
+          if-no-files-found: error
