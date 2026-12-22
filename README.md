@@ -15,6 +15,7 @@ Never flash aboot, sbl, rpm, tz or modem.
 - `build-cheip-rolex.yml`: Cheip OS image. Run it from **Actions → Build
   Cheip OS rolex → Run workflow**; the image is the `cheip-rolex` artifact.
 - `build-pmos-rolex.yml`: plain postmarketOS image, for comparison.
+- `build-aeri.yml`: Aeri, a YouTube Music app, as a package (below).
 
 ## What the Cheip build adds for rolex
 
@@ -33,6 +34,20 @@ Never flash aboot, sbl, rpm, tz or modem.
 - **Sleep**: suspend after the screen goes off, wake every 10 minutes for
   notifications (`/etc/cheip/suspend-wake`), touch rebind after wake.
 - **Quick settings and volume keys**: a few Cheip shell fixes.
+
+## Aeri (YouTube Music), beta
+
+`packages/ytm-rs` is [Aeri](https://github.com/grapedjuice/ytm-rs) (GPL-3.0),
+changed for this phone: `0001-phone-layout.patch` (tabs along the bottom,
+controls for a thumb) and `0002-musl.patch` (yt-dlp from Alpine).
+
+- `build-aeri.yml` builds the package on an ARM runner and runs it on a screen
+  the size of the phone's. On the branch `aeri` it also tests the shell with
+  every patch, and runs Aeri inside Cheip's own compositor.
+- `build-cheip-rolex.yml` puts it in the image (input `aeri`). When the package
+  does not build, the image is made without it.
+- `patches/shell/aeri.patch` is the shell's part. It goes on last.
+- `tools/aeri-cheip.sh` installs it on a phone that is already running.
 
 ## Own media files in the image
 

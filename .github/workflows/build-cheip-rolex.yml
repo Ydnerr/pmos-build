@@ -65,6 +65,12 @@ on:
         type: choice
         options: ["4200", "4350", "4400"]
         default: "4350"
+      aeri:
+        description: "Sertakan Aeri (YouTube Music, beta): paketnya masuk image dan shell mengenalnya. Kalau paketnya gagal dibuild, image tetap jadi tanpa Aeri"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "true"
 env:
   PMOS_DEVICE: qcom-msm89x7
   PMOS_PASSWORD: "147147"
@@ -149,6 +155,21 @@ jobs:
             git apply -3 "/tmp/$1.patch"
             grep -n "fn $3" "$2"
           done
+
+      - name: Aeri (YouTube Music) dikenal shell (beta, patches/shell)
+        if: inputs.aeri == 'true'
+        run: |
+          # Setelah nav-keys, qs-smooth, android-windows dan android-home, karena aeri.patch dibuat di
+          # atas keempatnya. Isinya: ikon Aeri di home, jalur GPU untuk jendelanya, jendela login
+          # Google tampil di atas app-nya, dan lagu tetap jalan saat layar mati. Paketnya sendiri
+          # dari job aeri.
+          if grep -q 'pkg: "ytm-rs"' shell/src/linux_apps.rs; then
+            echo "aeri: sudah ada di source Cheip, dilewati"; exit 0
+          fi
+          git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:patches/shell/aeri.patch" > /tmp/aeri.patch
+          git apply -3 /tmp/aeri.patch
+          grep -n 'pkg: "ytm-rs"' shell/src/linux_apps.rs
 
       - name: Siapkan paket apt (retry, cek universe)
         run: |
@@ -1495,8 +1516,13 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  aeri:
+    # Paket Aeri, jalan bareng shell dan kernel. Gagal: image tetap dibuat, tanpa Aeri
+    if: inputs.aeri == 'true'
+    uses: ./.github/workflows/build-aeri.yml
+
   image:
-    needs: [shell-aarch64, kernel-wcn36xx]
+    needs: [shell-aarch64, kernel-wcn36xx, aeri]
     # kernel-wcn36xx di-skip kalau wcn36xx_patch=none; image tetap jalan
     if: always() && needs.shell-aarch64.result == 'success' && (needs.kernel-wcn36xx.result == 'success' || needs.kernel-wcn36xx.result == 'skipped')
     runs-on: ubuntu-24.04
@@ -1737,6 +1763,19 @@ jobs:
           sh -n system/cheip-helper
           grep -n 'waydroid-extra' system/cheip-helper || true
 
+      - name: Aeri - bisa dihapus dari home (cheip-helper)
+        if: inputs.aeri == 'true'
+        run: |
+          # cheip-helper hanya menghapus app Linux yang ada di daftarnya. Di job ini shell sudah jadi
+          # biner, jadi dari aeri.patch cukup bagian helper-nya.
+          if ! grep -q 'solanum|ytm-rs)' system/cheip-helper; then
+            git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+            git show "$GITHUB_SHA:patches/shell/aeri.patch" > /tmp/aeri.patch
+            git apply --include=system/cheip-helper /tmp/aeri.patch \
+              || echo "::warning::daftar app Linux di cheip-helper berubah: Aeri jalan, tapi tidak bisa dihapus dari home"
+          fi
+          sh -n system/cheip-helper
+
       - name: Versi dan shell di dalam source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1904,6 +1943,38 @@ jobs:
           sudo chown --reference="$WORK/packages/edge" "$REPO" "$REPO"/linux-postmarketos-qcom-msm89x7-*.apk 2>/dev/null || true
           pmbootstrap index || { tail -n 80 "$WORK/log.txt"; exit 1; }
           ls -la "$REPO" | grep -E 'linux-postmarketos-qcom-msm89x7|APKINDEX'
+
+      - uses: actions/download-artifact@v4
+        if: inputs.aeri == 'true'
+        continue-on-error: true
+        with:
+          name: aeri-apk
+          path: aeri-apk/
+
+      - name: Aeri - paketnya ikut dipasang
+        if: inputs.aeri == 'true'
+        run: |
+          REPO="$WORK/packages/edge/aarch64"
+          tanpa() {
+            echo "::warning::$1 Image tetap dibuat, tanpa Aeri."
+            sudo rm -f "$REPO"/ytm-rs-*.apk
+            pmbootstrap index || true
+            exit 0
+          }
+          ls aeri-apk/ytm-rs-*.apk > /dev/null 2>&1 || tanpa "Paket Aeri tidak ada, lihat job aeri."
+          # ditandatangani kunci sekali pakai job aeri: kunci publiknya dipercaya di sini
+          sudo mkdir -p "$WORK/config_apk_keys" "$REPO"
+          sudo cp aeri-apk/*.rsa.pub "$WORK/config_apk_keys/"
+          sudo chmod 644 "$WORK/config_apk_keys/"*.rsa.pub
+          sudo cp aeri-apk/ytm-rs-*.apk "$REPO/"
+          sudo chown --reference="$WORK/packages/edge" "$REPO" "$REPO"/ytm-rs-*.apk 2>/dev/null || true
+          pmbootstrap index || tanpa "Index paket lokal gagal."
+          # dicoba dulu tanpa memasang: dependency yang tidak ketemu akan menggagalkan seluruh image
+          pmbootstrap chroot -b aarch64 -- apk add --simulate ytm-rs > /tmp/aeri-apk.log 2>&1 \
+            || { tail -n 30 /tmp/aeri-apk.log; tail -n 30 "$WORK/log.txt"; tanpa "Aeri tidak bisa dipasang bersama paket edge hari ini."; }
+          tail -n 3 /tmp/aeri-apk.log
+          # EXTRA = daftar paket tambahan di step "Install image"
+          echo "EXTRA=${EXTRA:+$EXTRA,}ytm-rs" >> "$GITHUB_ENV"
 
       - name: Install image
         run: |
@@ -2815,6 +2886,30 @@ jobs:
           [ "$ndtb" -gt 0 ] || bad "tidak ada DTB rolex di image"
           [ "$fail" = 0 ] || { echo "::error::paket device belum lengkap di image, jangan di-flash"; exit 1; }
           echo "Paket device rolex lengkap di image ($ndtb DTB)"
+
+      - name: Aeri - cek di image
+        if: inputs.aeri == 'true'
+        run: |
+          case ",$EXTRA," in *,ytm-rs,*) ;; *) echo "image ini tanpa Aeri"; exit 0 ;; esac
+          RD="$WORK/chroot_native/home/pmos/rootfs"
+          IMG=$(sudo find "$RD" -maxdepth 1 -type f -name '*.img' ! -name '*-boot.img' | head -1)
+          R=/mnt/aeri-chk; sudo mkdir -p "$R"
+          LOOP=$(sudo losetup -fP --show "$IMG")
+          sudo partprobe "$LOOP" 2>/dev/null || true
+          sleep 2
+          ada=0
+          for P in "${LOOP}"p*; do
+            sudo mount -o ro "$P" "$R" 2>/dev/null || continue
+            if [ -x "$R/usr/lib/ytm-rs/ytm-rs" ] && [ -f "$R/usr/share/applications/ytm-rs.desktop" ]; then
+              ada=1; ls -l "$R/usr/lib/ytm-rs/ytm-rs"
+              sudo grep -A1 '^P:ytm-rs$' "$R/lib/apk/db/installed" || true
+              sudo grep -q 'solanum|ytm-rs)' "$R/usr/libexec/cheip/cheip-helper" \
+                && echo "OK: cheip-helper mengenal Aeri" || echo "::warning::cheip-helper di image belum mengenal Aeri"
+            fi
+            sudo umount "$R"
+          done
+          sudo losetup -d "$LOOP"
+          [ "$ada" = 1 ] && echo "OK: Aeri ada di image" || { echo "::error::Aeri tidak ada di image padahal ikut dipasang"; exit 1; }
 
       - name: Ambil file .apk paket device (device_pkg)
         if: inputs.device_pkg == 'true'
