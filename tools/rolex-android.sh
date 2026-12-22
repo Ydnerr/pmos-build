@@ -27,6 +27,7 @@ X=${X:-/etc/waydroid-extra/images}
 CHEIP=${CHEIP:-/var/lib/cheip}
 HELPER=${HELPER:-/usr/libexec/cheip/cheip-helper}
 SETUP_LOG=${SETUP_LOG:-/run/cheip-android-setup.log}
+SETUP_PID=${SETUP_PID:-/run/cheip-android-setup.pid}
 MOUNTS=${MOUNTS:-/proc/mounts}
 I=$W/images
 CFG=$W/waydroid.cfg
@@ -63,6 +64,10 @@ D=$H/.local/share/waydroid
 
 gagal() { echo "GAGAL: $*"; exit 1; }
 
+# "cheip-helper android setup" bekerja di belakang layar
+setup_hidup() { [ -s "$SETUP_PID" ] && kill -0 "$(cat "$SETUP_PID")" 2>/dev/null; }
+setup_akhir() { tr '\r' '\n' < "$SETUP_LOG" 2>/dev/null | tail -n 1; }
+
 status() { lxc-info -P "$W/lxc" -n waydroid -sH 2>/dev/null; }
 
 # Versi Android di dalam system.img (dibaca saja)
@@ -92,9 +97,32 @@ cek() {
 		echo "Boot GPU  : belum tercatat gagal"
 	fi
 	echo "Container : $(status)"
+	if setup_hidup; then
+		echo "Setup     : sedang jalan. $(setup_akhir)"
+	elif [ -e "$SETUP_LOG" ] && [ ! -s "$SETUP_LOG" ]; then
+		echo "Setup     : MATI tanpa pesan. Daftar image tidak bisa diambil (internet, atau jam HP salah)"
+	elif [ -e "$SETUP_LOG" ]; then
+		echo "Setup     : berhenti. $(setup_akhir)"
+	else
+		echo "Setup     : belum dijalankan sejak HP nyala"
+	fi
+	[ -f "$CFG" ] || echo "Waydroid  : belum disiapkan (not initialized)"
+	echo "Jam HP    : $(date '+%d-%m-%Y %H:%M')"
 	echo
+	if setup_hidup; then
+		echo "Setup masih jalan: tunggu sampai log-nya berakhir dengan cheip-exit 0, tile jangan dipencet dulu."
+		echo "  tail -f $SETUP_LOG"
+		return 0
+	fi
+	if [ -n "$v" ] && [ ! -f "$CFG" ]; then
+		echo "Image sudah ada, tinggal disiapkan:"
+		echo "  sudo sh $0 pasang"
+		return 0
+	fi
 	case "$v" in
-		''|7*|8*|9*|10*)
+		'') echo "Image Android belum ada. Pasang (unduh 726 MB, pakai WiFi):"
+			echo "  sudo sh $0 pasang" ;;
+		7*|8*|9*|10*)
 			echo "Image ini belum kenal Adreno 308. Ganti (unduh 726 MB, pakai WiFi):"
 			echo "  sudo sh $0 pasang" ;;
 		*) if [ -e "$SOFT" ]; then
@@ -156,7 +184,50 @@ matikan() {
 }
 
 pasang() {
-	mkdir -p "$Z" "$W" || gagal "tidak bisa membuat $Z"
+	if setup_hidup; then
+		echo "Setup Cheip sedang jalan di belakang: $(setup_akhir)"
+		echo "Tunggu sampai selesai, supaya tidak mengunduh dua kali. Lihat progresnya:"
+		echo "  tail -f $SETUP_LOG"
+		exit 1
+	fi
+	mkdir -p "$Z" "$W" "$W/cache_http" || gagal "tidak bisa membuat $Z"
+	# jam yang salah setelah flash membuat HTTPS ditolak
+	timeout 20 busybox ntpd -n -q -p pool.ntp.org >/dev/null 2>&1
+
+	v=$(versi)
+	if [ "${v%%.*}" = "$VERSI" ] && [ -s "$I/vendor.img" ] && [ -e "$W/cache_http/system.done" ] && [ -e "$W/cache_http/vendor.done" ]; then
+		echo "Image Android $VERSI sudah ada, tidak diunduh lagi."
+		matikan
+	else
+		ganti_image
+	fi
+
+	mkdir -p "$X"
+	# HP 64-bit: Waydroid hanya memakai image yang sudah ada kalau foldernya ini,
+	# selain itu dia mengunduh versi arm64
+	ln -sf "$I/system.img" "$I/vendor.img" "$X/"
+	# Coba GPU lagi, dan ulangi penyiapan sekali-jalan
+	rm -f "$SOFT" "$W/.cheip-slim-2"
+	[ -f "$CFG" ] && sed -i '/^ro.hardware.gralloc/d; /^ro.hardware.egl/d; /^debug.hwui.renderer/d' "$CFG"
+
+	echo "Siapkan Waydroid..."
+	rm -f "$SETUP_LOG"
+	"$HELPER" android setup
+	n=0
+	until grep -q '^cheip-exit' "$SETUP_LOG" 2>/dev/null; do
+		n=$((n + 1)); [ "$n" -gt "${TUNGGU:-120}" ] && gagal "setup tidak selesai. Kirim: tail -n 20 $SETUP_LOG"
+		sleep 1
+	done
+	grep -q '^cheip-exit 0$' "$SETUP_LOG" || { tail -n 8 "$SETUP_LOG"; gagal "setup Waydroid."; }
+
+	echo
+	cek
+	echo
+	echo "Beres. Nyalakan dari tile Android di QS. Boot pertama 2-5 menit."
+	echo "Lalu install Aurora lagi dari Store dan buka."
+}
+
+ganti_image() {
 	kb=$(df -Pk "$Z" | awk 'NR==2{print $4}')
 	if ! cocok "$SYS_F" "$SYS_S" && [ "$kb" -lt "${RUANG_KB:-1500000}" ]; then
 		gagal "ruang kosong tinggal $((kb / 1024)) MB, perlu sekitar 1500 MB."
@@ -186,36 +257,13 @@ pasang() {
 	fi
 
 	echo "Bongkar image..."
-	mkdir -p "$I" "$X" "$W/cache_http"
-	rm -f "$I/system.img" "$I/vendor.img"
+	mkdir -p "$I"
+	rm -f "$I/system.img" "$I/vendor.img" "$W/cache_http/system.done" "$W/cache_http/vendor.done"
 	for f in "$SYS_F" "$VEN_F"; do
 		unzip -o "$Z/$f" -d "$I" >/dev/null || gagal "membongkar $f"
 	done
 	[ -s "$I/system.img" ] && [ -s "$I/vendor.img" ] || gagal "system.img / vendor.img tidak ada di zip."
-	# HP 64-bit: Waydroid hanya memakai image yang sudah ada kalau foldernya ini,
-	# selain itu dia mengunduh versi arm64
-	ln -sf "$I/system.img" "$I/vendor.img" "$X/"
 	touch "$W/cache_http/system.done" "$W/cache_http/vendor.done"
-
-	# Coba GPU lagi, dan ulangi penyiapan sekali-jalan untuk data yang baru
-	rm -f "$SOFT" "$W/.cheip-slim-2"
-	[ -f "$CFG" ] && sed -i '/^ro.hardware.gralloc/d; /^ro.hardware.egl/d; /^debug.hwui.renderer/d' "$CFG"
-
-	echo "Siapkan Waydroid..."
-	rm -f "$SETUP_LOG"
-	"$HELPER" android setup
-	n=0
-	until grep -q '^cheip-exit' "$SETUP_LOG" 2>/dev/null; do
-		n=$((n + 1)); [ "$n" -gt "${TUNGGU:-120}" ] && gagal "setup tidak selesai. Kirim: tail -n 20 $SETUP_LOG"
-		sleep 1
-	done
-	grep -q '^cheip-exit 0$' "$SETUP_LOG" || { tail -n 8 "$SETUP_LOG"; gagal "setup Waydroid."; }
-
-	echo
-	cek
-	echo
-	echo "Beres. Nyalakan dari tile Android di QS. Boot pertama 2-5 menit."
-	echo "Lalu install Aurora lagi dari Store dan buka."
 }
 
 log_grafis() {
