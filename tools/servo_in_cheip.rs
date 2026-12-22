@@ -216,7 +216,10 @@ impl Phone {
     fn place(&mut self, what: &str) -> (f32, f32) {
         let at = self.js(&format!("(() => {{ const b = document.querySelector('{what}').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] }})()"));
         let mut n = at.split(',').filter_map(|n| n.trim_matches(['[', ']', ' ']).parse::<f32>().ok());
-        let (Some(x), Some(y)) = (n.next(), n.next()) else { panic!("{what} is nowhere on the page: {at}") };
+        let (Some(x), Some(y)) = (n.next(), n.next()) else {
+            self.check(&format!("{what} is on the page: {at}"), false);
+            return (180.0, 300.0);
+        };
         (x, y + TOP)
     }
 
@@ -275,7 +278,10 @@ fn main() {
     std::fs::write(data.join("engine"), "servo").unwrap();
     std::fs::write(data.join("tabs.json"), json!({ "tabs": [{ "title": "", "url": format!("{SITE}/satu") }], "cur": 0 }).to_string()).unwrap();
 
-    let st = controller::wire(&ui, cheip_shell::demo::store(), chrono::Local::now().naive_local(), true);
+    // a phone that has been set up: no welcome over everything
+    let mut store = cheip_shell::demo::store();
+    store.data.prefs.insert("setup_done".into(), "1".into());
+    let st = controller::wire(&ui, store, chrono::Local::now().naive_local(), true);
     let _timers = controller::start_timers(&ui, &st);
     let mut p = Phone {
         ui: ui.clone_strong(),
