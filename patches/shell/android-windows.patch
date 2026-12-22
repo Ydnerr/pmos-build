@@ -1,0 +1,926 @@
+Android: show all of its windows, not only the app's
+
+Seen on a Redmi 4A with Android 13 (Waydroid), installing an app from
+Aurora Store: the download ends, the button goes back to "Download" and
+takes no more touches, or the app goes away and the home is back. In
+another app, Android's keyboard types letters but is nowhere on screen.
+
+Android's log has the reason. The question before an install
+(com.android.packageinstaller, CONFIRM_INSTALL) is in front of Aurora, in
+a task of its own. Waydroid makes a Wayland window for each task, and one
+more for the keyboard (waydroid.InputMethod). The shell shows only the
+window of the app it opened, so:
+
+- the question is there, on top for Android, and takes the touches unseen;
+- each touch gives the focus to Aurora's window, and Waydroid answers a
+  focus by bringing that task to the front: the two go back and forth;
+- when the other screen covers the app (the page of Android's settings
+  where installs are allowed), Waydroid closes the app's window. The shell
+  took that for the app closing and went home.
+
+"No 'not responding' dialogs" in cheip-helper worked around the same thing
+for one kind of window.
+
+Android has one screen, so its windows are now one stack:
+
+- all of them are drawn and touched together, whichever the shell shows;
+- which is on top comes from the order Waydroid draws the layers in, from
+  the bottom one up. The order the windows were made in is not enough: the
+  app's window, closed while it was covered, comes back as the newest one
+  and belongs under the question;
+- a further window of Android does not take the focus;
+- the app counts as closed when Android has had no window for a second.
+  If its window comes back as a new one, the shell goes on with that;
+- on the GPU path the last picture of each window is sent again when the
+  app is shown again: the shell had dropped its textures and Android draws
+  only when something changes.
+
+Other apps (the browser, Linux apps) go through the same code with a stack
+of one window.
+
+wl_android_test.rs plays that install with a stand-in for Waydroid that
+makes, draws and closes its windows in the same order, on the CPU and on
+the GPU path.
+
+Android: do not draw the clear background of its windows
+
+Waydroid puts one transparent pixel, stretched over the whole screen, under
+the layers of every window. The shell drew it like any other layer: a full
+screen of blending at every frame, once per window, with nothing to see. On
+the CPU path that is a loop over 720 x 1224 pixels, on the GPU path one
+more full-screen quad for a small Adreno.
+
+A single pixel that is fully clear is skipped now, on both paths.
+
+Base: cheipstudio-cmyk/cheip-os 41e5227
+
+diff --git a/shell/src/ctl_wl.rs b/shell/src/ctl_wl.rs
+index 448b73d0f9094adf8c2d3ded37e41b8329cd6315..45a942e1cc67d7463a994041f2fb3d59706ef9ac 100644
+--- a/shell/src/ctl_wl.rs
++++ b/shell/src/ctl_wl.rs
+@@ -431,7 +431,9 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
+                     .or_else(|| if lower.is_empty() { PRELOAD.lock().ok().and_then(|mut p| p.take()).map(|a| a.to_string()) } else { None })
+                     .or_else(|| w.pending.clone().filter(|p| lower.is_empty() || !p.contains('.') || lower.contains(&p.to_lowercase())));
+                 if let Some(app) = app {
+-                    if !w.windows.contains_key(&app) {
++                    // an Android app comes back in a new window after another
++                    // screen of Android covered it: that one from now on
++                    if !w.windows.contains_key(&app) || lower.starts_with("waydroid.") {
+                         w.windows.insert(app.clone(), id);
+                     }
+                     if w.pending.as_deref() == Some(app.as_str()) {
+diff --git a/shell/src/wl.rs b/shell/src/wl.rs
+index dd7875b69de04215846fe56b97709ebd8b8ff9fa..a251977dbf91aacc1eb1bf67587e1792947b5306 100644
+--- a/shell/src/wl.rs
++++ b/shell/src/wl.rs
+@@ -50,7 +50,7 @@ use smithay::utils::{Logical, Point, Serial, Transform, SERIAL_COUNTER};
+ use smithay::wayland::buffer::BufferHandler;
+ use smithay::wayland::dmabuf::{get_dmabuf, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier};
+ use smithay::wayland::compositor::{
+-    get_parent, with_states, with_surface_tree_downward, BufferAssignment, CompositorClientState, Damage,
++    add_pre_commit_hook, get_parent, with_states, with_surface_tree_downward, BufferAssignment, CompositorClientState, Damage,
+     CompositorHandler, CompositorState, SubsurfaceCachedState, SurfaceAttributes, TraversalAction,
+ };
+ use smithay::wayland::output::{OutputHandler, OutputManagerState};
+@@ -99,7 +99,8 @@ pub enum ToUi {
+     /// The window as layers (surface, subsurfaces, popups): GPU buffers are
+     /// shown without a copy. Firefox draws the page in a subsurface
+     Scene { id: u32, layers: Vec<Layer> },
+-    /// A new window (an app's main window)
++    /// A new window (an app's main window). An Android window comes twice:
++    /// new, with no name yet, and again once it has said which app it is
+     Opened { id: u32, app_id: String, title: String },
+     Title { id: u32, title: String },
+     /// A new picture of the window: RGBA, premultiplied, w x h pixels, in
+@@ -172,6 +173,15 @@ struct SurfacePixels {
+     damage: Vec<(i32, i32)>,
+ }
+ 
++impl SurfacePixels {
++    /// One clear pixel stretched over the screen, the background Waydroid puts
++    /// under every window of Android: nothing to see, but a whole screen to
++    /// blend at every frame
++    fn is_clear(&self) -> bool {
++        self.w == 1 && self.h == 1 && self.pixels.lock().unwrap().iter().all(|b| *b == 0)
++    }
++}
++
+ /// A damaged rectangle in buffer pixels
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ struct Rect {
+@@ -253,14 +263,34 @@ fn buffer_damage(damage: &[Damage], scale: i32, scaled: bool, transformed: bool,
+ struct Win {
+     id: u32,
+     top: ToplevelSurface,
++    /// what the app calls itself, empty until it says so
++    app_id: String,
+     title: String,
+     dirty: bool,
++    /// Android windows: the number of the last layer drawn in this one. The
++    /// highest is the window on top (see android_layer)
++    drawn: u64,
+     /// windows under a dialog: the dialog takes the place of the app's
+     /// window (shown and touched) until it closes, then the one under it
+     /// comes back (Flare's error dialog took every touch, unseen)
+     under: Vec<ToplevelSurface>,
+ }
+ 
++impl Win {
++    /// One of Android's windows: Waydroid calls each "waydroid.<package>"
++    fn android(&self) -> bool {
++        self.app_id.starts_with("waydroid.")
++    }
++    /// The same, without Android's keyboard
++    fn android_screen(&self) -> bool {
++        self.android() && self.app_id != "waydroid.InputMethod"
++    }
++}
++
++/// How long Android may show no window at all before the app in front counts
++/// as closed (it changes from one screen to another)
++const ANDROID_CHANGE: Duration = Duration::from_millis(1000);
++
+ struct State {
+     compositor: CompositorState,
+     xdg: XdgShellState,
+@@ -296,6 +326,13 @@ struct State {
+     awaiting: Option<(u32, Instant, bool)>,
+     /// surfaces and places of the last scene, to see when it changed
+     last_layout: Vec<(u64, f32, f32, f32, f32)>,
++    /// the Android window in front, when it went while Android goes on with
++    /// another one: the shell still shows the app by this number
++    android_lost: Option<u32>,
++    /// since when Android has no window at all
++    android_none: Option<Instant>,
++    /// Android's layers drawn so far (see android_layer)
++    android_layers: u64,
+ }
+ 
+ #[derive(Default)]
+@@ -320,6 +357,9 @@ impl CompositorHandler for State {
+     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+         &client.get_data::<ClientState>().unwrap().compositor_state
+     }
++    fn new_subsurface(&mut self, surface: &WlSurface, _: &WlSurface) {
++        add_pre_commit_hook::<Self, _>(surface, |state, _, surface| state.android_layer(surface));
++    }
+     fn commit(&mut self, surface: &WlSurface) {
+         // Copy the new buffer out of the client's memory at once and give it
+         // back: the app can draw the next frame into it meanwhile
+@@ -434,6 +474,10 @@ impl CompositorHandler for State {
+                 self.output.enter(&root);
+             }
+         }
++        // Android has drawn a whole frame: its windows in their order
++        if surface == &root {
++            self.wins.sort_by_key(|w| w.drawn);
++        }
+         // Title changes come with commits
+         let mut changed = Vec::new();
+         for w in self.wins.iter_mut() {
+@@ -487,9 +531,18 @@ impl XdgShellHandler for State {
+         .unwrap_or_default();
+         self.output.enter(surface.wl_surface());
+         if let Some(k) = self.seat.get_keyboard() {
+-            k.set_focus(self, Some(surface.wl_surface().clone()), SERIAL_COUNTER.next_serial());
++            // One more window of Android: the keys get to Android through the
++            // window that has the focus now, and Android hands them out itself.
++            // An app whose window gets the focus jumps to the front instead,
++            // over the question it was waiting an answer to
++            let android = k
++                .current_focus()
++                .is_some_and(|f| f.id().same_client_as(&surface.wl_surface().id()) && self.wins.iter().any(|w| w.android() && w.top.wl_surface() == &f));
++            if !android {
++                k.set_focus(self, Some(surface.wl_surface().clone()), SERIAL_COUNTER.next_serial());
++            }
+         }
+-        self.wins.push(Win { id, top: surface, title: String::new(), dirty: true, under: Vec::new() });
++        self.wins.push(Win { id, top: surface, app_id: app_id.clone(), title: String::new(), dirty: true, drawn: 0, under: Vec::new() });
+         (self.ui)(ToUi::Opened { id, app_id, title: String::new() });
+     }
+     // Cheip Web with "Faster pages" on: drawn at scale 1, shown twice as big.
+@@ -504,8 +557,20 @@ impl XdgShellHandler for State {
+                 smithay::wayland::compositor::send_surface_state(surface.wl_surface(), s, 1, Transform::Normal);
+             });
+         }
++        if let Some(w) = self.wins.iter_mut().find(|w| w.top == surface) {
++            w.app_id = app_id;
++            if w.android() {
++                w.dirty = true;
++                let (id, app_id) = (w.id, w.app_id.clone());
++                (self.ui)(ToUi::Opened { id, app_id, title: String::new() });
++            }
++        }
+     }
+     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
++        if let Some(i) = self.wins.iter().position(|w| w.top == surface && w.under.is_empty() && w.android()) {
++            self.android_closed(i);
++            return;
++        }
+         // a dialog closed: the window under it is back
+         for w in self.wins.iter_mut() {
+             if let Some(j) = w.under.iter().position(|u| u == &surface) {
+@@ -796,7 +861,7 @@ fn paint_tree(surface: &WlSurface, at: Point<i32, Logical>, out: &mut [u8], ow:
+             }
+             let Some(px) = states.data_map.get::<Mutex<SurfacePixels>>() else { return };
+             let px = px.lock().unwrap();
+-            if px.w == 0 {
++            if px.w == 0 || px.is_clear() {
+                 return;
+             }
+             let pixels = px.pixels.lock().unwrap();
+@@ -871,6 +936,102 @@ fn paint_tree(surface: &WlSurface, at: Point<i32, Logical>, out: &mut [u8], ow:
+ }
+ 
+ impl State {
++    /// The windows drawn for window `id`, bottom first (places in `wins`).
++    /// One, but for Android: it has a single screen, and what it shows over
++    /// an app (the question before an install, the page of its settings where
++    /// a permission is given, its keyboard) is a window of its own that says
++    /// nothing about the app. The shell never showed those: the app under
++    /// them took no touch and looked stuck (Aurora Store). All of Android's
++    /// windows are drawn and touched as one
++    fn stack(&self, id: u32) -> Vec<usize> {
++        let android = self.is_android(id);
++        (0..self.wins.len()).filter(|i| if android { self.wins[*i].android() } else { self.wins[*i].id == id }).collect()
++    }
++
++    fn is_android(&self, id: u32) -> bool {
++        self.android_lost == Some(id) || self.wins.iter().any(|w| w.id == id && w.android())
++    }
++
++    /// Android draws a layer of one of its windows. Nothing in Wayland says
++    /// which window is over which, but Waydroid goes through the layers of
++    /// every frame from the bottom one up. Noted here, when the layer is
++    /// drawn: it gets to `commit` only with its window, and the windows come
++    /// in no useful order. A layer that goes away (no buffer) comes last,
++    /// wherever it was
++    fn android_layer(&mut self, surface: &WlSurface) {
++        let drawn = with_states(surface, |states| {
++            let mut guard = states.cached_state.get::<SurfaceAttributes>();
++            matches!(guard.pending().buffer, Some(BufferAssignment::NewBuffer(_)))
++        });
++        let mut root = surface.clone();
++        while let Some(p) = get_parent(&root) {
++            root = p;
++        }
++        if let Some(w) = self.wins.iter_mut().find(|w| drawn && w.android() && w.top.wl_surface() == &root) {
++            self.android_layers += 1;
++            w.drawn = self.android_layers;
++        }
++    }
++
++    /// An Android window is gone, what was under it shows again. The app in
++    /// front may have lost its window only because another screen of Android
++    /// covers it: the old window goes first, the new one comes a moment
++    /// later. The shell heard "closed" and went back to the home each time
++    fn android_closed(&mut self, i: usize) {
++        let w = self.wins.remove(i);
++        if self.shown == Some(w.id) {
++            self.android_lost = Some(w.id);
++        } else {
++            (self.ui)(ToUi::Closed { id: w.id });
++        }
++        let next = self.wins.iter_mut().rfind(|w| w.android_screen()).map(|w| {
++            w.dirty = true;
++            w.top.wl_surface().clone()
++        });
++        if next.is_none() {
++            self.android_none = Some(Instant::now());
++        }
++        if let Some(k) = self.seat.get_keyboard() {
++            if k.current_focus().as_ref() == Some(w.top.wl_surface()) {
++                k.set_focus(self, next, SERIAL_COUNTER.next_serial());
++            }
++        }
++    }
++
++    /// The app in front lost its window and nothing of Android took its place
++    /// for a while: it is closed
++    fn android_tick(&mut self) {
++        let Some(at) = self.android_none else { return };
++        if self.wins.iter().any(|w| w.android_screen()) {
++            self.android_none = None;
++        } else if at.elapsed() >= ANDROID_CHANGE {
++            self.android_none = None;
++            if let Some(id) = self.android_lost.take() {
++                (self.ui)(ToUi::Closed { id });
++            }
++        }
++    }
++
++    /// The last picture of an Android window once more: the shell dropped its
++    /// textures when it hid the window, and Android sends nothing new until
++    /// something in it changes. (Android draws in a buffer again only once it
++    /// has given the next one: the picture in this one is still whole)
++    fn android_again(&self, i: usize) {
++        with_surface_tree_downward(
++            self.wins[i].top.wl_surface(),
++            (),
++            |_, _, _| TraversalAction::DoChildren(()),
++            |_, states, _| {
++                if let Some(slot) = states.data_map.get::<Mutex<Option<SurfaceDma>>>() {
++                    if let Some(d) = slot.lock().unwrap().as_mut() {
++                        d.fresh = true;
++                    }
++                }
++            },
++            |_, _, _| true,
++        );
++    }
++
+     /// Frame callbacks for the frame last handed to the shell, once the shell
+     /// has drawn it (ToWl::Presented): the app then draws its next frame
+     /// while the display shows this one, never faster than the shell can show
+@@ -889,11 +1050,8 @@ impl State {
+         self.taken.store(true, Ordering::Release);
+         self.awaiting = None;
+         let t = self.start.elapsed().as_millis() as u32;
+-        send_frames(w_surface(&self.wins, id).as_ref(), t);
+-        for (p, pid) in &self.popups {
+-            if *pid == id {
+-                send_frames(Some(p.wl_surface()), t);
+-            }
++        for (surf, _) in self.roots(&self.stack(id)) {
++            send_frames(&surf, t);
+         }
+     }
+ 
+@@ -903,8 +1061,13 @@ impl State {
+         if self.awaiting.is_some() || !self.taken.load(Ordering::Acquire) {
+             return;
+         }
+-        let Some(w) = self.wins.iter_mut().find(|w| w.id == id && w.dirty) else { return };
+-        w.dirty = false;
++        let stack = self.stack(id);
++        if !stack.iter().any(|i| self.wins[*i].dirty) {
++            return;
++        }
++        for i in &stack {
++            self.wins[*i].dirty = false;
++        }
+         if self.gpu {
+             let sent = self.compose_scene(id);
+             self.awaiting = Some((id, Instant::now(), sent));
+@@ -914,35 +1077,43 @@ impl State {
+         // drawn straight into the buffer the shell's image takes: no copy on
+         // the UI side
+         let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(ow as u32, oh as u32);
+-        let off = geometry_offset(&w.top);
+-        if std::env::var_os("CHEIP_WL_DEBUG").is_some() {
+-            debug_tree(w.top.wl_surface(), off);
+-        }
++        let debug = std::env::var_os("CHEIP_WL_DEBUG").is_some();
+         let out = buf.make_mut_bytes();
+-        paint_tree(w.top.wl_surface(), Point::from((-off.x, -off.y)), out, ow, oh);
+-        for (p, pid) in &self.popups {
+-            if *pid != id {
+-                continue;
++        for (surf, at) in self.roots(&stack) {
++            if debug {
++                debug_tree(&surf, Point::from((-at.x, -at.y)));
+             }
+-            let g = p.with_pending_state(|s| s.geometry);
+-            paint_tree(p.wl_surface(), Point::from((g.loc.x - off.x, g.loc.y - off.y)), out, ow, oh);
++            paint_tree(&surf, at, out, ow, oh);
+         }
+         self.taken.store(false, Ordering::Release);
+         (self.ui)(ToUi::Frame { id, buf });
+         self.awaiting = Some((id, Instant::now(), true));
+     }
+ 
++    /// The surfaces to draw for these windows, each window with its popups
++    /// over it, and where each surface starts
++    fn roots(&self, stack: &[usize]) -> Vec<(WlSurface, Point<i32, Logical>)> {
++        let mut roots: Vec<(WlSurface, Point<i32, Logical>)> = Vec::new();
++        for i in stack {
++            let w = &self.wins[*i];
++            let off = geometry_offset(&w.top);
++            roots.push((w.top.wl_surface().clone(), Point::from((-off.x, -off.y))));
++            for (p, pid) in &self.popups {
++                if *pid == w.id {
++                    let g = p.with_pending_state(|s| s.geometry);
++                    roots.push((p.wl_surface().clone(), Point::from((g.loc.x - off.x, g.loc.y - off.y))));
++                }
++            }
++        }
++        roots
++    }
++
+     /// GPU path: every surface of the window as its own layer. Returns false
+     /// when nothing on screen changed (nothing sent to the shell)
+     fn compose_scene(&mut self, id: u32) -> bool {
+-        let Some(w) = self.wins.iter().find(|w| w.id == id) else { return false };
+-        let off = geometry_offset(&w.top);
+-        let mut roots: Vec<(WlSurface, Point<i32, Logical>)> = vec![(w.top.wl_surface().clone(), Point::from((-off.x, -off.y)))];
+-        for (p, pid) in &self.popups {
+-            if *pid == id {
+-                let g = p.with_pending_state(|s| s.geometry);
+-                roots.push((p.wl_surface().clone(), Point::from((g.loc.x - off.x, g.loc.y - off.y))));
+-            }
++        let roots = self.roots(&self.stack(id));
++        if roots.is_empty() {
++            return false;
+         }
+         // surfaces in drawing order with their place
+         let mut list: Vec<(WlSurface, Point<i32, Logical>)> = Vec::new();
+@@ -1005,7 +1176,7 @@ impl State {
+                 }
+                 let px = st.data_map.get::<Mutex<SurfacePixels>>()?;
+                 let mut px = px.lock().unwrap();
+-                if px.w == 0 {
++                if px.w == 0 || px.is_clear() {
+                     return None;
+                 }
+                 // the kept picture itself (no copy): the shell uploads the
+@@ -1072,11 +1243,12 @@ impl State {
+     }
+ 
+     fn surface_at(&self, id: u32, x: f64, y: f64) -> Option<(WlSurface, Point<f64, Logical>)> {
+-        let w = self.wins.iter().find(|w| w.id == id)?;
++        let top = self.stack(id).pop()?;
++        let w = &self.wins[top];
+         let off = geometry_offset(&w.top);
+         // popups first (they are on top)
+         for (p, pid) in self.popups.iter().rev() {
+-            if *pid != id {
++            if *pid != w.id {
+                 continue;
+             }
+             let g = p.with_pending_state(|s| s.geometry);
+@@ -1176,12 +1348,21 @@ impl State {
+                 }
+             }
+             ToWl::Show(id) => {
++                // the app left the screen, or came back in a new window: the
++                // number of the window it lost is not needed any more
++                if let Some(lost) = self.android_lost.filter(|lost| id != Some(*lost)) {
++                    self.android_lost = None;
++                    (self.ui)(ToUi::Closed { id: lost });
++                }
+                 self.shown = id;
+                 // the shell dropped its textures when it hid the window: the
+                 // next scene goes out even if the app changed nothing
+                 self.last_layout.clear();
+-                if let Some(w) = id.and_then(|id| self.wins.iter_mut().find(|w| w.id == id)) {
+-                    w.dirty = true;
++                for i in id.map(|id| self.stack(id)).unwrap_or_default() {
++                    self.wins[i].dirty = true;
++                    if self.wins[i].android() {
++                        self.android_again(i);
++                    }
+                 }
+             }
+         }
+@@ -1242,12 +1423,7 @@ impl State {
+     }
+ }
+ 
+-fn w_surface(wins: &[Win], id: u32) -> Option<WlSurface> {
+-    wins.iter().find(|w| w.id == id).map(|w| w.top.wl_surface().clone())
+-}
+-
+-fn send_frames(surface: Option<&WlSurface>, time: u32) {
+-    let Some(surface) = surface else { return };
++fn send_frames(surface: &WlSurface, time: u32) {
+     with_surface_tree_downward(
+         surface,
+         (),
+@@ -1453,6 +1629,9 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+                 kb_wanted: false,
+                 awaiting: None,
+                 last_layout: Vec::new(),
++                android_lost: None,
++                android_none: None,
++                android_layers: 0,
+             };
+             let source = match ListeningSocketSource::new_auto() {
+                 Ok(s) => s,
+@@ -1484,11 +1663,12 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+             loop {
+                 // Sleep until something happens when no app is on screen: a 16 ms
+                 // tick forever kept the CPU awake all night with the screen off
+-                let tick = if state.shown.is_some() { Some(Duration::from_millis(16)) } else { None };
++                let tick = if state.shown.is_some() || state.android_none.is_some() { Some(Duration::from_millis(16)) } else { None };
+                 if event_loop.dispatch(tick, &mut state).is_err() {
+                     break;
+                 }
+                 state.text_input_tick();
++                state.android_tick();
+                 // (ToWl::Presented wakes the loop at once: the next frame goes
+                 // out right after the shell drew the last one, not at the next
+                 // 16 ms tick)
+@@ -1501,6 +1681,10 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+     Some(Handle { tx, taken, socket })
+ }
+ 
++#[cfg(test)]
++#[path = "wl_android_test.rs"]
++mod android_test;
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/shell/src/wl_android_test.rs b/shell/src/wl_android_test.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..80c130ff945296e03d59f70795459797e922a5b9
+--- /dev/null
++++ b/shell/src/wl_android_test.rs
+@@ -0,0 +1,397 @@
++//! Android's windows in the compositor, with a stand-in for Waydroid: a client
++//! that speaks just enough Wayland and makes, draws and closes its windows in
++//! the order Waydroid does (hwcomposer, multi-window mode)
++use super::*;
++use std::io::Read;
++use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
++use std::os::unix::net::UnixStream;
++use std::sync::mpsc::{channel, Receiver};
++
++type Colour = [u8; 4];
++const RED: Colour = [255, 0, 0, 255];
++const GREEN: Colour = [0, 255, 0, 255];
++const BLUE: Colour = [0, 0, 255, 255];
++const CLEAR: Colour = [0; 4];
++/// Side of every picture, in pixels (the clear one is a single pixel)
++const SIDE: u32 = 8;
++
++/// A Wayland string: its length with the final zero, padded to whole words
++fn text(s: &str) -> Vec<u32> {
++    let mut b = s.as_bytes().to_vec();
++    b.push(0);
++    let len = b.len() as u32;
++    b.resize(b.len().div_ceil(4) * 4, 0);
++    std::iter::once(len).chain(b.chunks(4).map(|c| u32::from_ne_bytes(c.try_into().unwrap()))).collect()
++}
++
++/// One window of Android: a clear surface as big as the screen, and what the
++/// app draws in layers over it
++struct AndroidWindow {
++    surface: u32,
++    xdg: u32,
++    top: u32,
++    layers: [u32; 2],
++}
++
++struct Waydroid {
++    socket: UnixStream,
++    last_id: u32,
++    out: Vec<u32>,
++    input: Vec<u8>,
++    /// everything received: object, event, arguments
++    events: Vec<(u32, u32, Vec<u32>)>,
++    compositor: u32,
++    subcompositor: u32,
++    wm: u32,
++    keyboard: u32,
++    touch: u32,
++    pictures: Vec<(Colour, u32)>,
++}
++
++impl Waydroid {
++    fn connect(name: &str) -> Self {
++        let dir = std::env::var_os("XDG_RUNTIME_DIR").unwrap();
++        let socket = UnixStream::connect(std::path::Path::new(&dir).join(name)).unwrap();
++        socket.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
++        let mut w = Waydroid {
++            socket,
++            last_id: 1,
++            out: Vec::new(),
++            input: Vec::new(),
++            events: Vec::new(),
++            compositor: 0,
++            subcompositor: 0,
++            wm: 0,
++            keyboard: 0,
++            touch: 0,
++            pictures: Vec::new(),
++        };
++        let registry = w.id();
++        w.ask(1, 1, &[registry]);
++        w.round_trip();
++        w.compositor = w.bind(registry, "wl_compositor", 4);
++        w.subcompositor = w.bind(registry, "wl_subcompositor", 1);
++        w.wm = w.bind(registry, "xdg_wm_base", 1);
++        let seat = w.bind(registry, "wl_seat", 5);
++        w.keyboard = w.id();
++        w.ask(seat, 1, &[w.keyboard]);
++        w.touch = w.id();
++        w.ask(seat, 2, &[w.touch]);
++        let shm = w.bind(registry, "wl_shm", 1);
++        w.send(None);
++        // the pictures, one after the other in one file (ARGB8888: B G R A)
++        let colours = [CLEAR, RED, GREEN, BLUE];
++        let one = SIDE * SIDE * 4;
++        let file = unsafe { OwnedFd::from_raw_fd(libc::memfd_create(c"pictures".as_ptr(), 0)) };
++        let bytes: Vec<u8> = colours.iter().flat_map(|c| [c[2], c[1], c[0], c[3]].repeat((SIDE * SIDE) as usize)).collect();
++        std::io::Write::write_all(&mut std::fs::File::from(file.try_clone().unwrap()), &bytes).unwrap();
++        let pool = w.id();
++        w.ask(shm, 0, &[pool, bytes.len() as u32]);
++        w.send(Some(&file));
++        for (n, c) in colours.iter().enumerate() {
++            let b = w.id();
++            let side = if *c == CLEAR { 1 } else { SIDE };
++            w.ask(pool, 0, &[b, n as u32 * one, side, side, side * 4, 0]);
++            w.pictures.push((*c, b));
++        }
++        w.round_trip();
++        w
++    }
++
++    fn id(&mut self) -> u32 {
++        self.last_id += 1;
++        self.last_id
++    }
++
++    fn ask(&mut self, object: u32, request: u32, args: &[u32]) {
++        self.out.extend([object, ((args.len() as u32 + 2) * 4) << 16 | request]);
++        self.out.extend(args);
++    }
++
++    fn bind(&mut self, registry: u32, interface: &str, version: u32) -> u32 {
++        let words = text(interface);
++        let name = self.events.iter().find(|(o, e, a)| *o == registry && *e == 0 && a[1..].starts_with(&words)).map(|(_, _, a)| a[0]);
++        let id = self.id();
++        let mut args = vec![name.unwrap_or_else(|| panic!("no {interface}"))];
++        args.extend(words);
++        args.extend([version, id]);
++        self.ask(registry, 0, &args);
++        id
++    }
++
++    /// All that was asked, in one go; a file goes along with it
++    fn send(&mut self, file: Option<&OwnedFd>) {
++        let bytes: Vec<u8> = self.out.drain(..).flat_map(|w| w.to_ne_bytes()).collect();
++        let mut iov = libc::iovec { iov_base: bytes.as_ptr() as *mut _, iov_len: bytes.len() };
++        let mut control = [0u64; 8];
++        let sent = unsafe {
++            let mut m: libc::msghdr = std::mem::zeroed();
++            m.msg_iov = &mut iov;
++            m.msg_iovlen = 1;
++            if let Some(f) = file {
++                m.msg_control = control.as_mut_ptr() as *mut _;
++                m.msg_controllen = libc::CMSG_SPACE(4) as _;
++                let c = libc::CMSG_FIRSTHDR(&m);
++                (*c).cmsg_level = libc::SOL_SOCKET;
++                (*c).cmsg_type = libc::SCM_RIGHTS;
++                (*c).cmsg_len = libc::CMSG_LEN(4) as _;
++                (libc::CMSG_DATA(c) as *mut i32).write_unaligned(f.as_raw_fd());
++            }
++            libc::sendmsg(self.socket.as_raw_fd(), &m, 0)
++        };
++        assert_eq!(sent, bytes.len() as isize);
++    }
++
++    /// Wait until the compositor has done all that was asked
++    fn round_trip(&mut self) {
++        let done = self.id();
++        self.ask(1, 0, &[done]);
++        self.send(None);
++        let start = Instant::now();
++        while !self.events.iter().any(|(o, _, _)| *o == done) {
++            assert!(start.elapsed() < Duration::from_secs(10), "no answer from the compositor");
++            let mut b = [0u8; 4096];
++            if let Ok(n) = self.socket.read(&mut b) {
++                assert!(n > 0, "the compositor closed the connection");
++                self.input.extend(&b[..n]);
++            }
++            while self.input.len() >= 8 {
++                let word = |i: usize| u32::from_ne_bytes(self.input[i * 4..i * 4 + 4].try_into().unwrap());
++                let (object, size) = (word(0), (word(1) >> 16) as usize);
++                if self.input.len() < size {
++                    break;
++                }
++                let event = (object, word(1) & 0xffff, (2..size / 4).map(word).collect::<Vec<u32>>());
++                assert!(!(object == 1 && event.1 == 0), "protocol error: {:?}", event.2);
++                self.events.push(event);
++                self.input.drain(..size);
++            }
++        }
++    }
++
++    /// A new window, as Waydroid makes it: its name comes after the window
++    fn window(&mut self, app: &str) -> AndroidWindow {
++        let [surface, xdg, top] = [self.id(), self.id(), self.id()];
++        self.ask(self.compositor, 0, &[surface]);
++        self.ask(self.wm, 2, &[xdg, surface]);
++        self.ask(xdg, 1, &[top]);
++        self.ask(top, 3, &text(&format!("waydroid.{app}")));
++        self.ask(surface, 6, &[]);
++        self.round_trip();
++        let serial = self.events.iter().rfind(|(o, e, _)| *o == xdg && *e == 0).expect("no configure").2[0];
++        self.ask(xdg, 4, &[serial]);
++        self.draw(surface, CLEAR);
++        let mut layers = [0; 2];
++        for l in &mut layers {
++            let [surface_l, sub] = [self.id(), self.id()];
++            self.ask(self.compositor, 0, &[surface_l]);
++            self.ask(self.subcompositor, 1, &[sub, surface_l, surface]);
++            *l = surface_l;
++        }
++        AndroidWindow { surface, xdg, top, layers }
++    }
++
++    fn draw(&mut self, surface: u32, colour: Colour) {
++        let picture = self.pictures.iter().find(|(c, _)| *c == colour).unwrap().1;
++        self.ask(surface, 1, &[picture, 0, 0]);
++        self.ask(surface, 2, &[0, 0, SIDE, SIDE]);
++        self.ask(surface, 6, &[]);
++    }
++
++    /// One frame of Android: the layers of all windows from the bottom one
++    /// up, then the layers that are not there any more, then the windows
++    /// themselves, sorted by a name that says nothing about their place (here
++    /// always the wrong way round)
++    fn frame(&mut self, windows: &[(&AndroidWindow, Colour)]) {
++        for (w, colour) in windows {
++            self.draw(w.layers[0], *colour);
++        }
++        for (w, _) in windows.iter().rev() {
++            self.ask(w.layers[1], 1, &[0, 0, 0]);
++            self.ask(w.layers[1], 6, &[]);
++        }
++        for (w, _) in windows.iter().rev() {
++            self.ask(w.surface, 6, &[]);
++        }
++        self.round_trip();
++    }
++
++    fn close(&mut self, w: AndroidWindow) {
++        self.ask(w.top, 0, &[]);
++        self.ask(w.xdg, 0, &[]);
++        for s in w.layers.into_iter().chain([w.surface]) {
++            self.ask(s, 0, &[]);
++        }
++        self.round_trip();
++    }
++
++    /// The window the keys go to: Waydroid brings its app to the front
++    fn focus(&mut self) -> Option<u32> {
++        self.round_trip();
++        let last = self.events.iter().rfind(|(o, e, _)| *o == self.keyboard && (*e == 1 || *e == 2))?;
++        (last.1 == 1).then(|| last.2[1])
++    }
++
++    fn touched(&mut self) -> Option<u32> {
++        self.round_trip();
++        self.events.iter().rfind(|(o, e, _)| *o == self.touch && *e == 0).map(|(_, _, a)| a[2])
++    }
++}
++
++/// The shell's side: it draws every frame at once
++struct Screen {
++    wl: Handle,
++    from: Receiver<ToUi>,
++    opened: Vec<(u32, String)>,
++    closed: Vec<u32>,
++    /// the last frame: its window and the colour on top in the corner
++    seen: Option<(u32, Colour)>,
++}
++
++impl Screen {
++    fn new(gpu: bool) -> Self {
++        if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
++            std::env::set_var("XDG_RUNTIME_DIR", std::env::temp_dir());
++        }
++        let (tx, from) = channel();
++        let wl = start(move |ev| {
++            let _ = tx.send(ev);
++        })
++        .expect("no compositor");
++        wl.tx.send(ToWl::Gpu(gpu)).unwrap();
++        Screen { wl, from, opened: Vec::new(), closed: Vec::new(), seen: None }
++    }
++
++    /// Follow the compositor until it has been quiet for `quiet`
++    fn settle(&mut self, quiet: Duration) {
++        while let Ok(ev) = self.from.recv_timeout(quiet) {
++            self.seen = Some(match ev {
++                ToUi::Opened { id, app_id, .. } => {
++                    self.opened.push((id, app_id));
++                    continue;
++                }
++                ToUi::Closed { id } => {
++                    self.closed.push(id);
++                    continue;
++                }
++                ToUi::Frame { id, buf } => {
++                    let p = buf.as_slice()[(4 * buf.width() + 4) as usize];
++                    (id, [p.r, p.g, p.b, p.a])
++                }
++                ToUi::Scene { id, layers } => {
++                    let mut top = CLEAR;
++                    for l in &layers {
++                        let LayerContent::Shm { pixels, bgra, .. } = &l.content else { panic!("not in memory") };
++                        let p = pixels.lock().unwrap();
++                        top = if *bgra { [p[2], p[1], p[0], p[3]] } else { [p[0], p[1], p[2], p[3]] };
++                        assert_ne!(top, CLEAR, "a layer with nothing to see");
++                    }
++                    (id, top)
++                }
++                _ => continue,
++            });
++            let _ = self.wl.tx.send(ToWl::Presented);
++        }
++    }
++
++    fn sees(&mut self) -> Option<(u32, Colour)> {
++        self.settle(Duration::from_millis(250));
++        self.seen
++    }
++
++    /// The number of the last window opened under this name
++    fn window(&mut self, app: &str) -> u32 {
++        self.settle(Duration::from_millis(250));
++        let name = format!("waydroid.{app}");
++        self.opened.iter().rfind(|(_, a)| *a == name).unwrap_or_else(|| panic!("{app} never opened")).0
++    }
++
++    fn show(&mut self, id: Option<u32>) {
++        self.wl.tx.send(ToWl::Show(id)).unwrap();
++    }
++
++    fn tap(&mut self, id: u32) {
++        for kind in [0, 2] {
++            self.wl.tx.send(ToWl::Touch { id, kind, slot: 0, x: 2.0, y: 2.0 }).unwrap();
++        }
++        self.settle(Duration::from_millis(100));
++    }
++}
++
++/// An app asks to install another one, as Aurora Store does
++fn install_from_a_store(gpu: bool) {
++    let mut screen = Screen::new(gpu);
++    let mut android = Waydroid::connect(&screen.wl.socket);
++    let store = android.window("com.aurora.store");
++    let first = screen.window("com.aurora.store");
++    screen.show(Some(first));
++    android.frame(&[(&store, RED)]);
++    assert_eq!(screen.sees(), Some((first, RED)));
++    assert_eq!(android.focus(), Some(store.surface));
++
++    // Android's question, in a window of its own: seen and touched
++    let question = android.window("com.android.packageinstaller");
++    android.frame(&[(&store, RED), (&question, BLUE)]);
++    assert_eq!(screen.sees(), Some((first, BLUE)));
++    screen.tap(first);
++    assert_eq!(android.touched(), Some(question.surface));
++    assert_eq!(android.focus(), Some(question.surface));
++
++    // it opens a page that covers the store: the store's window goes, the
++    // app on screen is still the store
++    android.close(store);
++    android.frame(&[(&question, GREEN)]);
++    assert_eq!(screen.sees(), Some((first, GREEN)));
++    assert_eq!(screen.closed, Vec::<u32>::new());
++
++    // back to the question: the store has a new window, under it. It must
++    // not get the focus, or it jumps over the question
++    let store = android.window("com.aurora.store");
++    android.frame(&[(&store, RED), (&question, BLUE)]);
++    let second = screen.window("com.aurora.store");
++    assert_ne!(first, second);
++    screen.show(Some(second));
++    assert_eq!(screen.sees(), Some((second, BLUE)));
++    assert_eq!(screen.closed, vec![first]);
++    assert_eq!(android.focus(), Some(question.surface));
++    screen.tap(second);
++    assert_eq!(android.touched(), Some(question.surface));
++
++    // answered: the store again
++    android.close(question);
++    android.frame(&[(&store, RED)]);
++    assert_eq!(screen.sees(), Some((second, RED)));
++    assert_eq!(android.focus(), Some(store.surface));
++
++    // a text field: Android's keyboard comes in one more window
++    let keyboard = android.window("InputMethod");
++    android.frame(&[(&store, RED), (&keyboard, GREEN)]);
++    assert_eq!(screen.sees(), Some((second, GREEN)));
++    screen.tap(second);
++    assert_eq!(android.touched(), Some(keyboard.surface));
++    android.close(keyboard);
++    android.frame(&[(&store, RED)]);
++    assert_eq!(screen.sees(), Some((second, RED)));
++
++    // home and back
++    screen.show(None);
++    screen.settle(Duration::from_millis(100));
++    screen.seen = None;
++    screen.show(Some(second));
++    assert_eq!(screen.sees(), Some((second, RED)));
++
++    // the store closes, and Android has nothing else to show
++    screen.closed.clear();
++    let start = Instant::now();
++    android.close(store);
++    screen.settle(ANDROID_CHANGE * 2);
++    assert_eq!(screen.closed, vec![second]);
++    assert!(start.elapsed() > ANDROID_CHANGE);
++}
++
++/// Both ways of drawing, one after the other: which one is on is a global
++#[test]
++fn android_is_one_screen() {
++    install_from_a_store(false);
++    install_from_a_store(true);
++}

@@ -1,0 +1,100 @@
+Home: apps installed from inside Android show up by themselves
+
+An app installed from Aurora Store (Redmi 4A, Android 13) was there and
+worked, but the home did not have it. It showed up after opening some
+other app and going back.
+
+The home reads the list of Android apps after an install made by the
+shell's own Store or by Files, and each time an app opens. An install made
+inside Android goes past all of these. Waydroid writes a file for each app
+in ~/.local/share/applications, so the reader that looks at the battery
+every five seconds now looks at that folder's date too, and the home reads
+the list again when it changes. That covers updates and removals as well.
+It costs one stat() every five seconds, thirty with the screen off.
+
+Apps named com.google.android.* were left out of the home and of the
+storage page as part of the Android image. The image has none of them: the
+ones there are, someone installed (YouTube, Gmail, Maps). They are shown
+now, but for Play services and its framework, which are nothing to open.
+Same for Chrome, which goes by com.android.chrome.
+
+Base: cheipstudio-cmyk/cheip-os 41e5227
+
+diff --git a/shell/src/controller.rs b/shell/src/controller.rs
+index e201fccbbb2251f3a0cd0383d34ddf2b1605adef..28c99741fe7bbc9733356daf232f8a8f1c4d9315 100644
+--- a/shell/src/controller.rs
++++ b/shell/src/controller.rs
+@@ -1418,7 +1418,21 @@ pub fn start_hw_thread() {
+     let _ = std::thread::Builder::new().name("hw-reader".into()).spawn(|| {
+         let mut ticks = None;
+         let mut n: u32 = 0;
++        let mut apps = None;
+         loop {
++            // Android apps installed from inside Android (Aurora Store, F-Droid):
++            // nobody told the home, they showed up only after some other app
++            // was opened
++            let now = sys::android_apps_stamp();
++            if now != apps {
++                apps = now;
++                let _ = slint::invoke_from_event_loop(|| {
++                    let (Some(ui), Some(st)) = (ui_handle(), shared()) else { return };
++                    if let Ok(s) = st.try_borrow() {
++                        push_apps(&ui, &s);
++                    };
++                });
++            }
+             let prev = hw_snapshot();
+             // A panic in one reading must not stop the battery and the rest
+             let Ok(hw) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read_hw(&mut ticks, 5.0, n % 6 == 0, &prev))) else {
+diff --git a/shell/src/system.rs b/shell/src/system.rs
+index dc13540955fbc24562ae1850785eabc6989675e9..8bce85ef0819e42df1f94af6e86827d719d6ad00 100644
+--- a/shell/src/system.rs
++++ b/shell/src/system.rs
+@@ -1118,14 +1118,26 @@ pub fn waydroid_running() -> bool {
+ /// (pacchetto, nome, percorso icona)
+ /// Packages that come with the Android image (LineageOS for Waydroid)
+ pub fn is_android_system_app(pkg: &str) -> bool {
+-    const PREFIXES: [&str; 6] = ["com.android.", "org.lineageos.", "android.", "com.google.android.", "org.codeaurora.", "com.qualcomm."];
+-    PREFIXES.iter().any(|p| pkg.starts_with(p))
++    const PREFIXES: [&str; 5] = ["com.android.", "org.lineageos.", "android.", "org.codeaurora.", "com.qualcomm."];
++    // Google's apps are not in the image: someone installed them (YouTube
++    // from Aurora Store), so they belong on the home. Only the services under
++    // them are nothing to open. Chrome has a name like Android's own
++    const SERVICES: [&str; 2] = ["com.google.android.gms", "com.google.android.gsf"];
++    SERVICES.contains(&pkg) || (pkg != "com.android.chrome" && PREFIXES.iter().any(|p| pkg.starts_with(p)))
++}
++
++fn android_apps_dir() -> Option<PathBuf> {
++    Some(Path::new(&std::env::var_os("HOME")?).join(".local/share/applications"))
++}
++
++/// Changes when an Android app is installed, updated or removed, whoever did it
++pub fn android_apps_stamp() -> Option<std::time::SystemTime> {
++    fs::metadata(android_apps_dir()?).ok()?.modified().ok()
+ }
+ 
+ pub fn android_apps() -> Vec<(String, String, Option<PathBuf>)> {
+     let mut out = Vec::new();
+-    let Some(home) = std::env::var_os("HOME") else { return out };
+-    let dir = Path::new(&home).join(".local/share/applications");
++    let Some(dir) = android_apps_dir() else { return out };
+     if let Ok(it) = fs::read_dir(dir) {
+         for e in it.flatten() {
+             let fname = e.file_name().to_string_lossy().to_string();
+@@ -1627,6 +1639,16 @@ pub fn timezone() -> String {
+ 
+ #[cfg(test)]
+ mod tests {
++    #[test]
++    fn android_apps_someone_installed() {
++        for p in ["com.android.settings", "org.lineageos.eleven", "com.google.android.gms"] {
++            assert!(is_android_system_app(p), "{p}");
++        }
++        for p in ["com.aurora.store", "com.google.android.youtube", "com.android.chrome"] {
++            assert!(!is_android_system_app(p), "{p}");
++        }
++    }
++
+     #[test]
+     fn tablet_words() {
+         TABLET.store(true, std::sync::atomic::Ordering::Relaxed);
