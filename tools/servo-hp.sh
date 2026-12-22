@@ -1,7 +1,7 @@
 #!/bin/sh
 # servo-hp.sh: browser Servo di HP, dalam angka: memori, CPU selagi digeser, suhu, GPU, dan yang salah.
 # Jalankan lewat SSH selagi sebuah halaman kebuka di layar, lalu salin hasilnya:
-#   curl -L https://raw.githubusercontent.com/Ydnerr/pmos-build/servo/tools/servo-hp.sh | sudo sh
+#   wget -qO- https://raw.githubusercontent.com/Ydnerr/pmos-build/servo/tools/servo-hp.sh | sudo sh
 # Hanya membaca, tidak mengubah apa pun. Isi halaman dan alamat yang dibuka tidak ikut ditulis.
 S=${CHEIP_SERVO:-/usr/lib/cheip-servo/cheip-servo}
 LAMA=${LAMA:-20}

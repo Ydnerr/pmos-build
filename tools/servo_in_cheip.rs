@@ -292,6 +292,8 @@ fn with_webkit(p: &mut Phone, data: &std::path::Path) {
     ui.invoke_hw_back();
     let there = p.at("Satu");
     p.check("back", there);
+    // it says so before the page is drawn
+    p.wait(1.0);
     p.tap(360.0 - 122.0, BAR);
     let there = p.until(5.0, |ui| ui.global::<WebG>().get_blank());
     p.check("a new tab is the shell's start page", there && web.get_tabs().row_count() == 2);
@@ -540,7 +542,7 @@ fn main() {
 
     // ---- how it looks with real sites (only pictures: they change every day) ----
     web.invoke_close(0);
-    let sites = ["https://id.m.wikipedia.org/wiki/Indonesia", "https://github.com/cheipstudio-cmyk/cheip-os", "https://cheipstudio-cmyk.github.io/cheip-os/", "https://servo.org/"];
+    let sites = ["https://id.m.wikipedia.org/wiki/Indonesia", "https://github.com/cheipstudio-cmyk/cheip-os", "https://cheipstudio-cmyk.github.io/cheip-os/", "https://servo.org/", "https://www.tokopedia.com/", "https://www.kompas.com/"];
     for (i, site) in sites.iter().enumerate() {
         if i > 0 {
             web.invoke_new_tab();
