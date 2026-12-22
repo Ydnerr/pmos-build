@@ -26,6 +26,10 @@ On any phone's shell:
 - no title bar and no least size, since the shell decides both;
 - a frame at least every second, because the shell drops the picture of a
   window it hides and doesn't say when it shows it again;
+- what only moves along with the music (the progress line, the playing
+  song's bars, the words of the lyrics) is drawn 10 to 20 times a second
+  instead of 30 to 60. Each frame lays the whole page out again, and the
+  phone got warm of it;
 - the phone's Back. The shell sends Alt+Left all at one stroke, and the
   check here is for an Alt that's still held when the frame looks, so
   nothing came of it. It goes a step at a time: the box being typed in, an
@@ -101,10 +105,10 @@ index 4ffbbf8bc2c2fcbf1b88c977e4f7705f2dfba90f..9a5e3bfe52647cfae0352acfb8f2141f
          persistence_path: Some(data_dir().join("app.ron")),
 diff --git a/src/phone.rs b/src/phone.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..833bd05dace3eb833c51d915dffe0becf610104d
+index 0000000000000000000000000000000000000000..6a0275ee08c546e7e3cc7a0565d75d0a2447331b
 --- /dev/null
 +++ b/src/phone.rs
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,121 @@
 +//! Phones (Cheip OS and other Linux phone shells): one small window, always the whole
 +//! screen, no title bar, a finger instead of a pointer. The pages are the desktop's. What
 +//! changes is around them: tabs along the bottom instead of the sidebar, and a player bar
@@ -151,6 +155,14 @@ index 0000000000000000000000000000000000000000..833bd05dace3eb833c51d915dffe0bec
 +/// Whether this frame has the phone layout.
 +pub fn narrow() -> bool {
 +    IS_NARROW.load(Ordering::Relaxed)
++}
++
++/// The time to the next frame of what only moves along with the music: the progress line,
++/// the playing song's bars, the lyrics' words. `gap` on a computer, at least `phone` on a
++/// phone. A frame lays the whole page out again, and 30 to 60 a second for as long as the
++/// music plays kept a phone's processor busy and the phone warm.
++pub fn gap(gap: Duration, phone: Duration) -> Duration {
++    if on() { gap.max(phone) } else { gap }
 +}
 +
 +/// Back was pressed, and nothing open on the page took it.
@@ -273,7 +285,7 @@ index 2ea799505f32444f2a4eebce8f7ee1d5350f33d8..36ad14e4de8fa574228b9c8613aa0a37
          self.limits_scale = Some(ctx.pixels_per_point());
      }
 diff --git a/src/ui/mod.rs b/src/ui/mod.rs
-index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..0fd2f8d9beebc987008fabf7af0b651b2c10a2a5 100644
+index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..ab5ca715446c3e186470b3738215a7fa38e22238 100644
 --- a/src/ui/mod.rs
 +++ b/src/ui/mod.rs
 @@ -1752,7 +1752,8 @@ impl App {
@@ -318,6 +330,15 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..0fd2f8d9beebc987008fabf7af0b651b
          let c = &self.look().chrome;
          if c.player_bar == crate::preset::PlayerBar::Floating { c.bar_height + c.bar_margin[1] } else { c.bar_height }
      }
+@@ -2805,7 +2824,7 @@ impl eframe::App for App {
+             // The progress line and the time glide with the extrapolated position
+             // (`position_smooth`), which needs a frame to show each step: at 4 fps it stepped.
+             // A line a few pixels a second needs no more than the now-playing view's 30.
+-            pace::repaint_after(ctx, Duration::from_millis(33));
++            pace::repaint_after(ctx, crate::phone::gap(Duration::from_millis(33), Duration::from_millis(100)));
+         } else if self.buffering {
+             ctx.request_repaint_after(Duration::from_millis(250));
+         }
 @@ -2845,6 +2864,8 @@ impl eframe::App for App {
          }
          self.sync_spectrum();
@@ -437,7 +458,7 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..0fd2f8d9beebc987008fabf7af0b651b
          // On its own monitor, which on a second one doesn't start at the desktop's (0, 0).
          // Only Windows says where that is; elsewhere the monitor's size from there.
 diff --git a/src/ui/nowplaying.rs b/src/ui/nowplaying.rs
-index f5353473ae937dbaaa1325db201e9116b308ba3c..66f1a90768d24ecb2c473ddb030566ba3dc4804b 100644
+index f5353473ae937dbaaa1325db201e9116b308ba3c..b432f296434fabf9e609d1416e41d7be0d5ab163 100644
 --- a/src/ui/nowplaying.rs
 +++ b/src/ui/nowplaying.rs
 @@ -86,7 +86,7 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
@@ -449,6 +470,15 @@ index f5353473ae937dbaaa1325db201e9116b308ba3c..66f1a90768d24ecb2c473ddb030566ba
              let area = rect.shrink2(vec2(pad_x, pad_y));
              let behind = behind_panel(app, ui.ctx(), area, now);
              backdrop(app, ui, sheet, shown, now, behind);
+@@ -259,7 +259,7 @@ fn backdrop(app: &mut App, ui: &mut Ui, rect: Rect, clip: Rect, now: f64, behind
+         visualizer(app, &painter, rect);
+         // The bars change every ~21 ms: 30 fps, like the animated layer, without drawing
+         // Now playing at the screen's full rate.
+-        ctx.request_repaint_after(std::time::Duration::from_millis(33));
++        ctx.request_repaint_after(crate::phone::gap(std::time::Duration::from_millis(33), std::time::Duration::from_millis(66)));
+     }
+ }
+ 
 @@ -430,6 +430,10 @@ fn classic_header(app: &mut App, ui: &mut Ui, header: Rect, heard: &crate::model
          ui.add_space(super::titlebar::right_gap(ui.ctx(), ui.max_rect(), 0.0));
          let menu_right = ui.cursor().right();
@@ -460,8 +490,26 @@ index f5353473ae937dbaaa1325db201e9116b308ba3c..66f1a90768d24ecb2c473ddb030566ba
          // Just the ⋯ menu until the pointer comes near it; then Lyrics, Up next and full
          // screen slide out to its left, and stay while one of them has keyboard focus.
          // Their full width and whether one has focus, from the last frame they showed.
+@@ -1403,7 +1407,7 @@ fn cover_column(app: &mut App, ui: &mut Ui, col: Rect, track: &crate::model::Tra
+             app.record_angle = (app.record_angle + dt * std::f64::consts::TAU / cs.spin_secs.max(4.0) as f64) % std::f64::consts::TAU;
+             // At the usual 30 fps a huge disc's edge visibly steps, and paused nothing would draw it at all.
+             if !app.window_hidden {
+-                super::pace::repaint_after(ui.ctx(), std::time::Duration::from_millis(16));
++                super::pace::repaint_after(ui.ctx(), crate::phone::gap(std::time::Duration::from_millis(16), std::time::Duration::from_millis(50)));
+             }
+         }
+         let angle = if cs.shape == Shape::Record { app.record_angle as f32 } else { 0.0 };
+@@ -2431,7 +2435,7 @@ fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now
+             ui.ctx().request_repaint();
+         } else {
+             // Smooth, without following a fast monitor: frame rate is the main CPU and GPU cost.
+-            super::pace::repaint_after(ui.ctx(), std::time::Duration::from_millis(16));
++            super::pace::repaint_after(ui.ctx(), crate::phone::gap(std::time::Duration::from_millis(16), std::time::Duration::from_millis(50)));
+         }
+     }
+     // The extension's `.autoscroll-resume-button` (YouTube Music's rem is 10 px): a frosted
 diff --git a/src/ui/pages.rs b/src/ui/pages.rs
-index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..979fc0754346884984e524b6682827d0096bb6cb 100644
+index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..41dedf4b3d561ea0301e9fdbb63ec277bdea6e07 100644
 --- a/src/ui/pages.rs
 +++ b/src/ui/pages.rs
 @@ -1620,8 +1620,10 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
@@ -559,7 +607,29 @@ index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..979fc0754346884984e524b6682827d0
                  let selected = !chevrons && !filtering() && tab == app.settings_tab;
                  if settings_nav_row(ui, tab, selected, chevrons, accent).clicked() {
                      pick = Some(tab);
-@@ -3944,7 +3957,8 @@ fn settings_lyrics(app: &mut App, ui: &mut Ui) {
+@@ -3528,12 +3541,15 @@ fn settings_sound(app: &mut App, ui: &mut Ui) {
+         setting_row(ui, tr!("settings-output-device"), Some(desc), |ui| {
+             play_on_picker(app, ui);
+         });
+-        divider(ui);
+-        setting_row(ui, tr!("settings-pinned-devices"), Some(tr!("settings-pinned-devices-desc")), |ui| {
+-            pinned_device_picker(app, ui, Slot::A);
+-            ui.add_space(8.0);
+-            pinned_device_picker(app, ui, Slot::B);
+-        });
++        // For a keyboard shortcut to switch between, which a phone hasn't got.
++        if !crate::phone::on() {
++            divider(ui);
++            setting_row(ui, tr!("settings-pinned-devices"), Some(tr!("settings-pinned-devices-desc")), |ui| {
++                pinned_device_picker(app, ui, Slot::A);
++                ui.add_space(8.0);
++                pinned_device_picker(app, ui, Slot::B);
++            });
++        }
+         divider(ui);
+         let label = tr!("settings-local-network");
+         setting_row(ui, label, Some(tr!("settings-local-network-desc")), |ui| {
+@@ -3944,7 +3960,8 @@ fn settings_lyrics(app: &mut App, ui: &mut Ui) {
          let mut netease_enabled = false;
          for (i, entry) in app.lyric_prefs.order.iter_mut().enumerate() {
              let (p, on) = *entry;
@@ -569,7 +639,7 @@ index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..979fc0754346884984e524b6682827d0
              let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
              let mut enabled = on;
              let toggle = toggle(&mut row, &mut enabled, p.name());
-@@ -3960,8 +3974,17 @@ fn settings_lyrics(app: &mut App, ui: &mut Ui) {
+@@ -3960,8 +3977,17 @@ fn settings_lyrics(app: &mut App, ui: &mut Ui) {
              }
              row.add_space(10.0);
              let kind = super::nowplaying::sync_label(p.sync());
@@ -589,7 +659,7 @@ index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..979fc0754346884984e524b6682827d0
              row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                  if ui.add_enabled(i + 1 < n, egui::Button::new("↓").min_size(vec2(28.0, 24.0))).on_hover_text(tr!("settings-lower")).clicked() {
                      swap = Some((i, i + 1));
-@@ -4436,7 +4459,11 @@ fn settings_home(app: &mut App, ui: &mut Ui) {
+@@ -4436,7 +4462,11 @@ fn settings_home(app: &mut App, ui: &mut Ui) {
              }
              let w = ui.available_width();
              let base = widgets::ui_base();
@@ -602,7 +672,7 @@ index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..979fc0754346884984e524b6682827d0
              let (rect, _) = ui.allocate_exact_size(vec2(w, (g.size().y + 26.0).max(58.0)), Sense::hover());
              let x = if base.is_some() { rect.right() - g.size().x } else { rect.left() };
              ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, theme::text_dim());
-@@ -6063,7 +6090,7 @@ fn settings_frame() -> egui::Frame {
+@@ -6063,7 +6093,7 @@ fn settings_frame() -> egui::Frame {
          .fill(theme::glass_panel(0.06))
          .stroke(egui::Stroke::new(1.0, theme::glass_panel(0.05)))
          .corner_radius(theme::panel_radius())
@@ -611,7 +681,7 @@ index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..979fc0754346884984e524b6682827d0
  }
  
  pub(super) fn settings_card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-@@ -6127,6 +6154,9 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
+@@ -6127,6 +6157,9 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
      if !filter_show(ui, &format!("{title} {}", desc.unwrap_or_default())) {
          return None;
      }
@@ -621,7 +691,7 @@ index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..979fc0754346884984e524b6682827d0
      let w = ui.available_width();
      // A control wider than its room (a long button label, in some languages) takes
      // more, as wide as it was last frame, so the text never runs under it.
-@@ -6161,6 +6191,56 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
+@@ -6161,6 +6194,59 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
      Some(row)
  }
  
@@ -658,11 +728,14 @@ index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..979fc0754346884984e524b6682827d0
 +    }
 +    let layout = egui::Layout::right_to_left(egui::Align::Center);
 +    // Under the text, what's wider than the row (two dropdowns) goes on a second line. The
-+    // point to spare: rounding mustn't break a line that fits.
++    // point to spare: rounding mustn't break a line that fits. Every line starts as tall as
++    // the room given, so that's one line's height, not all of them together, or the row
++    // would grow with each frame.
 +    let (at, layout) = if beside {
 +        (Rect::from_min_size(pos2(rect.right() - size.x, rect.center().y - size.y / 2.0), size), layout)
 +    } else {
-+        (Rect::from_min_size(pos2(rect.left(), top + text_h + 10.0), vec2((size.x + 1.0).min(w), size.y)), layout.with_main_wrap(true))
++        let line = if size.y < 50.0 { size.y } else { 36.0 };
++        (Rect::from_min_size(pos2(rect.left(), top + text_h + 10.0), vec2((size.x + 1.0).min(w), line)), layout.with_main_wrap(true))
 +    };
 +    let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(layout));
 +    control(&mut cui);
