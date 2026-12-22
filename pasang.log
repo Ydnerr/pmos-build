@@ -1,0 +1,180 @@
+Unable to find image 'alpine:edge' locally
+edge: Pulling from library/alpine
+392dbc42d61a: Pulling fs layer
+392dbc42d61a: Verifying Checksum
+392dbc42d61a: Download complete
+392dbc42d61a: Pull complete
+Digest: sha256:2dea97a48e36f00d50cb2bb9dda99384da355affd1e2041e85dcf20321d9cc83
+Status: Downloaded newer image for alpine:edge
+
+=== install-1
+wget https://github.com/Ydnerr/ytm-rs/releases/download/phone-0.5.0-beta1/ytm-rs-0.5.0_git20261222-r0.apk
+--- hasil
+Connecting to github.com (140.82.114.3:443)
+Connecting to release-assets.githubusercontent.com (185.199.111.133:443)
+saving to 'ytm-rs-0.5.0_git20261222-r0.apk'
+ytm-rs-0.5.0_git2026 100% |********************************| 21.6M  0:00:00 ETA
+'ytm-rs-0.5.0_git20261222-r0.apk' saved
+
+=== install-2
+sha256sum ytm-rs-0.5.0_git20261222-r0.apk
+--- hasil
+927509fcfc06de5804ea08c308321dbe284f31cf6184f6413a3527224714b647  ytm-rs-0.5.0_git20261222-r0.apk
+OK: sha256 sama dengan yang ditulis di README
+
+=== install-3
+sudo apk update
+--- hasil
+v3.25.0-1551-g56e7b14da21 [https://cdn.alpinelinux.org/edge/main]
+v3.25.0-1556-ga3a40588fca [https://cdn.alpinelinux.org/edge/community]
+OK: 28582 distinct packages available
+
+=== install-4
+sudo apk add --simulate --allow-untrusted ./ytm-rs-0.5.0_git20261222-r0.apk
+--- hasil
+(  1/193) Installing ca-certificates (20261020-r0)
+(  2/193) Installing gsettings-desktop-schemas (51.0-r0)
+(  3/193) Installing gmp (6.3.0-r4)
+(  4/193) Installing nettle (3.10.2-r0)
+...
+(191/193) Installing libxslt (1.1.45-r0)
+(192/193) Installing webkit2gtk-4.1 (2.54.4-r1)
+(193/193) Installing ytm-rs (0.5.0_git20261222-r0)
+OK: 823.8 MiB in 292 packages
+OK: --simulate tidak memasang apa pun
+  * If you need ICU with non-English locales and legacy charset support, install
+  * package icu-data-full.
+Executing shared-mime-info-2.4-r8.trigger
+Executing gdk-pixbuf-2.44.8-r0.trigger
+Executing gtk+3.0-3.24.52-r0.trigger
+OK: 823.8 MiB in 292 packages
+OK: terpasang
+
+=== install-6 (di layar HP)
+YTM_PHONE=1 ytm-rs
+dbus-daemon[121]: [session uid=1000 pid=121 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.0' (uid=1000 pid=123 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+** Message: 16:04:43.418: couldn't access control socket: /tmp/run/keyring/control: No such file or directory
+discover_other_daemon: 0dbus-daemon[121]: [session uid=1000 pid=121 pidfd=5] Successfully activated service 'org.freedesktop.secrets'
+dbus-daemon[121]: [session uid=1000 pid=121 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.2' (uid=1000 pid=123 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) dbus-daemon[121]: [error.core] [session uid=1000 pid=121 pidfd=5] Successfully activated service 'org.a11y.Bus'function snd_func_concat returned error: No such file or directory
+
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+tanpa YTM_PHONE:
+dbus-daemon[174]: [session uid=1000 pid=174 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.0' (uid=1000 pid=175 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+** Message: 16:05:10.701: couldn't access control socket: /tmp/run/keyring/control: No such file or directory
+discover_other_daemon: 0dbus-daemon[174]: [session uid=1000 pid=174 pidfd=5] Successfully activated service 'org.freedesktop.secrets'
+dbus-daemon[174]: [session uid=1000 pid=174 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.2' (uid=1000 pid=175 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+dbus-daemon[174]: [session uid=1000 pid=174 pidfd=5] Successfully activated service 'org.a11y.Bus'
+total 1568
+-rw-r--r--    1 hp       hp          846297 Dec 22 16:05 dengan-YTM_PHONE.png
+-rw-r--r--    1 hp       hp          752208 Dec 22 16:05 tanpa-YTM_PHONE.png
+-rw-r--r--    1 root     root          1778 Dec 22 16:04 weston.log
+
+=== install-7
+mkdir -p ~/.local/share/applications
+--- hasil
+
+=== install-8
+sed 's/^Exec=/Exec=env YTM_PHONE=1 /' /usr/share/applications/ytm-rs.desktop > ~/.local/share/applications/ytm-rs.desktop
+--- hasil
+[Desktop Entry]
+Type=Application
+Name=Aeri
+GenericName=Music Player
+Comment=Native YouTube Music client
+Exec=env YTM_PHONE=1 ytm-rs %u
+Icon=ytm-rs
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=youtube;yt;music;player;ytm-rs;
+StartupWMClass=ytm-rs
+MimeType=x-scheme-handler/ytm-rs;x-scheme-handler/aeri;
+OK: file .desktop sah
+
+=== if-something-is-wrong-1
+sudo mkdir -p /etc/alsa/conf.d
+--- hasil
+
+=== if-something-is-wrong-2
+sudo tee /etc/alsa/conf.d/50-rolex.conf > /dev/null <<'EOF'
+pcm.!default {
+	type plug
+	slave {
+		pcm "hw:0,0"
+		format S16_LE
+	}
+}
+ctl.!default {
+	type hw
+	card 0
+}
+EOF
+--- hasil
+pcm.!default {
+	type plug
+	slave {
+		pcm "hw:0,0"
+		format S16_LE
+	}
+}
+ctl.!default {
+	type hw
+	card 0
+}
+
+=== if-something-is-wrong-3
+cat ~/.local/share/ytm-rs/aeri.log
+--- hasil
+[2026-12-22T16:05:10Z INFO  ytm_rs::backdrop] backdrop: None
+[2026-12-22T16:05:10Z WARN  arboard::platform::linux] Tried to initialize the wayland data control protocol clipboard, but failed. Falling back to the X11 clipboard protocol. The error was: Unknown error while interacting with the clipboard: A required Wayland protocol (ext-data-control, or wlr-data-control version 1) is not supported by the compositor
+[2026-12-22T16:05:10Z WARN  egui_winit::clipboard] Failed to initialize arboard clipboard: Unknown error while interacting with the clipboard: X11 server connection timed out because it was unreachable
+[2026-12-22T16:05:10Z INFO  ytm_rs::i18n] language: en-US
+[2026-12-22T16:05:10Z INFO  ytm_rs] gl: llvmpipe (LLVM 23.1.7, 128 bits) (4.6 (Core Profile) Mesa 26.3.2, Mesa)
+
+=== update: pasang ulang
+OK: 823.8 MiB in 292 packages
+Executing glib-2.90.2-r0.trigger
+* No schema files found: removed existing output file.
+Executing desktop-file-utils-0.28-r0.trigger
+OK: 310.4 MiB in 99 packages
+OK: terhapus
+aeri.log
+aeri.prev.log
+history.db
+history.db-shm
+history.db-wal
+home.json
+thumbs
+ytmapi.json
+OK: setelan dan log user masih ada
+
+=== redmi-4a
+
+=== redmi-4a-1
+sudo cp -n /usr/bin/cheip-shell /usr/bin/cheip-shell.before
+--- hasil
+
+=== redmi-4a-2
+sudo install -m 755 cheip-shell-aarch64 /usr/bin/cheip-shell
+--- hasil
+OK: shell baru di tempatnya
+
+=== redmi-4a-4
+sudo install -m 755 /usr/bin/cheip-shell.before /usr/bin/cheip-shell
+--- hasil
+OK: balik ke yang lama
+SEMUA OK
