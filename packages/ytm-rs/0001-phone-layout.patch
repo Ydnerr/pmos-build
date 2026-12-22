@@ -11,19 +11,60 @@ decides it anywhere), and while the window is narrower than 700 points:
 - tabs along the bottom (Home, Explore, Library, Settings) instead of the
   sidebar, under a song row with play and next;
 - in Now playing, the same room holds the seek line, the transport, and
-  Lyrics, Up next and Related, which the header brought out only under a
-  pointer;
+  Cover, Lyrics, Up next and Related. The header brought these out only
+  under a pointer, and had the cover just as Lyrics tapped again. A phone
+  opens Now playing on the cover until another one is picked;
 - an album's cover goes over its title, the search row keeps Back and
-  Refresh only, and its suggestions take the window's width.
+  Refresh only, and its suggestions take the window's width;
+- in Settings, a control that has no room beside its text goes on a line
+  under it instead of over it, the text is never cut short, and the
+  categories of no use there (mini player, app icon, Discord, keyboard
+  shortcuts) are left out.
 
-On any phone's shell: no title bar and no least size, since the shell
-decides both, and a frame at least every second, because the shell drops
-the picture of a window it hides and doesn't say when it shows it again.
+On any phone's shell:
+
+- no title bar and no least size, since the shell decides both;
+- a frame at least every second, because the shell drops the picture of a
+  window it hides and doesn't say when it shows it again;
+- what only moves along with the music (the progress line, the playing
+  song's bars, the words of the lyrics) is drawn 10 to 20 times a second
+  instead of 30 to 60. Each frame lays the whole page out again, and the
+  phone got warm of it;
+- the phone's Back. The shell sends Alt+Left all at one stroke, and the
+  check here is for an Alt that's still held when the frame looks, so
+  nothing came of it. It goes a step at a time: the box being typed in, an
+  open menu or dialog, a category of Settings, a page. On the first page the
+  app asks to be minimized, which for the phone is its home.
 
 Nothing changes on other desktops.
 
 Base: grapedjuice/ytm-rs 64013465633b47a5571377937e301a7be4128304
 
+diff --git a/locales/en-US/player.ftl b/locales/en-US/player.ftl
+index 12085ae1e96879304199598acc564a11a6bf1ae3..f224dbc3804f945aa331cdd86978ee40d80a0cdc 100644
+--- a/locales/en-US/player.ftl
++++ b/locales/en-US/player.ftl
+@@ -22,6 +22,8 @@ player-most-replayed = Most replayed
+ # The time tip over the progress line, at that graph's highest part. { $time } is like 0:58.
+ player-most-replayed-at = Most replayed · { $time }
+ player-related = Related
++# On a phone, the button beside Lyrics, Up next and Related that shows the song's cover.
++player-cover = Cover
+ player-loading-related = Loading related…
+ player-no-related = Nothing related for this song
+ player-related-load-failed = Couldn't load related music
+diff --git a/locales/id-ID/player.ftl b/locales/id-ID/player.ftl
+index b63007638935a1ef4ad7d28287f8ac9b8ab39a17..a5050f9895f9820dbcc32e07fff928cc574c4a1b 100644
+--- a/locales/id-ID/player.ftl
++++ b/locales/id-ID/player.ftl
+@@ -16,6 +16,7 @@ player-fit-video = Sesuaikan dengan layar
+ player-fill-video = Penuhi layar
+ player-comments = Komentar
+ player-related = Terkait
++player-cover = Sampul
+ player-loading-related = Memuat yang terkait…
+ player-no-related = Tidak ada yang terkait untuk lagu ini
+ player-related-load-failed = Tidak dapat memuat musik terkait
 diff --git a/src/main.rs b/src/main.rs
 index 4ffbbf8bc2c2fcbf1b88c977e4f7705f2dfba90f..9a5e3bfe52647cfae0352acfb8f2141f1116d210 100644
 --- a/src/main.rs
@@ -64,10 +105,10 @@ index 4ffbbf8bc2c2fcbf1b88c977e4f7705f2dfba90f..9a5e3bfe52647cfae0352acfb8f2141f
          persistence_path: Some(data_dir().join("app.ron")),
 diff --git a/src/phone.rs b/src/phone.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..76a0a392fa5aad5c717139419c0424c207fcb88b
+index 0000000000000000000000000000000000000000..6a0275ee08c546e7e3cc7a0565d75d0a2447331b
 --- /dev/null
 +++ b/src/phone.rs
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,121 @@
 +//! Phones (Cheip OS and other Linux phone shells): one small window, always the whole
 +//! screen, no title bar, a finger instead of a pointer. The pages are the desktop's. What
 +//! changes is around them: tabs along the bottom instead of the sidebar, and a player bar
@@ -116,6 +157,41 @@ index 0000000000000000000000000000000000000000..76a0a392fa5aad5c717139419c0424c2
 +    IS_NARROW.load(Ordering::Relaxed)
 +}
 +
++/// The time to the next frame of what only moves along with the music: the progress line,
++/// the playing song's bars, the lyrics' words. `gap` on a computer, at least `phone` on a
++/// phone. A frame lays the whole page out again, and 30 to 60 a second for as long as the
++/// music plays kept a phone's processor busy and the phone warm.
++pub fn gap(gap: Duration, phone: Duration) -> Duration {
++    if on() { gap.max(phone) } else { gap }
++}
++
++/// Back was pressed, and nothing open on the page took it.
++static BACK: AtomicBool = AtomicBool::new(false);
++
++/// Takes the phone's Back out of `events`: whether it was pressed. Cheip OS sends it as
++/// browsers know it, Alt+←, all at one stroke. Alt is up again by the time a frame looks
++/// at what's held, so each key's own modifiers tell it.
++pub fn take_back(events: &mut Vec<egui::Event>) -> bool {
++    let mut pressed = false;
++    events.retain(|e| {
++        let egui::Event::Key { key, pressed: down, repeat, modifiers, .. } = e else { return true };
++        let back = *key == egui::Key::BrowserBack || (*key == egui::Key::ArrowLeft && modifiers.alt);
++        pressed |= back && *down && !*repeat;
++        !back
++    });
++    pressed
++}
++
++/// Back goes to the page, not to something open on it.
++pub fn page_back() {
++    BACK.store(true, Ordering::Relaxed);
++}
++
++/// Whether the page is to go back, said once.
++pub fn goes_back() -> bool {
++    BACK.swap(false, Ordering::Relaxed)
++}
++
 +/// The full window's least size here.
 +pub fn min_size() -> [f32; 2] {
 +    if on() { MIN_SIZE } else { crate::MIN_SIZE }
@@ -123,7 +199,8 @@ index 0000000000000000000000000000000000000000..76a0a392fa5aad5c717139419c0424c2
 +
 +#[cfg(test)]
 +mod tests {
-+    use super::decide;
++    use super::{decide, take_back};
++    use egui::{Event, Key, Modifiers};
 +
 +    #[test]
 +    fn a_phone_is_known_by_its_desktop_or_the_override() {
@@ -135,7 +212,38 @@ index 0000000000000000000000000000000000000000..76a0a392fa5aad5c717139419c0424c2
 +        assert!(!decide(Some("0"), "cheip"));
 +        assert!(decide(Some(""), "cheip"));
 +    }
++
++    fn key(key: Key, pressed: bool, modifiers: Modifiers) -> Event {
++        Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }
++    }
++
++    #[test]
++    fn back_is_heard_though_alt_is_up_again() {
++        // As it comes in one frame: the arrow down and up while Alt is held, then a letter.
++        let mut events = vec![key(Key::ArrowLeft, true, Modifiers::ALT), key(Key::ArrowLeft, false, Modifiers::ALT), key(Key::A, true, Modifiers::NONE)];
++        assert!(take_back(&mut events));
++        assert_eq!(events, vec![key(Key::A, true, Modifiers::NONE)]);
++        // An arrow by itself seeks, and stays.
++        let mut events = vec![key(Key::ArrowLeft, true, Modifiers::NONE)];
++        assert!(!take_back(&mut events));
++        assert_eq!(events.len(), 1);
++        assert!(take_back(&mut vec![key(Key::BrowserBack, true, Modifiers::NONE)]));
++    }
 +}
+diff --git a/src/ui/actions.rs b/src/ui/actions.rs
+index d605893e636627192dd0e766e78bf154c6afa9f3..e7b2fafe1c49c45b080c218180e3374724b8d72c 100644
+--- a/src/ui/actions.rs
++++ b/src/ui/actions.rs
+@@ -829,6 +829,9 @@ impl App {
+         if back {
+             self.nav_back(ctx);
+         }
++        if crate::phone::goes_back() {
++            self.phone_back(ctx);
++        }
+         if fwd {
+             self.nav_forward();
+         }
 diff --git a/src/ui/mini.rs b/src/ui/mini.rs
 index 2ea799505f32444f2a4eebce8f7ee1d5350f33d8..36ad14e4de8fa574228b9c8613aa0a37260d11f5 100644
 --- a/src/ui/mini.rs
@@ -177,10 +285,42 @@ index 2ea799505f32444f2a4eebce8f7ee1d5350f33d8..36ad14e4de8fa574228b9c8613aa0a37
          self.limits_scale = Some(ctx.pixels_per_point());
      }
 diff --git a/src/ui/mod.rs b/src/ui/mod.rs
-index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a85303a20 100644
+index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..ab5ca715446c3e186470b3738215a7fa38e22238 100644
 --- a/src/ui/mod.rs
 +++ b/src/ui/mod.rs
-@@ -2335,6 +2335,9 @@ impl App {
+@@ -1752,7 +1752,8 @@ impl App {
+             wheel: wheel::Glide::default(),
+             autoscroll: autoscroll::Autoscroll::default(),
+             np_open: false,
+-            np_tab: if get("np_art").is_some_and(|v| v == "1") { NpTab::Art } else { NpTab::Lyrics },
++            // A phone shows one or the other: the cover, until something else is picked.
++            np_tab: if get("np_art").map_or(crate::phone::on(), |v| v == "1") { NpTab::Art } else { NpTab::Lyrics },
+             related: Default::default(),
+             queue_open: get("queue_open").is_some_and(|v| v == "1"),
+             suggested: Default::default(),
+@@ -2011,6 +2012,21 @@ impl App {
+         }
+     }
+ 
++    /// A phone's Back: a step back in Settings, whose categories are pages there, then as
++    /// everywhere, and from the first page out of the app, where the music goes on.
++    fn phone_back(&mut self, ctx: &egui::Context) {
++        let settings = self.settings_open && !self.np_open && !self.fullscreen && crate::phone::narrow();
++        if settings && !self.settings_query.is_empty() {
++            self.settings_query.clear();
++        } else if settings && self.settings_page {
++            self.settings_page = false;
++        } else if self.fullscreen || self.np_open || self.settings_open || self.search_all_shown().is_some() || !self.back.is_empty() {
++            self.nav_back(ctx);
++        } else {
++            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
++        }
++    }
++
+     fn nav_forward(&mut self) {
+         if let Some(p) = self.forward.pop() {
+             self.back.push(std::mem::replace(&mut self.page, p));
+@@ -2335,6 +2351,9 @@ impl App {
      }
  
      fn bar_height(&self) -> f32 {
@@ -190,7 +330,16 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a
          let c = &self.look().chrome;
          if c.player_bar == crate::preset::PlayerBar::Floating { c.bar_height + c.bar_margin[1] } else { c.bar_height }
      }
-@@ -2845,6 +2848,8 @@ impl eframe::App for App {
+@@ -2805,7 +2824,7 @@ impl eframe::App for App {
+             // The progress line and the time glide with the extrapolated position
+             // (`position_smooth`), which needs a frame to show each step: at 4 fps it stepped.
+             // A line a few pixels a second needs no more than the now-playing view's 30.
+-            pace::repaint_after(ctx, Duration::from_millis(33));
++            pace::repaint_after(ctx, crate::phone::gap(Duration::from_millis(33), Duration::from_millis(100)));
+         } else if self.buffering {
+             ctx.request_repaint_after(Duration::from_millis(250));
+         }
+@@ -2845,6 +2864,8 @@ impl eframe::App for App {
          }
          self.sync_spectrum();
          let screen = ctx.content_rect();
@@ -199,7 +348,7 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a
  
          self.sync_look();
          self.art_blend = self.art_blend_at(now);
-@@ -2981,12 +2986,13 @@ impl eframe::App for App {
+@@ -2981,12 +3002,13 @@ impl eframe::App for App {
              bar
          });
          // The sidebar goes down beside a floating bar: the bar's panel comes after it then.
@@ -215,7 +364,7 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a
              let bar_alpha = app_style.bar_alpha.clamp(0.0, 1.0);
              let frame = if floating {
                  let [x, y] = look.chrome.bar_margin;
-@@ -3058,7 +3064,8 @@ impl eframe::App for App {
+@@ -3058,7 +3080,8 @@ impl eframe::App for App {
              let full_side = shell::sidebar_w(self, &ctx);
              let collapse = shell::sidebar_collapse(self, &ctx);
              let side_w = full_side - (full_side - shell::rail_w(self)) * collapse;
@@ -225,7 +374,7 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a
                  .exact_size(side_w)
                  .frame(side_frame)
                  .show_separator_line(false)
-@@ -3072,14 +3079,14 @@ impl eframe::App for App {
+@@ -3072,14 +3095,14 @@ impl eframe::App for App {
                          shell::vgradient(ui.painter(), band, Color32::TRANSPARENT, shell::base_color(self));
                      }
                      shell::sidebar(self, ui)
@@ -244,7 +393,7 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a
                  let [x, y] = look.chrome.bar_margin;
                  let r = egui::Panel::bottom("player").resizable(false)
                      .exact_size(self.bar_height())
-@@ -3088,9 +3095,9 @@ impl eframe::App for App {
+@@ -3088,9 +3111,9 @@ impl eframe::App for App {
                      .show(ui, |ui| ui.max_rect())
                      .inner;
                  // Now playing covers the sidebar: as it opens, the bar goes where it is without one.
@@ -256,7 +405,7 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a
              }
              let q = theme::anim_bool(&ctx, "queue-drawer", self.queue_open && !self.np_open, 0.25).min(1.0);
              if q > 0.01 && screen.width() < 1000.0 {
-@@ -3124,7 +3131,7 @@ impl eframe::App for App {
+@@ -3124,7 +3147,7 @@ impl eframe::App for App {
              }
              let sheet = app_style.sheet.map_or((Color32::TRANSPARENT, 0), |[a, r]| (theme::glass(a), r as u8));
              let _content = egui::CentralPanel::default()
@@ -265,7 +414,7 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a
                  .show(ui, |ui| {
                      let glass = crate::shader::glass_ready() && !light;
                      let under_top = glass && app_style.glass.top_bar.is_some();
-@@ -3160,8 +3167,8 @@ impl eframe::App for App {
+@@ -3160,8 +3183,8 @@ impl eframe::App for App {
                      shell::top_bar(self, &mut row)
                  });
              #[cfg(target_os = "macos")]
@@ -276,7 +425,30 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a
                  let r = titlebar::sidebar_button_rect(&ctx, open_right, _content.inner, collapse);
                  shell::macos_sidebar_button(self, ui, r);
              }
-@@ -3744,7 +3751,7 @@ fn fit_window_to_monitor(ctx: &egui::Context) {
+@@ -3241,6 +3264,22 @@ impl eframe::App for App {
+     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+         self.zoom = ctx.zoom_factor();
+         dev::dev_script(ctx, raw);
++        if crate::phone::on() && crate::phone::take_back(&mut raw.events) {
++            let open = self.dialog.is_some()
++                || !self.download_confirmations.is_empty()
++                || self.palette.is_open()
++                || egui::Popup::is_any_open(ctx)
++                || ctx.memory(|m| m.top_modal_layer()).is_some();
++            if let Some(id) = ctx.memory(|m| m.focused()).filter(|_| ctx.text_edit_focused()) {
++                // The box being typed in first, and the phone's keyboard goes with it.
++                ctx.memory_mut(|m| m.surrender_focus(id));
++            } else if open {
++                // A menu or dialog closes on Esc.
++                raw.events.extend([true, false].map(|pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }));
++            } else {
++                crate::phone::page_back();
++            }
++        }
+         if self.focus_mini_active
+             && raw.events.iter().any(|e| matches!(e, egui::Event::PointerButton { pressed: true, .. }))
+         {
+@@ -3744,7 +3783,7 @@ fn fit_window_to_monitor(ctx: &egui::Context) {
      ctx.data_mut(|d| d.insert_temp(done, true));
      // A saved size below the minimum (closed while minimized saves a tiny one, which
      // eframe restores as-is) would open a window too small to see: start over centred.
@@ -286,7 +458,7 @@ index 0474c29b66236e1672d0c7928c23dadf7ce64ccc..11010324cfb654b7623100d6d9b3490a
          // On its own monitor, which on a second one doesn't start at the desktop's (0, 0).
          // Only Windows says where that is; elsewhere the monitor's size from there.
 diff --git a/src/ui/nowplaying.rs b/src/ui/nowplaying.rs
-index f5353473ae937dbaaa1325db201e9116b308ba3c..66f1a90768d24ecb2c473ddb030566ba3dc4804b 100644
+index f5353473ae937dbaaa1325db201e9116b308ba3c..b432f296434fabf9e609d1416e41d7be0d5ab163 100644
 --- a/src/ui/nowplaying.rs
 +++ b/src/ui/nowplaying.rs
 @@ -86,7 +86,7 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
@@ -298,6 +470,15 @@ index f5353473ae937dbaaa1325db201e9116b308ba3c..66f1a90768d24ecb2c473ddb030566ba
              let area = rect.shrink2(vec2(pad_x, pad_y));
              let behind = behind_panel(app, ui.ctx(), area, now);
              backdrop(app, ui, sheet, shown, now, behind);
+@@ -259,7 +259,7 @@ fn backdrop(app: &mut App, ui: &mut Ui, rect: Rect, clip: Rect, now: f64, behind
+         visualizer(app, &painter, rect);
+         // The bars change every ~21 ms: 30 fps, like the animated layer, without drawing
+         // Now playing at the screen's full rate.
+-        ctx.request_repaint_after(std::time::Duration::from_millis(33));
++        ctx.request_repaint_after(crate::phone::gap(std::time::Duration::from_millis(33), std::time::Duration::from_millis(66)));
+     }
+ }
+ 
 @@ -430,6 +430,10 @@ fn classic_header(app: &mut App, ui: &mut Ui, header: Rect, heard: &crate::model
          ui.add_space(super::titlebar::right_gap(ui.ctx(), ui.max_rect(), 0.0));
          let menu_right = ui.cursor().right();
@@ -309,8 +490,26 @@ index f5353473ae937dbaaa1325db201e9116b308ba3c..66f1a90768d24ecb2c473ddb030566ba
          // Just the ⋯ menu until the pointer comes near it; then Lyrics, Up next and full
          // screen slide out to its left, and stay while one of them has keyboard focus.
          // Their full width and whether one has focus, from the last frame they showed.
+@@ -1403,7 +1407,7 @@ fn cover_column(app: &mut App, ui: &mut Ui, col: Rect, track: &crate::model::Tra
+             app.record_angle = (app.record_angle + dt * std::f64::consts::TAU / cs.spin_secs.max(4.0) as f64) % std::f64::consts::TAU;
+             // At the usual 30 fps a huge disc's edge visibly steps, and paused nothing would draw it at all.
+             if !app.window_hidden {
+-                super::pace::repaint_after(ui.ctx(), std::time::Duration::from_millis(16));
++                super::pace::repaint_after(ui.ctx(), crate::phone::gap(std::time::Duration::from_millis(16), std::time::Duration::from_millis(50)));
+             }
+         }
+         let angle = if cs.shape == Shape::Record { app.record_angle as f32 } else { 0.0 };
+@@ -2431,7 +2435,7 @@ fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now
+             ui.ctx().request_repaint();
+         } else {
+             // Smooth, without following a fast monitor: frame rate is the main CPU and GPU cost.
+-            super::pace::repaint_after(ui.ctx(), std::time::Duration::from_millis(16));
++            super::pace::repaint_after(ui.ctx(), crate::phone::gap(std::time::Duration::from_millis(16), std::time::Duration::from_millis(50)));
+         }
+     }
+     // The extension's `.autoscroll-resume-button` (YouTube Music's rem is 10 px): a frosted
 diff --git a/src/ui/pages.rs b/src/ui/pages.rs
-index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..88ec301fc9356b10d4c95ea9eba803787e063e8b 100644
+index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..41dedf4b3d561ea0301e9fdbb63ec277bdea6e07 100644
 --- a/src/ui/pages.rs
 +++ b/src/ui/pages.rs
 @@ -1620,8 +1620,10 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
@@ -371,8 +570,189 @@ index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..88ec301fc9356b10d4c95ea9eba80378
      let numbers: Vec<String> = [
          a.subscribers.map(|s| crate::tr!("status-subscribers", count = s, shown = crate::i18n::count(s))),
          a.monthly_audience.map(|m| crate::tr!("status-monthly-audience", count = m, shown = crate::i18n::count(m))),
+@@ -2435,6 +2442,12 @@ impl SettingsTab {
+         ]
+     }
+ 
++    /// Whether it's of any use here. A phone has no keyboard for shortcuts, one window only,
++    /// no taskbar to show the app's icon in, and no Discord running beside the app.
++    fn here(self) -> bool {
++        !crate::phone::on() || !matches!(self, Self::Mini | Self::AppIcon | Self::Discord | Self::Shortcuts)
++    }
++
+     pub(super) fn label(self) -> &'static str {
+         match self {
+             Self::Playback => tr!("settings-playback"),
+@@ -2753,12 +2766,12 @@ fn settings_body(app: &mut App, ui: &mut Ui, rect: Rect) {
+     column.set_clip_rect(rect.intersect(ui.clip_rect()));
+     area.show_viewport(&mut column, |ui, viewport| {
+         let w = ui.available_width();
+-        let col = (w - 48.0).clamp(0.0, SETTINGS_COLUMN);
++        let col = (w - if crate::phone::narrow() { 24.0 } else { 48.0 }).clamp(0.0, SETTINGS_COLUMN);
+         let side = ((w - col) / 2.0).min(127.0) as i8;
+         egui::Frame::new().inner_margin(egui::Margin { left: side, right: side, top: 0, bottom: 0 }).show(ui, |ui| {
+             ui.set_width(col);
+             if filtering() {
+-                for tab in SettingsTab::ALL {
++                for tab in SettingsTab::ALL.into_iter().filter(|t| t.here()) {
+                     FILTER.with_borrow_mut(|f| f.tab = tab.label());
+                     settings_tab(app, ui, tab);
+                 }
+@@ -2895,7 +2908,7 @@ fn settings_nav(app: &mut App, ui: &mut Ui, chevrons: bool) {
+         for (i, (group, tabs)) in SettingsTab::groups().into_iter().enumerate() {
+             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), if i == 0 { 24.0 } else { 34.0 }), Sense::hover());
+             ui.painter().text(pos2(rect.left() + 10.0, rect.bottom() - 7.0), Align2::LEFT_BOTTOM, group, theme::semibold(12.0), theme::text_faint());
+-            for &tab in tabs {
++            for &tab in tabs.iter().filter(|t| t.here()) {
+                 let selected = !chevrons && !filtering() && tab == app.settings_tab;
+                 if settings_nav_row(ui, tab, selected, chevrons, accent).clicked() {
+                     pick = Some(tab);
+@@ -3528,12 +3541,15 @@ fn settings_sound(app: &mut App, ui: &mut Ui) {
+         setting_row(ui, tr!("settings-output-device"), Some(desc), |ui| {
+             play_on_picker(app, ui);
+         });
+-        divider(ui);
+-        setting_row(ui, tr!("settings-pinned-devices"), Some(tr!("settings-pinned-devices-desc")), |ui| {
+-            pinned_device_picker(app, ui, Slot::A);
+-            ui.add_space(8.0);
+-            pinned_device_picker(app, ui, Slot::B);
+-        });
++        // For a keyboard shortcut to switch between, which a phone hasn't got.
++        if !crate::phone::on() {
++            divider(ui);
++            setting_row(ui, tr!("settings-pinned-devices"), Some(tr!("settings-pinned-devices-desc")), |ui| {
++                pinned_device_picker(app, ui, Slot::A);
++                ui.add_space(8.0);
++                pinned_device_picker(app, ui, Slot::B);
++            });
++        }
+         divider(ui);
+         let label = tr!("settings-local-network");
+         setting_row(ui, label, Some(tr!("settings-local-network-desc")), |ui| {
+@@ -3944,7 +3960,8 @@ fn settings_lyrics(app: &mut App, ui: &mut Ui) {
+         let mut netease_enabled = false;
+         for (i, entry) in app.lyric_prefs.order.iter_mut().enumerate() {
+             let (p, on) = *entry;
+-            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
++            let phone = crate::phone::narrow();
++            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), if phone { 46.0 } else { 34.0 }), Sense::hover());
+             let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
+             let mut enabled = on;
+             let toggle = toggle(&mut row, &mut enabled, p.name());
+@@ -3960,8 +3977,17 @@ fn settings_lyrics(app: &mut App, ui: &mut Ui) {
+             }
+             row.add_space(10.0);
+             let kind = super::nowplaying::sync_label(p.sync());
+-            row.label(egui::RichText::new(p.name()).font(theme::semibold(13.5)).color(if on { theme::text() } else { theme::text_dim() }));
+-            row.label(egui::RichText::new(kind).font(theme::regular(12.0)).color(theme::text_dim()));
++            let color = if on { theme::text() } else { theme::text_dim() };
++            if phone {
++                // One under the other: beside it the kind ran under the arrows.
++                let (x, y) = (row.cursor().left(), rect.center().y);
++                let room = rect.right() - 92.0 - x;
++                widgets::text_at(&row, pos2(x, y - 18.0), p.name(), theme::semibold(13.5), color, room);
++                widgets::text_at(&row, pos2(x, y + 1.0), kind, theme::regular(12.0), theme::text_dim(), room);
++            } else {
++                row.label(egui::RichText::new(p.name()).font(theme::semibold(13.5)).color(color));
++                row.label(egui::RichText::new(kind).font(theme::regular(12.0)).color(theme::text_dim()));
++            }
+             row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                 if ui.add_enabled(i + 1 < n, egui::Button::new("↓").min_size(vec2(28.0, 24.0))).on_hover_text(tr!("settings-lower")).clicked() {
+                     swap = Some((i, i + 1));
+@@ -4436,7 +4462,11 @@ fn settings_home(app: &mut App, ui: &mut Ui) {
+             }
+             let w = ui.available_width();
+             let base = widgets::ui_base();
+-            let g = widgets::galley_based(ui, text, theme::regular(13.0), theme::text_dim(), w, base);
++            let g = if crate::phone::narrow() {
++                widgets::galley_wrapped_based(ui, text, theme::regular(13.0), theme::text_dim(), w, usize::MAX, base)
++            } else {
++                widgets::galley_based(ui, text, theme::regular(13.0), theme::text_dim(), w, base)
++            };
+             let (rect, _) = ui.allocate_exact_size(vec2(w, (g.size().y + 26.0).max(58.0)), Sense::hover());
+             let x = if base.is_some() { rect.right() - g.size().x } else { rect.left() };
+             ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, theme::text_dim());
+@@ -6063,7 +6093,7 @@ fn settings_frame() -> egui::Frame {
+         .fill(theme::glass_panel(0.06))
+         .stroke(egui::Stroke::new(1.0, theme::glass_panel(0.05)))
+         .corner_radius(theme::panel_radius())
+-        .inner_margin(egui::Margin::symmetric(20, 6))
++        .inner_margin(egui::Margin::symmetric(if crate::phone::narrow() { 16 } else { 20 }, 6))
+ }
+ 
+ pub(super) fn settings_card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+@@ -6127,6 +6157,9 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
+     if !filter_show(ui, &format!("{title} {}", desc.unwrap_or_default())) {
+         return None;
+     }
++    if crate::phone::narrow() {
++        return Some(setting_row_phone(ui, title, desc, control));
++    }
+     let w = ui.available_width();
+     // A control wider than its room (a long button label, in some languages) takes
+     // more, as wide as it was last frame, so the text never runs under it.
+@@ -6161,6 +6194,59 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
+     Some(row)
+ }
+ 
++/// A settings row on a phone, where text and control seldom fit side by side: a switch or
++/// a short button stays beside the text, anything wider has a line of its own under it.
++/// The text is never cut short, as a finger has no hover to read the rest with.
++fn setting_row_phone(ui: &mut Ui, title: &str, desc: Option<&str>, control: impl FnOnce(&mut Ui)) -> egui::Response {
++    const GAP: f32 = 14.0;
++    const PAD: f32 = 13.0;
++    /// The least the text keeps beside a control.
++    const TEXT: f32 = 150.0;
++    let w = ui.available_width();
++    // The control's size when it was last drawn. Not drawn yet, it gets the whole line, to
++    // see how much of it it takes, and the row is laid out again before it's shown.
++    let drawn = ui.scope_id().with(("setting-control", title));
++    let known = ui.data(|d| d.get_temp::<Vec2>(drawn));
++    let size = known.unwrap_or(vec2(w, 26.0));
++    let beside = size.x + GAP + TEXT <= w;
++    let text_w = if beside && size.x > 0.0 { w - size.x - GAP } else { w };
++    let base = widgets::ui_base();
++    let title_g = widgets::galley_wrapped_based(ui, title, theme::semibold(14.5), theme::text(), text_w, usize::MAX, base);
++    let desc_g = desc.map(|d| widgets::galley_wrapped_based(ui, d, theme::regular(12.5), theme::text_dim(), text_w, usize::MAX, base));
++    let text_h = title_g.size().y + desc_g.as_ref().map_or(0.0, |g| g.size().y + 3.0);
++    let h = if beside { text_h.max(size.y) } else { text_h + 10.0 + size.y };
++    let (rect, row) = ui.allocate_exact_size(vec2(w, (h + 2.0 * PAD).max(54.0)), Sense::hover());
++    let fade = if ui.is_enabled() { 1.0 } else { 0.45 };
++    let top = if beside { rect.center().y - text_h / 2.0 } else { rect.top() + PAD };
++    // In a right-to-left language, the text starts at the right of its column.
++    let x = |g: &egui::Galley| if base.is_some() { rect.left() + text_w - g.size().x } else { rect.left() };
++    let desc_top = top + title_g.size().y + 3.0;
++    ui.painter().galley(pos2(x(&title_g), top), title_g, theme::with_alpha(theme::text(), fade));
++    if let Some(g) = desc_g {
++        ui.painter().galley(pos2(x(&g), desc_top), g, theme::with_alpha(theme::text_dim(), fade));
++    }
++    let layout = egui::Layout::right_to_left(egui::Align::Center);
++    // Under the text, what's wider than the row (two dropdowns) goes on a second line. The
++    // point to spare: rounding mustn't break a line that fits. Every line starts as tall as
++    // the room given, so that's one line's height, not all of them together, or the row
++    // would grow with each frame.
++    let (at, layout) = if beside {
++        (Rect::from_min_size(pos2(rect.right() - size.x, rect.center().y - size.y / 2.0), size), layout)
++    } else {
++        let line = if size.y < 50.0 { size.y } else { 36.0 };
++        (Rect::from_min_size(pos2(rect.left(), top + text_h + 10.0), vec2((size.x + 1.0).min(w), line)), layout.with_main_wrap(true))
++    };
++    let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(layout));
++    control(&mut cui);
++    let used = cui.min_rect().size();
++    if known.is_none() || used.x > size.x + 0.5 || used.y > size.y + 0.5 {
++        ui.data_mut(|d| d.insert_temp(drawn, if known.is_none() { used } else { used.max(size) }));
++        ui.ctx().request_discard("a settings row's control, measured");
++        ui.ctx().request_repaint();
++    }
++    row
++}
++
+ pub(super) fn divider(ui: &mut Ui) {
+     // A search has rows left out: each one it shows draws its own.
+     if !filtering() {
 diff --git a/src/ui/shell.rs b/src/ui/shell.rs
-index 53ee1de54965a44b0f777b3e349a700b7779b762..e5b86035a722cc7e2989f7c67b03849ae5a7d96a 100644
+index 53ee1de54965a44b0f777b3e349a700b7779b762..e11ff6a6fe28490c5051d8aa5d816fa47db98b44 100644
 --- a/src/ui/shell.rs
 +++ b/src/ui/shell.rs
 @@ -1287,7 +1287,9 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) -> Rect {
@@ -420,7 +800,7 @@ index 53ee1de54965a44b0f777b3e349a700b7779b762..e5b86035a722cc7e2989f7c67b03849a
      let full = ui.max_rect();
      // A click on the bar's empty space opens Now playing, or closes it, as on the website.
      // Registered first, so everything on the bar keeps its own clicks.
-@@ -2982,6 +2989,183 @@ pub(super) fn volume_slider(app: &mut App, ui: &mut Ui, slider: Rect, salt: &str
+@@ -2982,6 +2989,185 @@ pub(super) fn volume_slider(app: &mut App, ui: &mut Ui, slider: Rect, salt: &str
      }
  }
  
@@ -580,8 +960,10 @@ index 53ee1de54965a44b0f777b3e349a700b7779b762..e5b86035a722cc7e2989f7c67b03849a
 +    if phone_button(ui, "repeat", pos2(x(4.0), cy), glyph, 18.0, crate::tr!("ui-repeat"), lit(repeats)) {
 +        app.queue.repeat = app.queue.repeat.next();
 +    }
-+    // What now playing shows. The one that's on, tapped again, leaves just the cover.
++    // What now playing shows. The one that's on, tapped again, leaves just the cover, as
++    // everywhere; here that has a name of its own too, or nobody would find it.
 +    let views = [
++        (crate::tr!("player-cover"), NpTab::Art, false),
 +        (crate::tr!("settings-lyrics"), NpTab::Lyrics, app.no_lyrics()),
 +        (crate::tr!("ui-up-next"), NpTab::UpNext, false),
 +        (crate::tr!("player-related"), NpTab::Related, false),
