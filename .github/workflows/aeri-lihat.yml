@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             cargo-home
@@ -31,6 +31,15 @@ jobs:
 
       - name: Build dan foto
         run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/aeri-lihat.sh
+
+      # juga kalau fotonya gagal: yang lama itu membangun library-nya
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            cargo-home
+            aeri-target
+          key: aeri-lihat-${{ github.run_id }}
 
       - name: Foto ke branch shots-aeri-coba
         if: always()

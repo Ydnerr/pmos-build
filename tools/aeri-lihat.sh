@@ -32,8 +32,9 @@ layar() { # nama, tinggi (titik), skala
 	weston --backend=headless --renderer=pixman --width=360 --height="$2" --scale="$3" --shell=kiosk --socket="$1" --idle-time=0 > "shots/weston-$1.log" 2>&1 &
 	sleep 3
 }
-foto() { # layar, nama, lama, YTM_SCRIPT
-	WAYLAND_DISPLAY=$1 YTM_DATA_DIR=/tmp/$2 YTM_SCRIPT=$4 timeout "$3" dbus-run-session -- /w/aeri-target/debug/ytm-rs > "shots/$2.log" 2>&1 || echo "$2: keluar $?"
+foto() { # layar, nama, lama, YTM_SCRIPT, lalu VAR=nilai
+	l=$1; n=$2; t=$3; s=$4; shift 4
+	env WAYLAND_DISPLAY="$l" YTM_DATA_DIR="/tmp/$n" YTM_SCRIPT="$s" "$@" timeout "$t" dbus-run-session -- /w/aeri-target/debug/ytm-rs > "shots/$n.log" 2>&1 || echo "$n: keluar $?"
 }
 # layar yang sangat tinggi: satu foto memuat satu kategori Settings dari atas sampai bawah
 layar tinggi 5200 1
@@ -44,5 +45,8 @@ done
 foto tinggi atur 140 "$s;$t:q"
 # ukuran HP yang sebenarnya, 720x1224
 layar hp 612 2
-foto hp hp 60 "16:s:hp-home;17:c:315,590;19:s:hp-settings;20:p:3;22:s:hp-lirik;23:p:0;25:s:hp-putar;26:q"
+# Back (k:BrowserBack): dari kategori ke daftar Settings, dari daftar ke Home
+foto hp hp 60 "16:s:hp-home;17:c:315,590;19:s:hp-settings;20:p:3;22:s:hp-lirik;23:k:BrowserBack;25:s:hp-back-1;26:k:BrowserBack;28:s:hp-back-2;29:q"
+# pemutar: Cover, Lyrics, Up next, lalu Back ke halaman
+foto hp pemutar 90 "45:s:hp-np-1;46:c:135,595;50:s:hp-np-2;51:c:225,595;54:s:hp-np-3;55:c:45,595;58:s:hp-np-4;59:k:BrowserBack;62:s:hp-np-5;63:q" YTM_SMOKE=tulus YTM_NOWPLAYING=1
 ls -l shots
