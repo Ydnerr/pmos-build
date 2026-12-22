@@ -6,8 +6,14 @@
 use servo::{PrefValue, Preferences, Servo, UserAgentPlatform};
 
 /// Around the field that is typed in Servo draws three points of black. A thinner
-/// line in blue, as elsewhere; what a site says about it goes first
-pub const LOOK: &str = ":focus-visible { outline: 2px solid #1a73e8; }";
+/// line in blue, as elsewhere; what a site says about it goes first.
+///
+/// A site without its scripts (plain.rs) is full of things that turn and shimmer
+/// until a script takes them away, and the phone would draw them for ever: once
+/// is enough. Not never, some texts are only there when they have faded in
+pub const LOOK: &str = ":focus-visible { outline: 2px solid #1a73e8; } \
+    :root[servo-scripts-off] *, :root[servo-scripts-off] ::before, :root[servo-scripts-off] ::after \
+    { animation-iteration-count: 1 !important; }";
 
 /// `desk`: a tablet, which gets the pages sites make for computers. Settings in
 /// CHEIP_SERVO_PREFS="layout_threads=1|user_agent=..." go over these

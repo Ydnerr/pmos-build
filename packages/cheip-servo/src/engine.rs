@@ -16,8 +16,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
+use content_security_policy::Destination;
 use euclid::Scale;
 use gleam::gl;
+use http::header::{self, HeaderMap, HeaderValue};
 use serde_json::{Value, json};
 use servo::user_contents::UserStyleSheet;
 use servo::{
@@ -1213,6 +1215,11 @@ impl WebViewDelegate for Engine {
         let unwanted = request.destination.is_script_like() && self.plain.holds(page);
         if unwanted || self.lite.get() && lite::blocked(host, page) {
             let nothing = WebResourceResponse::new(request.url.clone().into_url());
+            // a page waits for its frames for ever: these get an empty one
+            if matches!(request.destination, Destination::Frame | Destination::IFrame) {
+                let html = (header::CONTENT_TYPE, HeaderValue::from_static("text/html"));
+                return load.intercept(nothing.headers(HeaderMap::from_iter([html]))).finish();
+            }
             return load.intercept(nothing).cancel();
         }
         // each thing the page asks for is a little further along

@@ -205,6 +205,7 @@ cek("skrip jalan seperti biasa", m.js(hasil) == "Skrip jalan|1|false", m.js(hasi
 diminta_dulu = len(minta("/skrip.js"))
 m.suruh(scripts=False)
 cek("situs ini tanpa skrip", m.sampai(title="Skrip", scripts=False) and m.js(hasil) == "Tanpa skrip|0|true", m.js(hasil))
+cek("animasinya cuma sekali", m.js("getComputedStyle(document.querySelector('#hasil')).animationIterationCount") == "1")
 m.ketuk("#tombol")
 time.sleep(0.3)
 cek("tombolnya diam, skripnya tidak diunduh", m.js(hasil) == "Tanpa skrip|0|true" and len(minta("/skrip.js")) == diminta_dulu, m.js(hasil))

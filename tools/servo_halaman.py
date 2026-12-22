@@ -32,6 +32,7 @@ HALAMAN = {
     "/halaman.zip": halaman("Bukan berkas", "<p>Alamatnya .zip, isinya halaman.</p>"),
     "/kue": halaman("Kue", "<p>Kue disimpan.</p>"),
     "/iklan": halaman("Iklan", '<p>Ada iklan di sini.</p><div class=adsbygoogle style="height:90px;background:red"></div>'
+                               f'<iframe src="http://{JARINGAN_IKLAN[0]}:{PORT}/dua"></iframe>'
                                + "".join(f'<script src="http://{h}:{PORT}/iklan.js"></script>' for h in JARINGAN_IKLAN)),
     "/isian": halaman("Isian", """<p><input id=kolom placeholder=Ketik></p><p><input id=berkas type=file></p>
 <p><select id=pilih><option>Satu<option>Dua<optgroup label=Lain><option>Tiga<option disabled>Empat</optgroup></select></p>
@@ -44,6 +45,7 @@ HALAMAN = {
                       """<style>.petak{display:grid;grid-template-columns:1fr} .baris{display:flex} img{height:auto}
 .penuh{width:100%;max-width:640px} .paling{max-width:100%}</style>"""),
     "/skrip": halaman("Skrip", """<p id=hasil>Tanpa skrip</p><script>document.querySelector("#hasil").textContent = "Skrip jalan"</script><script src=/skrip.js></script>
+<style>@keyframes putar { to { opacity: .5 } } #hasil { animation: putar 1s infinite }</style>
 <noscript><p id=ganti>Ini gantinya.</p></noscript><p><button id=tombol onclick="document.querySelector('#hasil').textContent = 'Tombol jalan'">Tombol</button></p>"""),
     "/panjang": halaman("Panjang", "".join(f"<p>{i}. {KALIMAT}</p>" for i in range(1, 31))
                         + '<p><input id=bawah placeholder="Kolom paling bawah"></p>'),

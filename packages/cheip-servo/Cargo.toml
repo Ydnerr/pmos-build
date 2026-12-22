@@ -11,6 +11,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+content-security-policy = { workspace = true }
 euclid = { workspace = true }
 gleam = { workspace = true }
 http = { workspace = true }
