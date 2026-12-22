@@ -198,7 +198,7 @@ m.suruh(close=0)
 cek("tutup tab", m.sampai(title="Satu", cur=0) and len(m.keadaan["tabs"]) == 1, m.keadaan)
 
 # ---- situs tanpa skrip ----
-hasil = "document.querySelector('#hasil').textContent + '|' + (window.luar || 0) + '|' + (document.querySelector('noscript').offsetHeight > 0)"
+hasil = "document.querySelector('#hasil').textContent + '|' + (window.luar || 0) + '|' + !!(document.querySelector('#ganti') || {}).offsetHeight"
 m.suruh(go=f"{SITUS}/skrip")
 m.sampai(title="Skrip", scripts=True)
 cek("skrip jalan seperti biasa", m.js(hasil) == "Skrip jalan|1|false", m.js(hasil))

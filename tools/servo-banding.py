@@ -55,6 +55,18 @@ def memori(akar):
     return jumlah.get("Pss:", 0) // 1024, (jumlah.get("Pss_Anon:", 0) + jumlah.get("Pss_Shmem:", 0)) // 1024
 
 
+def cpu(akar):
+    """Detik CPU yang sudah dipakai mesin itu, semua inti dijumlah"""
+    jumlah = 0
+    for p in keluarga(akar):
+        try:
+            isi = open(f"/proc/{p}/stat").read().rsplit(")", 1)[1].split()
+            jumlah += int(isi[11]) + int(isi[12])
+        except OSError:
+            pass
+    return jumlah / os.sysconf("SC_CLK_TCK")
+
+
 def buka(nama, url):
     rumah = f"/tmp/rumah-{mesin}-{nama}"
     data = f"{rumah}/.local/share/cheip-web"
@@ -105,6 +117,7 @@ def coba(nama, url, jalan):
     kosong = memori(jalan.pid)
     s.sendall((json.dumps({"go": url}) + "\n").encode())
     kirim, selesai, judul, puncak = time.time(), None, "", 0
+    kerja = cpu(jalan.pid)
     while time.time() - kirim < 100 and (selesai is None or time.time() - selesai < 8):
         for m in baca():
             st = m.get("state")
@@ -114,7 +127,7 @@ def coba(nama, url, jalan):
         puncak = max(puncak, memori(jalan.pid)[1])
     pss, milik = memori(jalan.pid)
     lama = f"{selesai - kirim:5.1f} s" if selesai else "   ? s"
-    print(f"{mesin:7} {nama:10} {lama}  {pss:5} MB, miliknya {milik:4} MB (puncak {puncak}, kosong {kosong[1]})  {judul[:36]}", flush=True)
+    print(f"{mesin:7} {nama:10} {lama}  {pss:5} MB, miliknya {milik:4} MB (puncak {puncak}, kosong {kosong[1]}), CPU {cpu(jalan.pid) - kerja:4.1f} s  {judul[:36]}", flush=True)
     if servo:
         for apa, jawab in (({"js": LEBAR}, "js"), ({"shot": f"{foto}/{nama}.png"}, "shot"), ({"measure": 1}, "measured")):
             s.sendall((json.dumps(apa) + "\n").encode())
