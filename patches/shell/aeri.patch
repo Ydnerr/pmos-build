@@ -46,7 +46,8 @@ that one changes, check that this one still applies and run the tests
 (wl_linux_test.rs is the one for this).
 
 Base: cheipstudio-cmyk/cheip-os 41e5227 + nav-keys, qs-smooth,
-android-windows, android-home, linux-sandbox, dead-app-picture, kept-awake
+android-windows, android-home, linux-sandbox, dead-app-picture, kept-awake,
+ended-apps
 
 diff --git a/shell/src/bin/wltest.rs b/shell/src/bin/wltest.rs
 index 41dcbc344540195dd3a0ead2bd4043f84b098c8f..67f06309d9b6c973cab405eda70b0db006394269 100644
@@ -98,7 +99,7 @@ index a60e51dd5291b45f2c662433a75828ed57b585c8..28811935d226ab67ab96ae59ba853686
              "tuba" => ic.get_message_f(),
              "dialect" => ic.get_language_f(),
 diff --git a/shell/src/ctl_wl.rs b/shell/src/ctl_wl.rs
-index 33d6763ab15b3e97cfc0ea561b9bb87bc323e8c9..28bd56fc0cef184d95c5a49ae3a34d74b2405b49 100644
+index 1d120f4cc9f20c985c9a1d3e8d35555c461bf92d..03c4cdd43fa9a8c101caf3693a7af32f4cb77dd1 100644
 --- a/shell/src/ctl_wl.rs
 +++ b/shell/src/ctl_wl.rs
 @@ -429,7 +429,9 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
@@ -132,8 +133,8 @@ index 33d6763ab15b3e97cfc0ea561b9bb87bc323e8c9..28bd56fc0cef184d95c5a49ae3a34d74
 -static PIDS: std::sync::Mutex<Vec<(String, u32)>> = std::sync::Mutex::new(Vec::new());
 +pub(crate) static PIDS: std::sync::Mutex<Vec<(String, u32)>> = std::sync::Mutex::new(Vec::new());
  
- fn mem_available_mb() -> u64 {
-     std::fs::read_to_string("/proc/meminfo")
+ /// An app has ended. The system gives its process number to another program
+ /// sooner or later, and what the shell went on sending there (pause, go on,
 diff --git a/shell/src/linux_apps.rs b/shell/src/linux_apps.rs
 index 10e939b1842035b4a4c03e43ce9dad1438b1fc3e..6fc51c7e5106459e20774b82d773756b98da3688 100644
 --- a/shell/src/linux_apps.rs
