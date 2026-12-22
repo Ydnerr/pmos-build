@@ -8,6 +8,7 @@ tanpa swap. Foto dan rincian memori hanya dari cheip-servo.
 """
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -65,6 +66,19 @@ def cpu(akar):
         except OSError:
             pass
     return jumlah / os.sysconf("SC_CLK_TCK")
+
+
+def utas(pid):
+    """Detik CPU per nama thread. Thread yang sudah selesai tidak kelihatan lagi"""
+    jumlah = {}
+    for t in os.listdir(f"/proc/{pid}/task"):
+        try:
+            nama, isi = open(f"/proc/{pid}/task/{t}/stat").read().split("(", 1)[1].rsplit(")", 1)
+        except OSError:
+            continue
+        nama, isi = re.sub(r"[#:-]*\d+$", "", nama), isi.split()
+        jumlah[nama] = jumlah.get(nama, 0) + (int(isi[11]) + int(isi[12])) / os.sysconf("SC_CLK_TCK")
+    return jumlah
 
 
 def buka(nama, url):
@@ -129,6 +143,8 @@ def coba(nama, url, jalan):
     lama = f"{selesai - kirim:5.1f} s" if selesai else "   ? s"
     print(f"{mesin:7} {nama:10} {lama}  {pss:5} MB, miliknya {milik:4} MB (puncak {puncak}, kosong {kosong[1]}), CPU {cpu(jalan.pid) - kerja:4.1f} s  {judul[:36]}", flush=True)
     if servo:
+        sibuk = sorted(utas(jalan.pid).items(), key=lambda t: -t[1])[:9]
+        print(f"{'':18} " + ", ".join(f"{n} {d:.1f}" for n, d in sibuk if d >= 0.1), flush=True)
         for apa, jawab in (({"js": LEBAR}, "js"), ({"shot": f"{foto}/{nama}.png"}, "shot"), ({"measure": 1}, "measured")):
             s.sendall((json.dumps(apa) + "\n").encode())
             batas, m = time.time() + 20, None
