@@ -17,7 +17,7 @@
 #
 # Flash: lk2nd release (msm8952) in boot, then in the lk2nd menu
 #   fastboot flash userdata xiaomi-rolex.img
-name: Tes - Build rolex dengan Aeri
+name: Tes - Build rolex polos
 
 on:
   push:
@@ -29,7 +29,7 @@ env:
 
 jobs:
   aeri:
-    if: ${{ 'true' == 'true' }}
+    if: ${{ 'false' == 'true' }}
     uses: ./.github/workflows/build-aeri.yml
 
   shell-aarch64:
@@ -44,12 +44,12 @@ jobs:
           repository: ${{ 'Ydnerr/cheip-os' }}
           ref: ${{ 'main' }}
       - name: Aeri - this repository, for its patches
-        if: ${{ 'true' == 'true' }}
+        if: ${{ 'false' == 'true' }}
         uses: actions/checkout@v4
         with:
           path: rolex-build
       - name: Aeri - its patches on the source
-        if: ${{ 'true' == 'true' }}
+        if: ${{ 'false' == 'true' }}
         run: sh rolex-build/patches/shell/apply.sh || { echo "::error::Aeri's patches do not fit this source of Cheip OS. With aeri = false the image builds without it"; exit 1; }
       - name: Version
         run: |
@@ -81,7 +81,7 @@ jobs:
   image:
     needs: [shell-aarch64, aeri]
     # the job "aeri" is skipped for the pure image, and that would skip this one
-    if: ${{ !cancelled() && needs.shell-aarch64.result == 'success' && (needs.aeri.result == 'success' || 'true' != 'true') }}
+    if: ${{ !cancelled() && needs.shell-aarch64.result == 'success' && (needs.aeri.result == 'success' || 'false' != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -90,12 +90,12 @@ jobs:
           repository: ${{ 'Ydnerr/cheip-os' }}
           ref: ${{ 'main' }}
       - name: Aeri - this repository, for its patches
-        if: ${{ 'true' == 'true' }}
+        if: ${{ 'false' == 'true' }}
         uses: actions/checkout@v4
         with:
           path: rolex-build
       - name: Aeri - its patches on the source
-        if: ${{ 'true' == 'true' }}
+        if: ${{ 'false' == 'true' }}
         run: sh rolex-build/patches/shell/apply.sh || { echo "::error::Aeri's patches do not fit this source of Cheip OS. With aeri = false the image builds without it"; exit 1; }
       - uses: actions/download-artifact@v4
         with:
@@ -172,13 +172,13 @@ jobs:
           pk=$(sed -n 's/^pkgname=//p' "$d/APKBUILD")
           pmbootstrap checksum "$pk" && pmbootstrap build --arch aarch64 "$pk" || { tail -n 80 "$WORK/log.txt"; exit 1; }
       - name: Aeri - get its package
-        if: ${{ 'true' == 'true' }}
+        if: ${{ 'false' == 'true' }}
         uses: actions/download-artifact@v4
         with:
           name: aeri-apk
           path: aeri-apk/
       - name: Aeri - its package among the local ones
-        if: ${{ 'true' == 'true' }}
+        if: ${{ 'false' == 'true' }}
         run: |
           REPO="$WORK/packages/edge/aarch64"
           # signed with a key made for that one build: the public half is trusted here
@@ -207,7 +207,7 @@ jobs:
           cp -L "$EXP/$PMDEV.img" "out/$DEV.img"
           # rolex: no boot.img, lk2nd boots the kernel from inside the image
       - name: Aeri - sound, and is it all in the image?
-        if: ${{ 'true' == 'true' }}
+        if: ${{ 'false' == 'true' }}
         run: |
           IMG="out/$DEV.img"
           LOOP=$(sudo losetup -f --show -P "$IMG"); sleep 1
@@ -261,7 +261,7 @@ jobs:
           cd out
           xz -T0 -6 "$DEV.img"
           sha256sum "$DEV.img.xz" | tee "$DEV.sha256"
-          echo "$VER${{ 'true' == 'true' && ' with Aeri' || '' }}" > "$DEV.version"
+          echo "$VER${{ 'false' == 'true' && ' with Aeri' || '' }}" > "$DEV.version"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.DEV }}-image
