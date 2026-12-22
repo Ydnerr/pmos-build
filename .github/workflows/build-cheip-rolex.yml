@@ -49,10 +49,10 @@ on:
         options: ["true", "false"]
         default: "true"
       device_pkg_ref:
-        description: "Branch paket device di fork Ydnerr/cheip-os (touchkeys = main + tombol di bawah layar, main = isi PR #291 tanpa tombol)"
+        description: "Branch paket device di fork Ydnerr/cheip-os (main = isi PR #291, termasuk tombol di bawah layar)"
         required: false
         type: string
-        default: "touchkeys"
+        default: "main"
       renderer:
         description: "Renderer shell. skia = 60 fps saat scroll (dites: 15,9 ms per frame). femtovg = seperti shell arm64 Cheip sekarang (~30 fps). Di HP: femtovg di /var/lib/cheip/renderer memaksa FemtoVG"
         required: false
@@ -2737,14 +2737,14 @@ jobs:
           fail=0
           ok() { echo "OK: $1"; }
           bad() { echo "::error::$1"; fail=1; }
-          # Tombol kapasitif hanya dicek kalau paket dari device_pkg_ref memang membawanya: main
-          # fork (isi PR #291) belum punya, branch touchkeys punya
+          # Tombol kapasitif hanya dicek kalau paket dari device_pkg_ref memang membawanya (main
+          # punya sejak 22 Des 2026, branch yang lebih tua belum)
           TK_FILES="" TK_RUN=""
           if [ -f "$APORTS/cheip/cheip-device-xiaomi-rolex/rolex-touchkeys" ]; then
             TK_FILES="/usr/libexec/cheip/rolex-touchkeys /etc/init.d/rolex-touchkeys"
             TK_RUN="rolex-touchkeys"
           else
-            echo "::warning::paket device dari branch ini tanpa rolex-touchkeys: tombol di bawah layar tidak jalan. Pakai device_pkg_ref=touchkeys."
+            echo "::warning::paket device dari branch ini tanpa rolex-touchkeys: tombol di bawah layar tidak jalan. Pakai device_pkg_ref=main."
           fi
           ndtb=0
           for P in "${LOOP}"p*; do
