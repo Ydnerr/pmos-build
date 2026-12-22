@@ -1,0 +1,43 @@
+name: Aeri - foto semua halaman di layar HP (cepat)
+
+# Untuk mengubah tampilan Aeri tanpa menunggu paketnya jadi: push ke branch aeri-coba, build
+# tanpa optimasi, lalu tiap kategori Settings difoto. Fotonya di branch shots-aeri-coba.
+on:
+  push:
+    branches: [aeri-coba]
+
+concurrency:
+  group: aeri-lihat
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  lihat:
+    name: Foto
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            cargo-home
+            aeri-target
+          key: aeri-lihat-${{ github.run_id }}
+          restore-keys: aeri-lihat-
+
+      - name: Build dan foto
+        run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/aeri-lihat.sh
+
+      - name: Foto ke branch shots-aeri-coba
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          sudo chown -R "$USER" . ; mkdir -p shots; cd shots
+          git init -q -b shots; git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -q --allow-empty -m "run $GITHUB_RUN_ID, $GITHUB_SHA"
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" shots:shots-aeri-coba

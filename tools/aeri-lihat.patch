@@ -1,0 +1,53 @@
+Only for tools/aeri-lihat.sh: a step p:<n> in YTM_SCRIPT opens Settings' category n.
+
+diff --git a/src/ui/dev.rs b/src/ui/dev.rs
+index 91656a5..93ea517 100644
+--- a/src/ui/dev.rs
++++ b/src/ui/dev.rs
+@@ -148,6 +148,7 @@ pub(super) fn dev_script(ctx: &egui::Context, raw: &mut egui::RawInput) {
+         Wheel(f32),
+         Swipe(egui::TouchPhase, f32),
+         Shot(&'static str),
++        Settings(usize),
+         Quit,
+     }
+     let Some(script) = dev_var("YTM_SCRIPT") else { return };
+@@ -182,6 +183,7 @@ pub(super) fn dev_script(ctx: &egui::Context, raw: &mut egui::RawInput) {
+                     steps.push((at + 0.11, Step::Swipe(egui::TouchPhase::End, 0.0)));
+                 }
+                 ("s", _) => steps.push((at, Step::Shot(value))),
++                ("p", _) if value.parse::<usize>().is_ok() => steps.push((at, Step::Settings(value.parse().unwrap_or(0)))),
+                 ("q", _) => steps.push((at, Step::Quit)),
+                 _ => log::warn!("YTM_SCRIPT: can't read {step}"),
+             }
+@@ -222,6 +224,7 @@ pub(super) fn dev_script(ctx: &egui::Context, raw: &mut egui::RawInput) {
+                     }
+                 });
+             }
++            Step::Settings(n) => SETTINGS.store(n + 1, Ordering::Relaxed),
+             Step::Quit => std::process::exit(0),
+         }
+     }
+@@ -245,6 +248,9 @@ pub(super) fn dev_script(ctx: &egui::Context, raw: &mut egui::RawInput) {
+     }
+ }
+ 
++/// `p:<n>`: the category of Settings to open, counted from 1. 0: none asked for.
++pub(super) static SETTINGS: AtomicUsize = AtomicUsize::new(0);
++
+ /// `YTM_SCRIPT`'s `s:<name>`, as a file: `.png` added unless it's there already (#362).
+ fn shot_file(name: &str) -> String {
+     if name.ends_with(".png") { name.to_owned() } else { format!("{name}.png") }
+--- a/src/ui/pages.rs
++++ b/src/ui/pages.rs
+@@ -2604,6 +2604,10 @@
+ /// Settings, as a sheet over the app: its categories down the side and the one picked
+ /// beside them. `region`: the window above the player bar, which stays usable under it.
+ pub(super) fn settings_sheet(app: &mut App, ctx: &egui::Context, region: Rect) {
++    if let n @ 1.. = super::dev::SETTINGS.swap(0, std::sync::atomic::Ordering::Relaxed) {
++        app.settings_open = true;
++        settings_open(app, SettingsTab::ALL[n - 1]);
++    }
+     // Faded linearly: eased, it would hang on screen most of the way out.
+     let e = theme::anim_bool_linear(ctx, "settings-sheet", app.settings_open, 0.16);
+     if e <= 0.001 {

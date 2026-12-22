@@ -14,7 +14,11 @@ decides it anywhere), and while the window is narrower than 700 points:
   Lyrics, Up next and Related, which the header brought out only under a
   pointer;
 - an album's cover goes over its title, the search row keeps Back and
-  Refresh only, and its suggestions take the window's width.
+  Refresh only, and its suggestions take the window's width;
+- in Settings, a control that has no room beside its text goes on a line
+  under it instead of over it, the text is never cut short, and the
+  categories of no use there (mini player, app icon, Discord, keyboard
+  shortcuts) are left out.
 
 On any phone's shell: no title bar and no least size, since the shell
 decides both, and a frame at least every second, because the shell drops
@@ -310,7 +314,7 @@ index f5353473ae937dbaaa1325db201e9116b308ba3c..66f1a90768d24ecb2c473ddb030566ba
          // screen slide out to its left, and stay while one of them has keyboard focus.
          // Their full width and whether one has focus, from the last frame they showed.
 diff --git a/src/ui/pages.rs b/src/ui/pages.rs
-index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..88ec301fc9356b10d4c95ea9eba803787e063e8b 100644
+index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..f86d617bb9ccd6ad4b343ba49c0f21b16befdf5f 100644
 --- a/src/ui/pages.rs
 +++ b/src/ui/pages.rs
 @@ -1620,8 +1620,10 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
@@ -371,6 +375,112 @@ index 8448b2930f5b411c04878c6a1ce1af4faedbd7b9..88ec301fc9356b10d4c95ea9eba80378
      let numbers: Vec<String> = [
          a.subscribers.map(|s| crate::tr!("status-subscribers", count = s, shown = crate::i18n::count(s))),
          a.monthly_audience.map(|m| crate::tr!("status-monthly-audience", count = m, shown = crate::i18n::count(m))),
+@@ -2435,6 +2442,12 @@ impl SettingsTab {
+         ]
+     }
+ 
++    /// Whether it's of any use here. A phone has no keyboard for shortcuts, one window only,
++    /// no taskbar to show the app's icon in, and no Discord running beside the app.
++    fn here(self) -> bool {
++        !crate::phone::on() || !matches!(self, Self::Mini | Self::AppIcon | Self::Discord | Self::Shortcuts)
++    }
++
+     pub(super) fn label(self) -> &'static str {
+         match self {
+             Self::Playback => tr!("settings-playback"),
+@@ -2753,12 +2766,12 @@ fn settings_body(app: &mut App, ui: &mut Ui, rect: Rect) {
+     column.set_clip_rect(rect.intersect(ui.clip_rect()));
+     area.show_viewport(&mut column, |ui, viewport| {
+         let w = ui.available_width();
+-        let col = (w - 48.0).clamp(0.0, SETTINGS_COLUMN);
++        let col = (w - if crate::phone::narrow() { 24.0 } else { 48.0 }).clamp(0.0, SETTINGS_COLUMN);
+         let side = ((w - col) / 2.0).min(127.0) as i8;
+         egui::Frame::new().inner_margin(egui::Margin { left: side, right: side, top: 0, bottom: 0 }).show(ui, |ui| {
+             ui.set_width(col);
+             if filtering() {
+-                for tab in SettingsTab::ALL {
++                for tab in SettingsTab::ALL.into_iter().filter(|t| t.here()) {
+                     FILTER.with_borrow_mut(|f| f.tab = tab.label());
+                     settings_tab(app, ui, tab);
+                 }
+@@ -2895,7 +2908,7 @@ fn settings_nav(app: &mut App, ui: &mut Ui, chevrons: bool) {
+         for (i, (group, tabs)) in SettingsTab::groups().into_iter().enumerate() {
+             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), if i == 0 { 24.0 } else { 34.0 }), Sense::hover());
+             ui.painter().text(pos2(rect.left() + 10.0, rect.bottom() - 7.0), Align2::LEFT_BOTTOM, group, theme::semibold(12.0), theme::text_faint());
+-            for &tab in tabs {
++            for &tab in tabs.iter().filter(|t| t.here()) {
+                 let selected = !chevrons && !filtering() && tab == app.settings_tab;
+                 if settings_nav_row(ui, tab, selected, chevrons, accent).clicked() {
+                     pick = Some(tab);
+@@ -6063,7 +6076,7 @@ fn settings_frame() -> egui::Frame {
+         .fill(theme::glass_panel(0.06))
+         .stroke(egui::Stroke::new(1.0, theme::glass_panel(0.05)))
+         .corner_radius(theme::panel_radius())
+-        .inner_margin(egui::Margin::symmetric(20, 6))
++        .inner_margin(egui::Margin::symmetric(if crate::phone::narrow() { 16 } else { 20 }, 6))
+ }
+ 
+ pub(super) fn settings_card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+@@ -6127,6 +6140,9 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
+     if !filter_show(ui, &format!("{title} {}", desc.unwrap_or_default())) {
+         return None;
+     }
++    if crate::phone::narrow() {
++        return Some(setting_row_phone(ui, title, desc, control));
++    }
+     let w = ui.available_width();
+     // A control wider than its room (a long button label, in some languages) takes
+     // more, as wide as it was last frame, so the text never runs under it.
+@@ -6161,6 +6177,49 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
+     Some(row)
+ }
+ 
++/// A settings row on a phone, where text and control seldom fit side by side: a switch or
++/// a short button stays beside the text, anything wider has a line of its own under it.
++/// The text is never cut short, as a finger has no hover to read the rest with.
++fn setting_row_phone(ui: &mut Ui, title: &str, desc: Option<&str>, control: impl FnOnce(&mut Ui)) -> egui::Response {
++    const GAP: f32 = 14.0;
++    const PAD: f32 = 13.0;
++    /// The least the text keeps beside a control.
++    const TEXT: f32 = 150.0;
++    let w = ui.available_width();
++    // The control's size when it was last drawn. Not drawn yet, it gets the whole line, to
++    // see how much of it it takes, and the row is laid out again before it's shown.
++    let drawn = ui.scope_id().with(("setting-control", title));
++    let known = ui.data(|d| d.get_temp::<Vec2>(drawn));
++    let size = known.unwrap_or(vec2(w, 26.0));
++    let beside = size.x + GAP + TEXT <= w;
++    let text_w = if beside && size.x > 0.0 { w - size.x - GAP } else { w };
++    let base = widgets::ui_base();
++    let title_g = widgets::galley_wrapped_based(ui, title, theme::semibold(14.5), theme::text(), text_w, usize::MAX, base);
++    let desc_g = desc.map(|d| widgets::galley_wrapped_based(ui, d, theme::regular(12.5), theme::text_dim(), text_w, usize::MAX, base));
++    let text_h = title_g.size().y + desc_g.as_ref().map_or(0.0, |g| g.size().y + 3.0);
++    let h = if beside { text_h.max(size.y) } else { text_h + 10.0 + size.y };
++    let (rect, row) = ui.allocate_exact_size(vec2(w, (h + 2.0 * PAD).max(54.0)), Sense::hover());
++    let fade = if ui.is_enabled() { 1.0 } else { 0.45 };
++    let top = if beside { rect.center().y - text_h / 2.0 } else { rect.top() + PAD };
++    // In a right-to-left language, the text starts at the right of its column.
++    let x = |g: &egui::Galley| if base.is_some() { rect.left() + text_w - g.size().x } else { rect.left() };
++    let desc_top = top + title_g.size().y + 3.0;
++    ui.painter().galley(pos2(x(&title_g), top), title_g, theme::with_alpha(theme::text(), fade));
++    if let Some(g) = desc_g {
++        ui.painter().galley(pos2(x(&g), desc_top), g, theme::with_alpha(theme::text_dim(), fade));
++    }
++    let at = if beside { pos2(rect.right() - size.x, rect.center().y - size.y / 2.0) } else { pos2(rect.left(), top + text_h + 10.0) };
++    let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, size)).layout(egui::Layout::right_to_left(egui::Align::Center)));
++    control(&mut cui);
++    let used = cui.min_rect().size();
++    if known.is_none() || used.x > size.x + 0.5 || used.y > size.y + 0.5 {
++        ui.data_mut(|d| d.insert_temp(drawn, if known.is_none() { used } else { used.max(size) }));
++        ui.ctx().request_discard("a settings row's control, measured");
++        ui.ctx().request_repaint();
++    }
++    row
++}
++
+ pub(super) fn divider(ui: &mut Ui) {
+     // A search has rows left out: each one it shows draws its own.
+     if !filtering() {
 diff --git a/src/ui/shell.rs b/src/ui/shell.rs
 index 53ee1de54965a44b0f777b3e349a700b7779b762..e5b86035a722cc7e2989f7c67b03849ae5a7d96a 100644
 --- a/src/ui/shell.rs

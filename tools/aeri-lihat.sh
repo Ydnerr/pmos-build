@@ -1,0 +1,48 @@
+#!/bin/sh
+# Build Aeri tanpa optimasi lalu foto semua halamannya di layar selebar HP. Dipakai
+# .github/workflows/aeri-lihat.yml (push ke branch aeri-coba), di dalam container alpine:edge,
+# dengan repo ini di /w. Paket untuk HP tetap dari build-aeri.yml.
+set -eu
+cd /w
+apk upgrade -q
+apk add -q git patch build-base cargo alsa-lib-dev dbus-dev gtk+3.0-dev openssl-dev webkit2gtk-4.1-dev \
+	weston weston-shell-kiosk weston-backend-headless mesa-dri-gallium mesa-egl mesa-gles dbus font-dejavu \
+	glib-networking gst-plugins-good libxkbcommon nodejs yt-dlp
+git config --global --add safe.directory '*'
+
+export CARGO_HOME=/w/cargo-home CARGO_TARGET_DIR=/w/aeri-target OPENSSL_NO_VENDOR=1 CARGO_PROFILE_DEV_DEBUG=0
+C=$(sed -n 's/^_commit=//p' packages/ytm-rs/APKBUILD)
+rm -rf aeri-src; git init -q aeri-src; cd aeri-src
+git fetch -q --depth=1 https://github.com/Ydnerr/ytm-rs.git "$C"; git checkout -q FETCH_HEAD
+for p in ../packages/ytm-rs/0*.patch ../tools/aeri-lihat.patch; do git apply "$p"; done
+# library di vendor/ tidak berubah: tanggalnya disamakan supaya tidak dibuild ulang tiap kali
+find . -path ./.git -prune -o -type f -exec touch -d '2026-01-01' {} +
+find src locales build.rs -type f -exec touch {} +
+cargo fetch --locked
+for d in "$CARGO_HOME"/registry/src/*/rquickjs-sys-*/src/bindings; do
+	ln -sf "$(uname -m)-unknown-linux-musl.rs" "$d/$(uname -m)-alpine-linux-musl.rs"
+done
+cargo build --locked
+
+cd /w; rm -rf shots; mkdir shots
+export XDG_RUNTIME_DIR=/tmp/run; mkdir -p -m 700 $XDG_RUNTIME_DIR
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1 GTK_A11Y=none
+export YTM_MUTE=1 YTM_SCRIPT_DIR=/w/shots YTM_NO_SHADER=1 YTM_NO_GLASS=1 RUST_LOG=info
+layar() { # nama, tinggi (titik), skala
+	weston --backend=headless --renderer=pixman --width=360 --height="$2" --scale="$3" --shell=kiosk --socket="$1" --idle-time=0 > "shots/weston-$1.log" 2>&1 &
+	sleep 3
+}
+foto() { # layar, nama, lama, YTM_SCRIPT
+	WAYLAND_DISPLAY=$1 YTM_DATA_DIR=/tmp/$2 YTM_SCRIPT=$4 timeout "$3" dbus-run-session -- /w/aeri-target/debug/ytm-rs > "shots/$2.log" 2>&1 || echo "$2: keluar $?"
+}
+# layar yang sangat tinggi: satu foto memuat satu kategori Settings dari atas sampai bawah
+layar tinggi 5200 1
+s="16:c:315,5178;18:s:daftar"; t=20
+for n in 0 1 2 3 4 5 6 7 10 11 13 14 16 17; do
+	s="$s;$t:p:$n;$((t + 2)):s:atur-$(printf %02d "$n")"; t=$((t + 4))
+done
+foto tinggi atur 140 "$s;$t:q"
+# ukuran HP yang sebenarnya, 720x1224
+layar hp 612 2
+foto hp hp 60 "16:s:hp-home;17:c:315,590;19:s:hp-settings;20:p:3;22:s:hp-lirik;23:p:0;25:s:hp-putar;26:q"
+ls -l shots
