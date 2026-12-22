@@ -26,7 +26,7 @@ use servo::{
     InputEventId, InputEventResult, InputMethodType, JSValue, LoadStatus, NavigationRequest, Opts,
     PixelFormat, RenderingContext, SelectElement, SelectElementOptionOrOptgroup, Servo,
     ServoBuilder, SimpleDialog, StringRequest, Theme, UserContentManager, WebResourceLoad,
-    WebResourceResponse, WebView, WebViewBuilder, WebViewDelegate, WindowRenderingContext,
+    WebResourceResponse, WebView, WebViewBuilder, WebViewDelegate, WebViewId, WindowRenderingContext,
 };
 use servo_base::generic_channel::GenericCallback;
 use smithay_clipboard::Clipboard;
@@ -163,6 +163,8 @@ pub struct Engine {
     picking: RefCell<Option<(u64, FilePicker)>>,
     choosing: RefCell<Option<(u64, SelectElement)>>,
     dialog: RefCell<Option<(u64, SimpleDialog)>>,
+    /// A page whose icon is wanted, and the file for it
+    icon_for: RefCell<Option<(WebViewId, PathBuf)>>,
 
     pub(crate) finger: Cell<Finger>,
     pub(crate) selection: RefCell<String>,
@@ -265,6 +267,7 @@ impl Engine {
             picking: RefCell::default(),
             choosing: RefCell::default(),
             dialog: RefCell::default(),
+            icon_for: RefCell::default(),
             finger: Cell::default(),
             selection: RefCell::default(),
             last_tap: Cell::default(),
@@ -760,9 +763,7 @@ impl Engine {
         } else if has("answered") {
             self.answer_dialog(&m["answered"]);
         } else if has("save_icon") {
-            if let Err(e) = self.save_icon(Path::new(text("save_icon"))) {
-                eprintln!("the icon of the page: {e}");
-            }
+            self.save_icon(Path::new(text("save_icon")));
         } else if self.test {
             self.test_command(m);
         }
@@ -963,26 +964,18 @@ impl Engine {
 
     // ---- small things ----
 
-    /// The icon of the page as a PNG, for the home screen
-    fn save_icon(&self, path: &Path) -> Result<(), Box<dyn Error>> {
+    /// The icon of the page as a PNG, for the home screen. It comes some time
+    /// after the page, and is saved then if it is not there yet
+    fn save_icon(&self, path: &Path) {
         let view = self.view();
-        let Some(icon) = view.favicon() else {
-            return Err("it has none".into());
-        };
-        let bytes = icon.data();
-        let rgba: Vec<u8> = match icon.format {
-            PixelFormat::RGBA8 => bytes.to_vec(),
-            PixelFormat::BGRA8 => bytes.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect(),
-            PixelFormat::RGB8 => bytes.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
-            PixelFormat::KA8 => bytes.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
-            PixelFormat::K8 => bytes.iter().flat_map(|p| [*p, *p, *p, 255]).collect(),
-        };
-        let picture = image::RgbaImage::from_raw(icon.width, icon.height, rgba).ok_or("it is broken")?;
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder)?;
+        let saved = view.favicon().map(|icon| {
+            write_icon(icon.format, (icon.width, icon.height), icon.data(), path)
+        });
+        match saved {
+            Some(Ok(())) => {}
+            Some(Err(e)) => eprintln!("the icon of the page: {e}"),
+            None => drop(self.icon_for.replace(Some((view.id(), path.into())))),
         }
-        picture.save(path)?;
-        Ok(())
     }
 
     pub(crate) fn copy(&self, text: String) {
@@ -1091,6 +1084,7 @@ impl WebViewDelegate for Engine {
         });
         match status {
             LoadStatus::Started => {
+                self.icon_for.take();
                 self.remember_pages();
                 // what was touched was the page before this one
                 if self.is_shown(&view) {
@@ -1120,6 +1114,13 @@ impl WebViewDelegate for Engine {
                 engine.close_tab(at);
             }
         });
+    }
+
+    fn notify_favicon_changed(&self, view: WebView) {
+        let wanted = self.icon_for.borrow_mut().take_if(|(page, _)| *page == view.id());
+        if let Some((_, path)) = wanted {
+            self.soon(move |engine| engine.save_icon(&path));
+        }
     }
 
     fn notify_crashed(&self, view: WebView, reason: String, _: Option<String>) {
@@ -1254,4 +1255,20 @@ impl ClipboardDelegate for Engine {
     fn set_text(&self, _: WebView, text: String) {
         self.copy(text);
     }
+}
+
+fn write_icon(format: PixelFormat, size: (u32, u32), bytes: &[u8], path: &Path) -> Result<(), Box<dyn Error>> {
+    let rgba: Vec<u8> = match format {
+        PixelFormat::RGBA8 => bytes.to_vec(),
+        PixelFormat::BGRA8 => bytes.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect(),
+        PixelFormat::RGB8 => bytes.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
+        PixelFormat::KA8 => bytes.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
+        PixelFormat::K8 => bytes.iter().flat_map(|p| [*p, *p, *p, 255]).collect(),
+    };
+    let picture = image::RgbaImage::from_raw(size.0, size.1, rgba).ok_or("it is broken")?;
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    picture.save(path)?;
+    Ok(())
 }
