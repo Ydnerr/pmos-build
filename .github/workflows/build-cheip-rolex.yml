@@ -46,13 +46,13 @@ on:
         description: "Tes paket cheip-device-xiaomi-rolex dari fork Ydnerr/cheip-os: paket itu yang memasang touch, charger, LED, audio, rotasi (step yml yang sama dilewati)"
         required: false
         type: choice
-        options: ["false", "true"]
-        default: "false"
+        options: ["true", "false"]
+        default: "true"
       device_pkg_ref:
-        description: "Branch paket device di fork Ydnerr/cheip-os (main = isi PR #291, gpu-firmware = tes firmware GPU)"
+        description: "Branch paket device di fork Ydnerr/cheip-os (touchkeys = main + tombol di bawah layar, main = isi PR #291 tanpa tombol)"
         required: false
         type: string
-        default: "main"
+        default: "touchkeys"
       renderer:
         description: "Renderer shell. skia = 60 fps saat scroll (dites: 15,9 ms per frame). femtovg = seperti shell arm64 Cheip sekarang (~30 fps). Di HP: femtovg di /var/lib/cheip/renderer memaksa FemtoVG"
         required: false
@@ -2708,6 +2708,15 @@ jobs:
           fail=0
           ok() { echo "OK: $1"; }
           bad() { echo "::error::$1"; fail=1; }
+          # Tombol kapasitif hanya dicek kalau paket dari device_pkg_ref memang membawanya: main
+          # fork (isi PR #291) belum punya, branch touchkeys punya
+          TK_FILES="" TK_RUN=""
+          if [ -f "$APORTS/cheip/cheip-device-xiaomi-rolex/rolex-touchkeys" ]; then
+            TK_FILES="/usr/libexec/cheip/rolex-touchkeys /etc/init.d/rolex-touchkeys"
+            TK_RUN="rolex-touchkeys"
+          else
+            echo "::warning::paket device dari branch ini tanpa rolex-touchkeys: tombol di bawah layar tidak jalan. Pakai device_pkg_ref=touchkeys."
+          fi
           ndtb=0
           for P in "${LOOP}"p*; do
             [ -e "$P" ] || continue
@@ -2727,10 +2736,10 @@ jobs:
             if [ -f "$R/etc/os-release" ]; then
               for f in /usr/libexec/cheip/rolex-touch-dtb /usr/libexec/cheip/rolex-charger-dtb /usr/libexec/cheip/rolex-leds-dtb \
                        /usr/libexec/cheip/rolex-charger-load /etc/init.d/rolex-charger /etc/modprobe.d/rolex-charger.conf \
-                       /etc/local.d/rolex-audio.start /usr/libexec/cheip/rolex-touchkeys /etc/init.d/rolex-touchkeys; do
+                       /etc/local.d/rolex-audio.start $TK_FILES; do
                 [ -e "$R$f" ] && ok "$f" || bad "$f tidak ada"
               done
-              for rl in rolex-charger rolex-touchkeys iio-sensor-proxy local cheip-shell networkmanager; do
+              for rl in rolex-charger $TK_RUN iio-sensor-proxy local cheip-shell networkmanager; do
                 # link runlevel menunjuk ke /etc/init.d/... absolut: dari host, -e mengikuti link ke /etc host
                 # dan gagal, jadi cek link-nya sendiri (-L) lalu target di dalam image
                 L="$R/etc/runlevels/default/$rl"
