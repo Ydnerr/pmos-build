@@ -1,6 +1,7 @@
-//! Aeri in Cheip's own compositor, without a phone: started as the shell starts
-//! it, touched through the compositor, and photographed. build-aeri.yml adds
-//! this file to the shell's sources as a test.
+//! Aeri in Cheip's own compositor, without a phone: started by the shell's own
+//! spawn_app, sandbox and all, touched through the compositor, and
+//! photographed. build-aeri.yml adds this file to the shell's sources as a
+//! test, with a way in to spawn_app (ctl_wl::start_app).
 //!
 //!   CHEIP_APP=ytm-rs CHEIP_SHOTS=/tmp/shots \
 //!   CHEIP_STEPS="20 shot home;21 tap 45 590;25 shot explore" \
@@ -10,7 +11,6 @@
 //! text WORDS, key CODE, size W H, hide, show, opened N, closed N (how many
 //! windows the shell has heard of opening and closing: stops when it differs).
 use super::*;
-use std::os::unix::process::CommandExt;
 
 #[test]
 #[ignore]
@@ -31,22 +31,9 @@ fn real_app() {
         let _ = tx.send(ev);
     })
     .expect("no compositor");
-    // as spawn_app does it
-    let app = var("CHEIP_APP");
-    let mut words = app.split_whitespace();
-    let mut c = std::process::Command::new(words.next().expect("CHEIP_APP is empty"));
-    c.args(words)
-        .env("WAYLAND_DISPLAY", &wl.socket)
-        .env("XDG_SESSION_TYPE", "wayland")
-        .env("XDG_CURRENT_DESKTOP", "cheip")
-        .env("GDK_BACKEND", "wayland")
-        .env("GTK_IM_MODULE", "wayland")
-        .env("GTK_A11Y", "none")
-        .env("NO_AT_BRIDGE", "1")
-        .env_remove("DISPLAY")
-        .process_group(0);
-    let mut child = c.spawn().expect("the app does not start");
-    crate::ctl_wl::PIDS.lock().unwrap().push(("linux.ytm-rs".into(), child.id()));
+    let app = format!("linux.{}", var("CHEIP_APP"));
+    crate::ctl_wl::start_app(&app, &var("CHEIP_APP"), &wl.socket);
+    let group = crate::ctl_wl::app_pids().into_iter().find(|(a, _)| *a == app).map(|(_, g)| g as i32).expect("the app does not start");
 
     let began = Instant::now();
     let say = |what: String| eprintln!("{:6.1} s  {what}", began.elapsed().as_secs_f64());
@@ -118,8 +105,7 @@ fn real_app() {
         }
     }
     unsafe {
-        libc::kill(-(child.id() as i32), libc::SIGTERM);
+        libc::kill(-group, libc::SIGTERM);
     }
-    let _ = child.wait();
     assert!(frames > 0, "the app drew nothing");
 }

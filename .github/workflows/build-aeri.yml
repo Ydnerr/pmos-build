@@ -180,6 +180,7 @@ jobs:
           # Aeri di dalam compositor, dijalankan di job berikutnya
           cp ../build/tools/aeri_in_cheip.rs shell/src/wl_aeri_test.rs
           printf '\n#[cfg(test)]\n#[path = "wl_aeri_test.rs"]\nmod aeri_test;\n' >> shell/src/wl.rs
+          printf '\n#[cfg(test)]\npub(crate) fn start_app(app: &str, prog: &str, socket: &str) {\n    spawn_app(app, prog, &[], socket)\n}\n' >> shell/src/ctl_wl.rs
 
       - name: Tes (Alpine edge, aarch64)
         run: |
@@ -230,16 +231,10 @@ jobs:
       - name: Buka, pindah tab, login, sembunyikan, tampilkan lagi
         run: |
           mkdir -p shots; chmod +x tes/cheip-shell-test
-          docker run --rm -v "$PWD:/w" alpine:edge sh -uc '
-            apk upgrade -q
-            apk add -q --allow-untrusted /w/aeri-out/ytm-rs-[0-9]*.apk || exit 1
-            apk add -q mesa-dri-gallium dbus font-dejavu gstreamer gst-plugins-base fontconfig libxkbcommon eudev-libs libinput-libs mesa-gbm libdrm xkeyboard-config || exit 1
-            export XDG_RUNTIME_DIR=/tmp/run; mkdir -m 700 $XDG_RUNTIME_DIR
-            export LIBGL_ALWAYS_SOFTWARE=1 YTM_MUTE=1 RUST_LOG=info CHEIP_APP=ytm-rs CHEIP_SHOTS=/w/shots
-            CHEIP_STEPS="$(cat /w/tools/aeri-steps.txt | grep -v "^#" | tr "\n" ";")"; export CHEIP_STEPS
-            timeout 300 dbus-run-session -- /w/tes/cheip-shell-test real_app --ignored --nocapture > /w/shots/aeri.log 2>&1
-            r=$?; tail -n 80 /w/shots/aeri.log; exit $r
-          '
+          # bubblewrap (sandbox shell) butuh user namespace tanpa root, seperti di kernel HP
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/aeri-di-cheip.sh
+          sudo chown -R "$USER" shots
 
       - uses: actions/upload-artifact@v4
         if: always()

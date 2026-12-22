@@ -2,7 +2,7 @@ Aeri (YouTube Music) as an app of the phone
 
 The package ytm-rs (packages/ytm-rs here) installs and starts, but the shell
 has no icon for it: the home shows only the Linux apps it has a list of.
-With the app in the list, three things are still in the way:
+With the app in the list, four things are still in the way:
 
 - The app would draw on the CPU. Mesa finds the GPU through linux-dmabuf v4
   feedback, which the compositor gives only to Cheip Web; other GL apps fall
@@ -20,8 +20,14 @@ With the app in the list, three things are still in the way:
   stack now, for Linux apps.)
 - Out of sight, or with the screen off, an app is stopped and three minutes
   later closed, and the music with it. "Keep running in standby" (Settings,
-  Battery) has always been the way around it. Until something is chosen
-  there, Aeri is on in that list.
+  Battery) has always been the way around it (when leaving the app only
+  since kept-awake.patch). Until something is chosen there, Aeri is on in
+  that list.
+- Even so the music would end a song later. Aeri does its work frame by
+  frame, the next song included, and a frame comes only after the last one
+  is answered, which the compositor did for the app on screen alone. A Linux
+  app out of sight is answered once a second now. One that is paused asks
+  for nothing, and then nothing wakes the compositor either.
 
 And one that could go wrong for every Linux app: a window without a name was
 taken for the app being opened. Android's windows have none at first, so one
@@ -31,15 +37,16 @@ comes with the app's name now, so one without is never it.
 Not offered in the Store (hidden): it is not in the Alpine repositories.
 Removing it from the home works (cheip-helper).
 
-Goes on top of nav-keys, qs-smooth, android-windows.patch and
-android-home.patch. It uses stack(), android() and the fields of Win from
-android-windows.patch: when that one changes, check that this one still
-applies and run the tests (wl_linux_test.rs is the one for this).
+Goes on top of nav-keys, qs-smooth and the other patches here. It uses
+stack(), android() and the fields of Win from android-windows.patch: when
+that one changes, check that this one still applies and run the tests
+(wl_linux_test.rs is the one for this).
 
-Base: cheipstudio-cmyk/cheip-os 41e5227 + the four above
+Base: cheipstudio-cmyk/cheip-os 41e5227 + nav-keys, qs-smooth,
+android-windows, android-home, linux-sandbox, dead-app-picture, kept-awake
 
 diff --git a/shell/src/controller.rs b/shell/src/controller.rs
-index d3db9a16bbd3e76cc0aed9e332a7c569afd57885..94803097b3f7cf5cb00048e374d024c13f3b8f6d 100644
+index 01580c318272b24a8aacf19c3c74429121495335..eb60deecfebcf4f48cf7b71ab470e51572fe6bd3 100644
 --- a/shell/src/controller.rs
 +++ b/shell/src/controller.rs
 @@ -260,7 +260,7 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
@@ -76,7 +83,7 @@ index a60e51dd5291b45f2c662433a75828ed57b585c8..28811935d226ab67ab96ae59ba853686
              "tuba" => ic.get_message_f(),
              "dialect" => ic.get_language_f(),
 diff --git a/shell/src/ctl_wl.rs b/shell/src/ctl_wl.rs
-index 45a942e1cc67d7463a994041f2fb3d59706ef9ac..a018cd2588a98607f31ec77acef115fb944023b2 100644
+index 33d6763ab15b3e97cfc0ea561b9bb87bc323e8c9..3fa583a53d7528d9c89d5cc71cffda86193bef8a 100644
 --- a/shell/src/ctl_wl.rs
 +++ b/shell/src/ctl_wl.rs
 @@ -429,7 +429,9 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
@@ -114,7 +121,7 @@ index 10e939b1842035b4a4c03e43ce9dad1438b1fc3e..6fc51c7e5106459e20774b82d773756b
  ];
  
 diff --git a/shell/src/wl.rs b/shell/src/wl.rs
-index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581619869c3 100644
+index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28251d280a 100644
 --- a/shell/src/wl.rs
 +++ b/shell/src/wl.rs
 @@ -274,6 +274,9 @@ struct Win {
@@ -127,7 +134,23 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
  }
  
  impl Win {
-@@ -338,8 +341,11 @@ struct State {
+@@ -290,6 +293,8 @@ impl Win {
+ /// How long Android may show no window at all before the app in front counts
+ /// as closed (it changes from one screen to another)
+ const ANDROID_CHANGE: Duration = Duration::from_millis(1000);
++/// How often a Linux app that is not on screen may draw (background_frames)
++const BACKGROUND_FRAME: Duration = Duration::from_secs(1);
+ 
+ struct State {
+     compositor: CompositorState,
+@@ -333,13 +338,18 @@ struct State {
+     android_none: Option<Instant>,
+     /// Android's layers drawn so far (see android_layer)
+     android_layers: u64,
++    /// when the Linux apps out of sight were last told that they may draw
++    background: Instant,
+ }
+ 
  #[derive(Default)]
  struct ClientState {
      compositor_state: CompositorClientState,
@@ -141,7 +164,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
  }
  impl ClientData for ClientState {
      fn initialized(&self, _: ClientId) {}
-@@ -542,8 +548,20 @@ impl XdgShellHandler for State {
+@@ -542,8 +552,20 @@ impl XdgShellHandler for State {
                  k.set_focus(self, Some(surface.wl_surface().clone()), SERIAL_COUNTER.next_serial());
              }
          }
@@ -164,7 +187,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
      }
      // Cheip Web with "Faster pages" on: drawn at scale 1, shown twice as big.
      // A quarter of the pixels for the 1.2 GHz CPU to paint, a softer picture
-@@ -590,8 +608,10 @@ impl XdgShellHandler for State {
+@@ -590,8 +612,10 @@ impl XdgShellHandler for State {
              }
          }
          if let Some(i) = self.wins.iter().position(|w| w.top == surface) {
@@ -177,7 +200,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
          }
      }
      fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
-@@ -942,10 +962,34 @@ impl State {
+@@ -942,10 +966,34 @@ impl State {
      /// a permission is given, its keyboard) is a window of its own that says
      /// nothing about the app. The shell never showed those: the app under
      /// them took no touch and looked stuck (Aurora Store). All of Android's
@@ -214,7 +237,61 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
      }
  
      fn is_android(&self, id: u32) -> bool {
-@@ -1504,25 +1548,29 @@ fn render_node() -> Option<libc::dev_t> {
+@@ -1055,6 +1103,33 @@ impl State {
+         }
+     }
+ 
++    /// A Linux app kept awake goes on out of sight, and many do everything
++    /// frame by frame: Aeri starts the next song with one, and a frame comes
++    /// only once the last is answered. Nobody answered there, so the music
++    /// ended a song later. Once a second is enough to go on. An app that is
++    /// paused asks for nothing. Returns when to look again, if one waits
++    fn background_frames(&mut self) -> Option<Duration> {
++        let on_screen = self.shown.map(|id| self.stack(id)).unwrap_or_default();
++        let waiting: Vec<WlSurface> = (0..self.wins.len())
++            .filter(|i| self.wins[*i].group != 0 && !on_screen.contains(i))
++            .map(|i| self.wins[i].top.wl_surface().clone())
++            .filter(wants_frame)
++            .collect();
++        if waiting.is_empty() {
++            return None;
++        }
++        let left = BACKGROUND_FRAME.saturating_sub(self.background.elapsed());
++        if !left.is_zero() {
++            return Some(left);
++        }
++        self.background = Instant::now();
++        let t = self.start.elapsed().as_millis() as u32;
++        for surf in &waiting {
++            send_frames(surf, t);
++        }
++        None
++    }
++
+     fn compose(&mut self) {
+         self.frame_done();
+         let Some(id) = self.shown else { return };
+@@ -1423,6 +1498,19 @@ impl State {
+     }
+ }
+ 
++/// The app has asked when it may draw its next frame
++fn wants_frame(surface: &WlSurface) -> bool {
++    let mut any = false;
++    with_surface_tree_downward(
++        surface,
++        (),
++        |_, _, _| TraversalAction::DoChildren(()),
++        |_, states, _| any |= !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty(),
++        |_, _, _| true,
++    );
++    any
++}
++
+ fn send_frames(surface: &WlSurface, time: u32) {
+     with_surface_tree_downward(
+         surface,
+@@ -1504,25 +1592,29 @@ fn render_node() -> Option<libc::dev_t> {
      Some(m.rdev() as libc::dev_t)
  }
  
@@ -257,7 +334,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
  }
  
  /// linux-dmabuf for the apps. Mesa's EGL on Wayland finds the GPU through
-@@ -1530,10 +1578,11 @@ fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
+@@ -1530,10 +1622,11 @@ fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
  /// neither on v3, so GL apps fell back to software GL drawing into wl_shm.
  /// The browser with "Faster scrolling (GPU)" on gets v4 with the render
  /// node, so GTK and WebKit draw with the GPU into buffers the shell shows
@@ -273,7 +350,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
  fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf: &mut DmabufState, formats: Vec<Format>) -> DmabufGlobal {
      let v4_ok = std::env::var("CHEIP_WL_DMABUF_V4").map(|v| v != "0").unwrap_or(true);
      let feedback = if v4_ok {
-@@ -1544,9 +1593,9 @@ fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf
+@@ -1544,9 +1637,9 @@ fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf
      let Some(feedback) = feedback else {
          return dmabuf.create_global::<State>(dh, formats);
      };
@@ -285,7 +362,15 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
      v4
  }
  
-@@ -1645,8 +1694,9 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+@@ -1632,6 +1725,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+                 android_lost: None,
+                 android_none: None,
+                 android_layers: 0,
++                background: Instant::now(),
+             };
+             let source = match ListeningSocketSource::new_auto() {
+                 Ok(s) => s,
+@@ -1645,8 +1739,9 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
              let lh = event_loop.handle();
              let mut dh2 = dh.clone();
              let _ = lh.insert_source(source, move |stream, _, _| {
@@ -297,7 +382,29 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
              });
              let _ = lh.insert_source(Generic::new(display, Interest::READ, smithay::reexports::calloop::Mode::Level), |_, d, state| {
                  unsafe {
-@@ -1685,6 +1735,10 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+@@ -1660,10 +1755,12 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+                 }
+             });
+             let mut dh3 = dh.clone();
++            // when an app out of sight wants to draw, if one does
++            let mut later = None;
+             loop {
+                 // Sleep until something happens when no app is on screen: a 16 ms
+                 // tick forever kept the CPU awake all night with the screen off
+-                let tick = if state.shown.is_some() || state.android_none.is_some() { Some(Duration::from_millis(16)) } else { None };
++                let tick = if state.shown.is_some() || state.android_none.is_some() { Some(Duration::from_millis(16)) } else { later };
+                 if event_loop.dispatch(tick, &mut state).is_err() {
+                     break;
+                 }
+@@ -1673,6 +1770,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+                 // out right after the shell drew the last one, not at the next
+                 // 16 ms tick)
+                 state.compose();
++                later = state.background_frames();
+                 let _ = dh3.flush_clients();
+             }
+         })
+@@ -1685,6 +1783,10 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
  #[path = "wl_android_test.rs"]
  mod android_test;
  
@@ -310,10 +417,10 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..211171702071c716dc6d497c5ad5c581
      use super::*;
 diff --git a/shell/src/wl_linux_test.rs b/shell/src/wl_linux_test.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..dc087ff17308f524593938bd9f4269e40dc0a680
+index 0000000000000000000000000000000000000000..83003510542617ce76f3d25eff7a48d06cbed25b
 --- /dev/null
 +++ b/shell/src/wl_linux_test.rs
-@@ -0,0 +1,372 @@
+@@ -0,0 +1,422 @@
 +//! A Linux app with a second window in the compositor: Aeri and its sign-in
 +//! page, which is a program of its own. The programs here are stand-ins that
 +//! speak just enough Wayland, but every connection is made by a process of its
@@ -488,23 +595,46 @@ index 0000000000000000000000000000000000000000..dc087ff17308f524593938bd9f4269e4
 +        let start = Instant::now();
 +        while !self.events.iter().any(|(o, _, _)| *o == done) {
 +            assert!(start.elapsed() < Duration::from_secs(10), "no answer from the compositor");
-+            let mut b = [0u8; 4096];
-+            if let Ok(n) = self.socket.read(&mut b) {
-+                assert!(n > 0, "the compositor closed the connection");
-+                self.input.extend(&b[..n]);
++            self.listen();
++        }
++    }
++
++    /// Take in what the compositor has sent, waiting a moment for it
++    fn listen(&mut self) {
++        let mut b = [0u8; 4096];
++        if let Ok(n) = self.socket.read(&mut b) {
++            assert!(n > 0, "the compositor closed the connection");
++            self.input.extend(&b[..n]);
++        }
++        while self.input.len() >= 8 {
++            let word = |i: usize| u32::from_ne_bytes(self.input[i * 4..i * 4 + 4].try_into().unwrap());
++            let (object, size) = (word(0), (word(1) >> 16) as usize);
++            if self.input.len() < size {
++                break;
 +            }
-+            while self.input.len() >= 8 {
-+                let word = |i: usize| u32::from_ne_bytes(self.input[i * 4..i * 4 + 4].try_into().unwrap());
-+                let (object, size) = (word(0), (word(1) >> 16) as usize);
-+                if self.input.len() < size {
-+                    break;
-+                }
-+                let event = (object, word(1) & 0xffff, (2..size / 4).map(word).collect::<Vec<u32>>());
-+                assert!(!(object == 1 && event.1 == 0), "protocol error: {:?}", event.2);
-+                self.events.push(event);
-+                self.input.drain(..size);
++            let event = (object, word(1) & 0xffff, (2..size / 4).map(word).collect::<Vec<u32>>());
++            assert!(!(object == 1 && event.1 == 0), "protocol error: {:?}", event.2);
++            self.events.push(event);
++            self.input.drain(..size);
++        }
++    }
++
++    /// Hands over a frame and asks when the next one may come: how long until
++    /// the answer. It only listens meanwhile, so nothing else wakes the
++    /// compositor
++    fn next_frame(&mut self, w: &Window, limit: Duration) -> Option<Duration> {
++        let answer = self.id();
++        self.ask(w.surface, 3, &[answer]);
++        self.ask(w.surface, 6, &[]);
++        self.send(None);
++        let start = Instant::now();
++        while start.elapsed() < limit {
++            self.listen();
++            if self.events.iter().any(|(o, _, _)| *o == answer) {
++                return Some(start.elapsed());
 +            }
 +        }
++        None
 +    }
 +
 +    /// A new window that says nothing about itself, filled with one colour
@@ -678,6 +808,33 @@ index 0000000000000000000000000000000000000000..dc087ff17308f524593938bd9f4269e4
 +    other.close(stranger);
 +    screen.sees();
 +    assert_eq!(screen.closed.len(), 2);
++}
++
++/// An app kept awake (music) goes on out of sight, with the home or another
++/// app on screen: once a second it may draw. A window of a program that the
++/// shell did not start waits until it is on screen, as before
++#[test]
++fn an_app_out_of_sight_goes_on() {
++    let mut screen = Screen::new(false);
++    let socket = screen.wl.socket.clone();
++    let mut app = Program::start(&socket, 0);
++    crate::ctl_wl::PIDS.lock().unwrap().push(("linux.quiet".into(), app.process.id()));
++    let window = app.window(RED);
++    let mut other = Program::start(&socket, 0);
++    let stranger = other.window(GREEN);
++    screen.sees();
++    let (id, other_id) = (screen.opened[0].0, screen.opened[1].0);
++    let limit = Duration::from_secs(5);
++    for front in [None, Some(other_id)] {
++        screen.wl.tx.send(ToWl::Show(front)).unwrap();
++        screen.sees();
++        app.next_frame(&window, limit).expect("it waits for ever");
++        let wait = app.next_frame(&window, limit).expect("it waits for ever");
++        assert!(wait > Duration::from_millis(500), "the next frame after {wait:?}, too soon for an app nobody sees");
++    }
++    screen.wl.tx.send(ToWl::Show(Some(id))).unwrap();
++    screen.sees();
++    assert_eq!(other.next_frame(&stranger, Duration::from_millis(1500)), None);
 +}
 +
 +/// Both ways of drawing, one after the other
