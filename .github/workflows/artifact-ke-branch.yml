@@ -1,0 +1,53 @@
+name: Screenshot dari run ke branch
+
+# Menyalin screenshot dan log dari artifact sebuah run ke branch "shots-<artifact>", supaya bisa
+# dibuka lewat git (artifact hanya bisa diunduh lewat browser yang login). Branch itu ditimpa tiap
+# kali. Hanya gambar dan log: repo ini publik, sedangkan image dan biner shell berisi API key.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID run yang punya artifact itu"
+        required: true
+        type: string
+      artifact:
+        description: "Nama artifact (contoh: aeri-shots)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  salin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RUN_ID: ${{ inputs.run_id }}
+      ARTIFACT: ${{ inputs.artifact }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: isi
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Hanya gambar dan log
+        run: |
+          case "$ARTIFACT" in *[!A-Za-z0-9._-]*|'') echo "::error::nama artifact tidak boleh begitu"; exit 1 ;; esac
+          lain=$(find isi -type f ! -name '*.png' ! -name '*.jpg' ! -name '*.log' ! -name '*.txt')
+          [ -z "$lain" ] || { echo "$lain"; echo "::error::ada file selain gambar dan log, tidak disalin"; exit 1; }
+          find isi -type f -printf '%s %P\n'
+
+      - name: Push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd isi
+          printf 'Dari run %s, artifact %s\n' "$RUN_ID" "$ARTIFACT" > README.txt
+          git init -q -b "shots-$ARTIFACT"
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "$ARTIFACT dari run $RUN_ID"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "shots-$ARTIFACT"
