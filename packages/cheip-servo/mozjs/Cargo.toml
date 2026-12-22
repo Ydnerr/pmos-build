@@ -1,0 +1,14 @@
+# SpiderMonkey by itself, for musl. Servo's prebuilt one is for glibc, and
+# building it is the longest single step: build-servo.yml does it once and
+# keeps the archive. The version and the features are those of Servo 0.9.0.
+[package]
+name = "mozjs-alpine"
+version = "0.0.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+mozjs = { version = "=0.28.0", default-features = false, features = ["intl", "jit", "libz-sys"] }
+
+[workspace]

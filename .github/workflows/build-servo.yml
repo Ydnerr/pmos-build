@@ -1,0 +1,168 @@
+name: Build Servo (mesin browser) untuk Cheip OS
+
+# Aturan dan urutan kerjanya di claude/port-servo.md (bagian 7 dan 8).
+# js    = SpiderMonkey (mesin JavaScript) untuk musl, dibuild sekali lalu disimpan (puluhan MB)
+# servo = Servo + program kecil packages/cheip-servo, lalu dibuka di layar seukuran HP
+# Yang dicari sekarang: bisa dibuild atau tidak, berapa lama, berapa besar, berapa memorinya.
+# Folder target tidak disimpan di cache: beberapa GB, dan jatah cache dipakai bersama.
+# Branch servo = simpanan kerja, tidak memulai build. Build dimulai dengan push ke servo-coba.
+on:
+  push:
+    branches: [servo-coba]
+    paths:
+      - "packages/cheip-servo/**"
+      - "tools/servo*"
+      - ".github/workflows/build-servo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  js:
+    name: SpiderMonkey
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Hasil build sebelumnya (versi sama)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: servo-js
+          key: servo-js-${{ hashFiles('packages/cheip-servo/mozjs/**') }}
+
+      - name: Build dari source (Alpine edge, musl) dan jalankan satu script
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p servo-js
+          docker run --rm -v "$PWD:/w" -w /w/packages/cheip-servo/mozjs alpine:edge sh -euc '
+            apk upgrade -q
+            apk add -q build-base cargo clang clang-dev llvm lld python3 perl m4 bash linux-headers zlib-dev pkgconf curl
+            rustc --version; clang --version | head -n 1
+            export CC=clang CXX=clang++ CARGO_TARGET_DIR=/tmp/target
+            export CFLAGS="-O2 -mcpu=cortex-a53" CXXFLAGS="-O2 -mcpu=cortex-a53"
+            export RUSTFLAGS="-C target-cpu=cortex-a53 -C link-arg=-fuse-ld=lld"
+            export MOZJS_FROM_SOURCE=1 MOZJS_CREATE_ARCHIVE=1
+            T=$(date +%s)
+            cargo build --release
+            /tmp/target/release/mozjs-alpine | tee /w/servo-js/hasil.txt
+            echo "lama build: $(( ($(date +%s) - T) / 60 )) menit" | tee -a /w/servo-js/hasil.txt
+            cp /tmp/target/libmozjs-*.tar.gz /w/servo-js/
+          '
+          sudo chown -R "$USER" servo-js
+
+      - name: Ringkasan
+        run: |
+          ls -l servo-js
+          { echo "### SpiderMonkey"; cat servo-js/hasil.txt; du -h servo-js/libmozjs-*.tar.gz; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: servo-js
+          path: servo-js
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  servo:
+    name: Servo
+    needs: js
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: servo-js
+          path: servo-js
+
+      - name: Kosongkan disk, tambah swap
+        run: |
+          df -h / | tail -n 1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache
+          sudo docker image prune -af > /dev/null || true
+          sudo fallocate -l 10G /swap-servo && sudo chmod 600 /swap-servo && sudo mkswap /swap-servo > /dev/null && sudo swapon /swap-servo
+          df -h / | tail -n 1; free -h; nproc
+
+      - name: Source Servo (rilis di packages/cheip-servo/versi)
+        run: |
+          V=$(cat packages/cheip-servo/versi)
+          # tanpa tests/wpt: puluhan ribu file yang tidak dipakai untuk build
+          git clone -q --depth 1 --branch "$V" --filter=blob:none --sparse https://github.com/servo/servo.git servo-src
+          git -C servo-src sparse-checkout set .cargo components etc ffi ports python support tests/capi tests/unit third_party
+          git -C servo-src log -1 --format='Servo %H %cd'
+          mkdir servo-src/ports/cheip
+          cp -r packages/cheip-servo/Cargo.toml packages/cheip-servo/src servo-src/ports/cheip/
+          sed -i 's#^    "ports/servoshell",#&\n    "ports/cheip",#' servo-src/Cargo.toml
+          grep -n '"ports/cheip"' servo-src/Cargo.toml
+
+      - name: Build (Alpine edge, Cortex-A53)
+        run: |
+          mkdir -p servo-hasil target
+          docker run --rm -v "$PWD:/w" -w /w/servo-src alpine:edge sh -euc '
+            apk upgrade -q
+            apk add -q build-base cargo clang clang-dev llvm lld cmake python3 perl m4 bash linux-headers zlib-dev pkgconf curl fontconfig-dev freetype-dev libxkbcommon-dev wayland-dev mesa-dev
+            export CC=clang CXX=clang++ CARGO_TARGET_DIR=/w/target
+            export CFLAGS="-O2 -mcpu=cortex-a53" CXXFLAGS="-O2 -mcpu=cortex-a53"
+            export RUSTFLAGS="-C target-cpu=cortex-a53 -C link-arg=-fuse-ld=lld"
+            export MOZJS_ARCHIVE="$(ls /w/servo-js/libmozjs-*.tar.gz)"
+            T=$(date +%s)
+            cargo build --release -p cheip-servo
+            echo "lama build: $(( ($(date +%s) - T) / 60 )) menit" | tee /w/servo-hasil/hasil.txt
+            cp /w/target/release/cheip-servo /w/servo-hasil/
+            ls -l /w/servo-hasil/cheip-servo | awk "{print \"biner: \" int(\$5/1048576) \" MB\"}" | tee -a /w/servo-hasil/hasil.txt
+            strip /w/servo-hasil/cheip-servo
+            ls -l /w/servo-hasil/cheip-servo | awk "{print \"biner tanpa simbol: \" int(\$5/1048576) \" MB\"}" | tee -a /w/servo-hasil/hasil.txt
+            scanelf --needed --nobanner --format "%n#p" /w/servo-hasil/cheip-servo | tee /w/servo-hasil/library.txt
+            cp Cargo.lock /w/servo-hasil/
+          '
+          sudo chown -R "$USER" servo-hasil
+          sudo du -sh target | cut -f1 | sed 's/^/folder target: /' | tee -a servo-hasil/hasil.txt
+          df -h / | tail -n 1
+
+      - name: Buka halaman di layar 360x612 skala 2 (tanpa GPU)
+        run: |
+          mkdir -p servo-foto
+          docker run --rm -v "$PWD:/w" alpine:edge sh -uc '
+            apk upgrade -q
+            apk add -q weston weston-shell-kiosk weston-backend-headless mesa-dri-gallium mesa-egl mesa-gles font-dejavu fontconfig freetype libstdc++ libxkbcommon wayland-libs-client wayland-libs-cursor wayland-libs-egl ca-certificates || exit 1
+            export XDG_RUNTIME_DIR=/tmp/run; mkdir -m 700 $XDG_RUNTIME_DIR
+            weston --backend=headless --renderer=pixman --width=360 --height=612 --scale=2 --shell=kiosk --socket=servo --idle-time=0 > /w/servo-foto/weston.log 2>&1 &
+            sleep 3
+            export WAYLAND_DISPLAY=servo XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1 HOME=/tmp/rumah
+            mkdir -p $HOME
+            buka() { # nama, alamat
+              echo "== $1: $2"
+              CHEIP_SERVO_SHOT=/w/servo-foto/$1.png timeout 120 /w/servo-hasil/cheip-servo "$2" > /w/servo-foto/$1.log 2>&1
+              echo "keluar $?"; tail -n 40 /w/servo-foto/$1.log
+            }
+            buka tes file:///w/tools/servo-tes.html
+            buka servo https://servo.org/
+            buka wikipedia https://id.m.wikipedia.org/wiki/Indonesia
+          '
+          sudo chown -R "$USER" servo-foto; ls -l servo-foto
+          S=$(stat -c %s servo-foto/tes.png 2>/dev/null || echo 0)
+          [ "$S" -gt 10000 ] || { echo "::error::halaman tes tidak tergambar ($S byte)"; exit 1; }
+
+      - name: Ringkasan
+        if: always()
+        run: |
+          { echo "### Servo"; cat servo-hasil/hasil.txt; for f in servo-foto/*.log; do echo; echo "$f"; grep -E ' s  ' "$f" | tail -n 8; done; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: servo-foto
+          path: servo-foto
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: servo-biner
+          path: servo-hasil
+          retention-days: 7
+          if-no-files-found: ignore

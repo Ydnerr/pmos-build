@@ -1,0 +1,21 @@
+# A member of Servo's own workspace: build-servo.yml puts this folder in
+# ports/cheip of the Servo release named in `versi`, so that every crate has
+# the version Servo was released with.
+[package]
+name = "cheip-servo"
+description = "Web pages by Servo, for Cheip OS"
+version = "0.1.0"
+license = "MPL-2.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+euclid = { workspace = true }
+gleam = { workspace = true }
+# What Servo's C API is built with, and nothing more: no WebGPU, WebXR,
+# Bluetooth, developer tools or media yet
+servo = { workspace = true, features = ["aws-lc-rs", "baked-in-resources", "bundled_freetype", "harfrust", "js_jit"] }
+servo-allocator = { workspace = true, features = ["use-jemalloc"] }
+url = { workspace = true }
+winit = { workspace = true }
