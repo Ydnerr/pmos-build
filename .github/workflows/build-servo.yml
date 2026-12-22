@@ -9,10 +9,6 @@ name: Build Servo (mesin browser) untuk Cheip OS
 on:
   push:
     branches: [servo-coba]
-    paths:
-      - "packages/cheip-servo/**"
-      - "tools/servo*"
-      - ".github/workflows/build-servo.yml"
   workflow_dispatch:
 
 permissions:
