@@ -1090,7 +1090,13 @@ impl WebViewDelegate for Engine {
             LoadStatus::Complete | LoadStatus::Stopped => tab.rest(),
         });
         match status {
-            LoadStatus::Started => self.remember_pages(),
+            LoadStatus::Started => {
+                self.remember_pages();
+                // what was touched was the page before this one
+                if self.is_shown(&view) {
+                    self.last_tap.set(None);
+                }
+            }
             LoadStatus::HeadParsed => self.ask_page(&view, NOT_SHOWN.into(), |engine, view, no_page| {
                 if !no_page.is_empty() {
                     engine.is_no_page(view);

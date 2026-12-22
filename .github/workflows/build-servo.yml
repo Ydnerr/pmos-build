@@ -4,7 +4,8 @@ name: Build Servo (mesin browser) untuk Cheip OS
 # js       = SpiderMonkey (mesin JavaScript) untuk musl, dibuild sekali lalu disimpan (puluhan MB)
 # servo    = Servo (rilis di packages/cheip-servo/versi, plus patches dan patches-stylo di situ) dan
 #            program kita, packages/cheip-servo (tools/servo-build.sh)
-# tes      = program itu disetir shell tiruan, lalu memorinya di beberapa situs, juga punya WebKit
+# tes      = program itu disetir shell tiruan (artifact servo-tes), dan memorinya di beberapa situs,
+#            juga punya WebKit (artifact servo-foto)
 # shell    = shell Cheip dengan semua patch, patches/shell/servo.patch dan browser-look.patch
 # di-cheip = shell itu, utuh, dengan Servo sebagai browsernya: disentuh dan difoto
 # paket    = cheip-servo sebagai .apk untuk HP
@@ -204,10 +205,14 @@ jobs:
           if-no-files-found: error
 
   tes:
-    name: Dengan shell tiruan, dan memorinya
+    name: ${{ matrix.apa == 'tes' && 'Dengan shell tiruan' || 'Memori, dan memori WebKit' }}
     needs: servo
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        apa: [tes, memori]
     steps:
       - uses: actions/checkout@v4
 
@@ -217,28 +222,29 @@ jobs:
           path: servo-hasil
 
       - uses: actions/checkout@v4
+        if: matrix.apa == 'memori'
         with:
           repository: cheipstudio-cmyk/cheip-os
           ref: 41e52278a6a44c67e54a0a2155ab263276c2b843
           path: cheip
 
-      - name: Tes (tools/servo-ukur.sh)
+      - name: tools/servo-ukur.sh
         run: |
           mkdir -p servo-foto; chmod +x servo-hasil/cheip-servo
           # --privileged: WebKit menjalankan tiap halaman di sandbox-nya sendiri (bubblewrap)
-          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-ukur.sh || r=$?
+          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-ukur.sh ${{ matrix.apa }} || r=$?
           sudo chown -R "$USER" servo-foto; ls -l servo-foto
           exit ${r:-0}
 
       - name: Ringkasan
         if: always()
         run: |
-          { echo "### Tes"; echo '```'; cat servo-foto/tes.txt servo-foto/angka.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          { echo "### ${{ matrix.apa }}"; echo '```'; cat servo-foto/tes.txt servo-foto/angka.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: servo-foto
+          name: servo-${{ matrix.apa == 'tes' && 'tes' || 'foto' }}
           path: servo-foto
           if-no-files-found: ignore
 

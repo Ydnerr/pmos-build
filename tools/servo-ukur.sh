@@ -1,8 +1,8 @@
 #!/bin/sh
-# Tes cheip-servo dengan shell tiruan, lalu memorinya di beberapa situs, disandingkan dengan Cheip Web
-# (WebKit). Dijalankan di container alpine:edge oleh build-servo.yml: /w = repo,
-# /w/servo-hasil/cheip-servo = programnya, /w/cheip = source Cheip OS. Hasilnya (gambar, log, tes.txt,
-# angka.txt) di /w/servo-foto.
+# servo-ukur.sh tes      cheip-servo disetir shell tiruan: tes.txt, keluar 1 kalau ada yang gagal
+# servo-ukur.sh memori   memorinya di beberapa situs, disandingkan dengan Cheip Web (WebKit): angka.txt
+# Dijalankan di container alpine:edge oleh build-servo.yml: /w = repo, /w/servo-hasil/cheip-servo =
+# programnya, /w/cheip = source Cheip OS. Gambar dan log ikut di /w/servo-foto.
 set -u
 F=/w/servo-foto; mkdir -p $F
 apk upgrade -q
@@ -13,11 +13,12 @@ weston --backend=headless --renderer=pixman --width=360 --height=612 --scale=2 -
 sleep 3
 export WAYLAND_DISPLAY=servo XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1
 
-echo "=== tes"
-python3 /w/tools/servo-tes-mesin.py /w/servo-hasil/cheip-servo $F > $F/tes.txt 2>&1; k=$?
-cat $F/tes.txt; [ $k = 0 ] || tail -n 40 $F/mesin.log
+if [ "$1" = tes ]; then
+	python3 /w/tools/servo-tes-mesin.py /w/servo-hasil/cheip-servo $F > $F/tes.txt 2>&1; k=$?
+	cat $F/tes.txt; [ $k = 0 ] || tail -n 40 $F/mesin.log
+	exit $k
+fi
 
-echo "=== memori"
 B=https://www.bbc.com/indonesia; D=https://www.detik.com/; W=https://id.m.wikipedia.org/wiki/Indonesia
 python3 /w/tools/servo-banding.py servo $F tes=file:///w/tools/servo-tes.html wiki=$W berita=$B detik=$D \
 	'cari=https://html.duckduckgo.com/html/?q=cheip+os' github=https://github.com/servo/servo servo-org=https://servo.org/ \
@@ -25,4 +26,3 @@ python3 /w/tools/servo-banding.py servo $F tes=file:///w/tools/servo-tes.html wi
 apk add -q webkit2gtk-6.0 gtk4.0 py3-gobject3 adwaita-icon-theme bubblewrap xdg-dbus-proxy || echo "WebKit tidak bisa dipasang" | tee -a $F/angka.txt
 dbus-run-session -- python3 /w/tools/servo-banding.py webkit $F tes=file:///w/tools/servo-tes.html wiki=$W berita=$B detik=$D \
 	-- python3 /w/cheip/system/cheip-web/cheip-web | tee -a $F/angka.txt
-exit $k
