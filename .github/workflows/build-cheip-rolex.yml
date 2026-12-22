@@ -126,7 +126,7 @@ jobs:
           git apply -3 /tmp/qs-smooth.diff
           grep -n 'controls-settled' shell/ui/main.slint
 
-      - name: App Android, semua jendela dan ikonnya tampil (beta, patches/shell)
+      - name: Perbaikan shell yang masih beta (patches/shell)
         run: |
           # Fitur shell yang masih beta disimpan di repo ini (patches/shell), bukan di fork
           # Ydnerr/cheip-os; baru jadi branch di fork setelah dites stabil di HP.
@@ -137,10 +137,14 @@ jobs:
           #   Android digambar dan disentuh sebagai satu layar.
           # android-home: app yang dipasang dari dalam Android (Aurora) langsung muncul di home, dan
           #   app Google (com.google.android.*) tidak ikut disembunyikan.
+          # linux-sandbox: di rolex /dev/media itu folder, jadi bubblewrap gagal menutup kamera dan tidak
+          #   ada app Linux yang bisa dibuka.
+          # dead-app-picture: app yang mati sebelum menggambar tidak difoto lagi (home di dalam home).
           git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           # commit Cheip tempat patch dibuat, supaya -3 bisa menggabungkan kalau source Cheip berubah
           git fetch -q --depth=1 https://github.com/cheipstudio-cmyk/cheip-os.git 41e52278a6a44c67e54a0a2155ab263276c2b843
-          for x in "android-windows shell/src/wl.rs android_layer" "android-home shell/src/system.rs android_apps_stamp"; do
+          for x in "android-windows shell/src/wl.rs android_layer" "android-home shell/src/system.rs android_apps_stamp" \
+                   "linux-sandbox shell/src/ctl_wl.rs hide_device" "dead-app-picture shell/src/controller.rs nothing_drawn"; do
             set -- $x
             if grep -q "fn $3" "$2"; then
               echo "$1: sudah ada di source Cheip, dilewati"; continue

@@ -1,0 +1,48 @@
+Recent apps: no picture of an app that quit before drawing
+
+An app from outside the shell that quits at start leaves a strange trail:
+its card opens with the home drawn inside, and at the next try with a home
+inside a home, one deeper each time (seen on a Redmi 4A with a Linux app
+that could not start).
+
+The picture of an app is taken when it closes. This one closed while its
+card was still growing over the home, so the picture was the home with the
+card in it, and the card of the next try showed that picture.
+
+An outside app that has not drawn a frame has no picture to take: the card
+shows its icon, as on the first try.
+
+Base: cheipstudio-cmyk/cheip-os 41e5227
+
+diff --git a/shell/src/controller.rs b/shell/src/controller.rs
+index e201fccbbb2251f3a0cd0383d34ddf2b1605adef..653f8208ab6a81687dae6824ce65413c5983cd37 100644
+--- a/shell/src/controller.rs
++++ b/shell/src/controller.rs
+@@ -2166,6 +2166,11 @@ thread_local! {
+     static SHOTS: RefCell<std::collections::HashMap<String, slint::Image>> = RefCell::new(Default::default());
+ }
+ 
++/// An outside app is on screen and has not drawn anything yet
++fn nothing_drawn(g: &Shell) -> bool {
++    g.get_wl_app() && !g.get_wl_has_frame()
++}
++
+ /// Picture of the app on screen, a third of the size (240 x 427): one
+ /// offscreen render and a read back, taken while the app is still full screen
+ fn capture_app(ui: &AppWindow) {
+@@ -2174,6 +2179,15 @@ fn capture_app(ui: &AppWindow) {
+         return;
+     }
+     let id = g.get_app_id().to_string();
++    // An app that quits at start closes while it is still opening: the picture
++    // was the home behind it, with the app's card in the middle. The next try
++    // opened with that picture and took one of it, a home inside a home
++    // inside a home
++    if nothing_drawn(&g) {
++        SHOTS.with(|m| m.borrow_mut().remove(&id));
++        g.set_has_app_shot(false);
++        return;
++    }
+     ui.global::<Shell>().set_capturing(true);
+     let buf = ui.window().take_snapshot();
+     ui.global::<Shell>().set_capturing(false);
