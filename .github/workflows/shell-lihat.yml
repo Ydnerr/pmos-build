@@ -1,0 +1,111 @@
+name: Shell - tes dan foto (cepat)
+
+# Untuk mengubah tampilan shell tanpa menunggu build HP: push ke branch shell-coba. Source-nya
+# sama dengan build-cheip-rolex.yml (semua patch), dibuild tanpa optimasi, dites, lalu difoto
+# menurut tools/shell-lihat.txt. Fotonya di branch shots-shell-coba.
+on:
+  push:
+    branches: [shell-coba]
+
+concurrency:
+  group: shell-lihat
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  lihat:
+    name: Tes dan foto
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: build
+
+      - uses: actions/checkout@v4
+        with:
+          repository: cheipstudio-cmyk/cheip-os
+          path: cheip
+
+      - name: Source yang sama dengan shell HP
+        working-directory: cheip
+        env:
+          CHEIP_ARCH: aarch64
+          CHEIP_FEATURES: device-skia
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || pip3 install --quiet --break-system-packages pyyaml
+          python3 - <<'PYEOF'
+          import subprocess, yaml
+          wf = yaml.safe_load(open("../build/.github/workflows/build-cheip-rolex.yml"))
+          for s in wf["jobs"]["shell-aarch64"]["steps"]:
+              name = s.get("name", "")
+              if name.startswith("Kunci cache shell"):
+                  break
+              if "run" not in s or name.startswith(("Siapkan paket apt", "Sysroot Alpine")):
+                  continue
+              print("==", name, flush=True)
+              subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", s["run"]], check=True)
+          else:
+              raise SystemExit("step 'Kunci cache shell' tidak ketemu, urutan yml berubah")
+          PYEOF
+
+      - name: Library
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg mupdf-tools libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev > /dev/null && break
+            [ "$i" = 3 ] && exit 1; sleep 20
+          done
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            cheip/shell/target
+          key: shell-lihat-${{ hashFiles('cheip/shell/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: shell-lihat-${{ hashFiles('cheip/shell/Cargo.lock') }}-
+
+      - name: Build
+        working-directory: cheip/shell
+        run: |
+          cargo build --no-default-features --features screens --bin cheip-screens
+          cargo test --no-default-features --features screens --lib --no-run
+
+      # yang lama itu library-nya, dan itu tetap berguna kalau tes atau fotonya gagal
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            ~/.cargo/registry
+            cheip/shell/target
+          key: shell-lihat-${{ hashFiles('cheip/shell/Cargo.lock') }}-${{ github.run_id }}
+
+      - name: Foto
+        working-directory: cheip/shell
+        run: |
+          mkdir -p ../../shots
+          grep -v '^#' ../../build/tools/shell-lihat.txt | while read -r only w h; do
+            [ -n "$only" ] || continue
+            w=${w:-720}; h=${h:-1280}
+            CHEIP_ONLY=$only CHEIP_W=$w CHEIP_H=$h target/debug/cheip-screens "/tmp/foto-$only-$w" < /dev/null || { echo "::error::foto $only $w x $h gagal"; echo gagal > /tmp/gagal; }
+            for f in "/tmp/foto-$only-$w"/*.png; do cp "$f" "../../shots/$w-${f##*/}"; done
+          done
+          ls ../../shots; [ ! -e /tmp/gagal ]
+
+      - name: Foto ke branch shots-shell-coba
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p shots; cd shots
+          git init -q -b shots; git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -q --allow-empty -m "run $GITHUB_RUN_ID, $GITHUB_SHA"
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" shots:shots-shell-coba
+
+      - name: Tes
+        working-directory: cheip/shell
+        run: cargo test --no-default-features --features screens --lib
