@@ -45,7 +45,10 @@ jobs:
             cargo build --release
             /tmp/target/release/mozjs-alpine | tee /w/servo-js/hasil.txt
             echo "lama build: $(( ($(date +%s) - T) / 60 )) menit" | tee -a /w/servo-js/hasil.txt
-            cp /tmp/target/libmozjs-*.tar.gz /w/servo-js/
+            # mozjs_sys menghitung foldernya dari OUT_DIR, dan letak OUT_DIR berubah di cargo baru
+            A=$(find /tmp/target -name "libmozjs-*.tar.gz" | head -n 1)
+            [ -s "$A" ] || { echo "arsip SpiderMonkey tidak ada"; exit 1; }
+            cp "$A" /w/servo-js/
           '
           sudo chown -R "$USER" servo-js
 
