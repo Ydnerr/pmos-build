@@ -1,0 +1,376 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Euclid Ye <yezhizhenjiakang@gmail.com>
+Date: Wed, 23 Dec 2026 03:15:04 +0700
+Subject: [PATCH 2/9] paint: Use Blink's slop mechanism for touchmove dispatch
+ (#50557)
+
+From servo/servo 70d181a98ecbac4f3b3e7f31f6d60b4e877b489c.
+---
+ components/paint/touch.rs                     | 55 +++++++++++-
+ components/paint/webview_renderer.rs          | 19 +++--
+ .../dom/document/document_event_handler.rs    | 28 ++++--
+ components/servo/tests/common/mod.rs          |  4 +
+ components/servo/tests/touch.rs               | 85 +++++++++++++++++++
+ components/shared/embedder/input_events.rs    | 10 ++-
+ 6 files changed, 187 insertions(+), 14 deletions(-)
+ create mode 100644 components/servo/tests/touch.rs
+
+diff --git a/components/paint/touch.rs b/components/paint/touch.rs
+index 7026dbc9..646c5b50 100644
+--- a/components/paint/touch.rs
++++ b/components/paint/touch.rs
+@@ -5,7 +5,9 @@
+ use std::cell::{Cell, RefCell};
+ use std::rc::Rc;
+ 
+-use embedder_traits::{InputEventId, PaintHitTestResult, Scroll, TouchEventType, TouchId};
++use embedder_traits::{
++    InputEventId, PaintHitTestResult, Scroll, TouchEventType, TouchId, TouchPointerType,
++};
+ use euclid::{Point2D, Scale, Vector2D};
+ use log::{debug, error, warn};
+ use paint_api::display_list::{ScrollType, TouchAction};
+@@ -79,6 +81,17 @@ pub(crate) enum TouchIdMoveTracking {
+     Remove,
+ }
+ 
++/// How a `touchmove` should be forwarded to script once the paint side has
++/// computed the scroll action it triggers.
++pub(crate) enum MoveDispatch {
++    /// The move belongs to no touch point of this WebView.
++    Drop,
++    /// Within the slop: forward for the `pointermove` only.
++    WithinSlop,
++    /// Forward as a normal `touchmove`.
++    Dispatch,
++}
++
+ /// The axis of a pan gesture. Once panning begins, the gesture is locked to the
+ /// dominant axis for the rest of the sequence, so that e.g. a vertical pan that
+ /// passes over a horizontally scrollable element keeps scrolling the page instead
+@@ -367,6 +380,42 @@ impl TouchHandler {
+             .is_none_or(|sequence| sequence.prevent_move == TouchMoveAllowed::Allowed)
+     }
+ 
++    /// How a `touchmove` that produced no scroll action should be forwarded.
++    ///
++    /// <https://source.chromium.org/chromium/chromium/src/+/main:third_party/blink/renderer/core/input/touch_event_manager.cc;l=371-374;drc=97cb7e40cf404998cc6a7b0e05ca7a0c84663926>
++    /// Blink withholds touchmove events within its touch slop
++    /// until the gesture is known to be a single-finger scroll.
++    /// This prevents sub-threshold jitter that may be used in script.
++    pub(crate) fn move_dispatch(
++        &self,
++        sequence_id: TouchSequenceId,
++        pointer_type: TouchPointerType,
++    ) -> MoveDispatch {
++        // The sequence has been deleted (up/cancel handled, or fling ended).
++        // Possible due to cross-WebView move.
++        let Some(sequence) = self.touch_sequence_map.get(&sequence_id) else {
++            return MoveDispatch::Drop;
++        };
++        // 1. Initial simulated dummy sequence.
++        // 2. Already all points up, but sequence has not yet been deleted.
++        // 3. fling / PendingFling / PendingClick
++        // Possible due to cross-WebView move.
++        if sequence.touch_count() == 0 {
++            return MoveDispatch::Drop;
++        }
++        // The slop only applies to the undecided phase of a single-finger touch gesture.
++        // `prevent_click` is set when a second touch point appears or the pan begins,
++        // and never cleared.
++        if pointer_type != TouchPointerType::Touch ||
++            sequence.touch_count() > 1 ||
++            sequence.prevent_click ||
++            sequence.prevent_move == TouchMoveAllowed::Prevented
++        {
++            return MoveDispatch::Dispatch;
++        }
++        MoveDispatch::WithinSlop
++    }
++
+     pub(crate) fn take_pending_touch_move_actions(
+         &mut self,
+         sequence_id: TouchSequenceId,
+@@ -567,8 +616,8 @@ impl TouchHandler {
+                             }))
+                         },
+                     }
+-                } else if delta.x.abs() > TOUCH_PAN_MIN_SCREEN_PX * scale ||
+-                    delta.y.abs() > TOUCH_PAN_MIN_SCREEN_PX * scale
++                } else if delta.x.abs() >= TOUCH_PAN_MIN_SCREEN_PX * scale ||
++                    delta.y.abs() >= TOUCH_PAN_MIN_SCREEN_PX * scale
+                 {
+                     let _span = profile_traits::info_span!(
+                         "TouchHandler::ScrollBegin",
+diff --git a/components/paint/webview_renderer.rs b/components/paint/webview_renderer.rs
+index dec67be8..06d7cd17 100644
+--- a/components/paint/webview_renderer.rs
++++ b/components/paint/webview_renderer.rs
+@@ -40,8 +40,8 @@ use crate::pinch_zoom::PinchZoom;
+ use crate::pipeline_details::PipelineDetails;
+ use crate::refresh_driver::BaseRefreshDriver;
+ use crate::touch::{
+-    PanPolicyInput, PendingTouchInputEvent, TouchHandler, TouchIdMoveTracking, TouchMoveAllowed,
+-    TouchSequenceState,
++    MoveDispatch, PanPolicyInput, PendingTouchInputEvent, TouchHandler, TouchIdMoveTracking,
++    TouchMoveAllowed, TouchSequenceState,
+ };
+ 
+ #[derive(Clone, Copy)]
+@@ -503,6 +503,7 @@ impl WebViewRenderer {
+     ) -> bool {
+         let cancelable = event.is_cancelable();
+         let event_type = event.event_type;
++        let suppressed = event.suppress_touchmove;
+ 
+         let input_event_and_id = InputEventAndId {
+             event: InputEvent::Touch(event),
+@@ -513,8 +514,8 @@ impl WebViewRenderer {
+ 
+         // We only post-process events that are actually cancelable. Uncancelable ones
+         // are processed immediately and can be ignored once they have been sent to the
+-        // Constellation.
+-        if cancelable && result {
++        // Constellation. Moves within the slop are not post-processed either.
++        if cancelable && !suppressed && result {
+             self.touch_handler
+                 .add_pending_touch_input_event(id, event.touch_id, event_type);
+         }
+@@ -588,12 +589,20 @@ impl WebViewRenderer {
+         // When the event is touchmove, if the script thread is processing the touch
+         // move event, we skip sending the event to the script thread.
+         // This prevents the script thread from stacking up for a large amount of time.
++        match self
++            .touch_handler
++            .move_dispatch(self.touch_handler.current_sequence_id, event.pointer_type)
++        {
++            MoveDispatch::Drop => return false,
++            MoveDispatch::WithinSlop => event.suppress_touchmove = true,
++            MoveDispatch::Dispatch => {},
++        }
+         if !self.touch_handler.is_handling_touch_move_for_touch_id(
+             self.touch_handler.current_sequence_id,
+             event.touch_id,
+         ) {
+             reached_constellation = self.send_touch_event(render_api, event, id);
+-            if reached_constellation && event.is_cancelable() {
++            if reached_constellation && event.is_cancelable() && !event.suppress_touchmove {
+                 self.touch_handler.set_handling_touch_move_for_touch_id(
+                     self.touch_handler.current_sequence_id,
+                     event.touch_id,
+diff --git a/components/script/dom/document/document_event_handler.rs b/components/script/dom/document/document_event_handler.rs
+index fcc97a41..65226c27 100644
+--- a/components/script/dom/document/document_event_handler.rs
++++ b/components/script/dom/document/document_event_handler.rs
+@@ -249,6 +249,9 @@ pub(crate) struct DocumentEventHandler {
+     active_touch_points: DomRefCell<Vec<Dom<Touch>>>,
+     /// Whether the current touch sequence may still generate compatibility mouse events.
+     touch_sequence_click_allowed: Cell<bool>,
++    /// Whether the `touchstart` of the current touch sequence was consumed by script,
++    /// which disables the touch slop.
++    touchstart_canceled: Cell<bool>,
+     /// The active keyboard modifiers for the WebView. This is updated when receiving any input event.
+     #[no_trace]
+     active_keyboard_modifiers: Cell<Modifiers>,
+@@ -286,6 +289,7 @@ impl DocumentEventHandler {
+             current_cursor: Default::default(),
+             active_touch_points: Default::default(),
+             touch_sequence_click_allowed: Cell::new(true),
++            touchstart_canceled: Cell::new(false),
+             active_keyboard_modifiers: Default::default(),
+             active_pointer_ids: Default::default(),
+             next_touch_pointer_id: Cell::new(1),
+@@ -1675,6 +1679,7 @@ impl DocumentEventHandler {
+         let (touch_dispatch_target, changed_touch) = match event.event_type {
+             TouchEventType::Down => {
+                 self.touch_sequence_click_allowed.set(true);
++                self.touchstart_canceled.set(false);
+                 // Add a new touch point
+                 self.active_touch_points
+                     .safe_borrow_mut(cx.no_gc())
+@@ -1730,6 +1735,13 @@ impl DocumentEventHandler {
+             },
+         };
+ 
++        // The slop withholds only the `touchmove`; `pointermove` was already dispatched
++        // above. The touch point was refreshed by the match above as well.
++        // A `touchstart` consumed by script disables the slop.
++        if event.suppress_touchmove && !self.touchstart_canceled.get() {
++            return Default::default();
++        }
++
+         rooted_vec!(let mut target_touches);
+         target_touches.extend(
+             self.active_touch_points
+@@ -1772,11 +1784,17 @@ impl DocumentEventHandler {
+         dom_event.fire(cx, &touch_dispatch_target);
+         let flags = dom_event.flags();
+ 
+-        // `preventDefault()` on `touchstart` or `touchend` suppresses compat mouse events.
+-        if flags.contains(EventFlags::Canceled) &&
+-            matches!(event.event_type, TouchEventType::Down | TouchEventType::Up)
+-        {
+-            self.touch_sequence_click_allowed.set(false);
++        if flags.contains(EventFlags::Canceled) {
++            // `preventDefault()` on `touchstart` or `touchend` suppresses compat mouse
++            // events. On `touchstart` it also disables the touch slop.
++            match event.event_type {
++                TouchEventType::Down => {
++                    self.touch_sequence_click_allowed.set(false);
++                    self.touchstart_canceled.set(true);
++                },
++                TouchEventType::Up => self.touch_sequence_click_allowed.set(false),
++                TouchEventType::Move | TouchEventType::Cancel => {},
++            }
+         }
+ 
+         // Generate the compatibility mouse events synchronously as part of
+diff --git a/components/servo/tests/common/mod.rs b/components/servo/tests/common/mod.rs
+index 596aeb68..8081ccbb 100644
+--- a/components/servo/tests/common/mod.rs
++++ b/components/servo/tests/common/mod.rs
+@@ -99,6 +99,7 @@ pub(crate) struct WebViewDelegateImpl {
+     pub(crate) fullscreen: Cell<bool>,
+     pub(crate) crashes: Cell<usize>,
+     pub(crate) input_event_result: RefCell<Option<InputEventResult>>,
++    pub(crate) input_events_handled: Cell<usize>,
+ }
+ 
+ #[allow(dead_code)] // Used by some tests and not others
+@@ -117,6 +118,7 @@ impl WebViewDelegateImpl {
+         self.fullscreen.set(false);
+         self.crashes.set(0);
+         *self.input_event_result.borrow_mut() = None;
++        self.input_events_handled.set(0);
+     }
+ 
+     pub fn last_embedder_control_rect(&self) -> DeviceIntRect {
+@@ -206,6 +208,8 @@ impl WebViewDelegate for WebViewDelegateImpl {
+         result: InputEventResult,
+     ) {
+         *self.input_event_result.borrow_mut() = Some(result);
++        self.input_events_handled
++            .set(self.input_events_handled.get() + 1);
+     }
+ }
+ 
+diff --git a/components/servo/tests/touch.rs b/components/servo/tests/touch.rs
+new file mode 100644
+index 00000000..f2b85fd6
+--- /dev/null
++++ b/components/servo/tests/touch.rs
+@@ -0,0 +1,85 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++//! Touch event unit tests.
++mod common;
++
++use std::rc::Rc;
++
++use servo::{
++    InputEvent, JSValue, TouchEvent, TouchEventType, TouchId, TouchPointerType, WebViewBuilder,
++    WebViewPoint,
++};
++use url::Url;
++use webrender_api::units::DevicePoint;
++
++use crate::common::{
++    ServoTest, WebViewDelegateImpl, evaluate_javascript,
++    show_webview_and_wait_for_rendering_to_be_ready, wait_for_webview_scene_to_be_up_to_date,
++};
++
++const INSTALL_LISTENERS: &str = "
++    window.dispatched = [];
++    for (const type of ['touchstart', 'touchmove', 'touchend', 'pointermove']) {
++        document.addEventListener(type, (event) => {
++            window.dispatched.push(event.type);
++            if (window.cancelTouchstart && event.type === 'touchstart') {
++                event.preventDefault();
++            }
++        }, { passive: false });
++    }";
++
++/// Drags a single finger 3 pixels, which is within the touch slop, and asserts the
++/// dispatched event types. The gesture is sent without waiting for the events to be
++/// handled, so the reply to the `touchstart` may still be in flight when the
++/// `touchmove` is decided on the paint side.
++fn assert_drag_events(cancel_touchstart: bool, expected: &str) {
++    let servo_test = ServoTest::new();
++    let delegate = Rc::new(WebViewDelegateImpl::default());
++    let webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
++        .delegate(delegate.clone())
++        .url(Url::parse("data:text/html,page").unwrap())
++        .build();
++    show_webview_and_wait_for_rendering_to_be_ready(&servo_test, &webview, &delegate);
++    wait_for_webview_scene_to_be_up_to_date(&servo_test, &webview);
++
++    evaluate_javascript(
++        &servo_test,
++        webview.clone(),
++        format!("{INSTALL_LISTENERS}\nwindow.cancelTouchstart = {cancel_touchstart};"),
++    )
++    .expect("JS evaluation should not fail");
++
++    for (event_type, x) in [
++        (TouchEventType::Down, 100.0),
++        (TouchEventType::Move, 103.0),
++        (TouchEventType::Up, 103.0),
++    ] {
++        webview.notify_input_event(InputEvent::Touch(TouchEvent::new(
++            event_type,
++            TouchId(1),
++            WebViewPoint::Device(DevicePoint::new(x, 100.0)),
++            TouchPointerType::Touch,
++        )));
++    }
++    servo_test.spin(|| delegate.input_events_handled.get() < 3);
++
++    let events = evaluate_javascript(&servo_test, webview.clone(), "window.dispatched.join(',')");
++    let Ok(JSValue::String(events)) = events else {
++        panic!("Should get a string from JS, got {events:?}");
++    };
++    assert_eq!(events, expected);
++}
++
++#[test]
++fn test_no_touchmove_within_slop() {
++    assert_drag_events(false, "touchstart,pointermove,touchend");
++}
++
++#[test]
++fn test_cancelled_touchstart_disables_the_slop() {
++    // `pointermove` is not subject to the slop, and neither is `touchmove` once script
++    // takes the gesture over in `touchstart`. Blink behaves the same way.
++    assert_drag_events(true, "touchstart,pointermove,touchmove,touchend");
++}
+diff --git a/components/shared/embedder/input_events.rs b/components/shared/embedder/input_events.rs
+index 4d6611dc..a22a0de0 100644
+--- a/components/shared/embedder/input_events.rs
++++ b/components/shared/embedder/input_events.rs
+@@ -344,8 +344,15 @@ pub struct TouchEvent {
+     pub pointer_type: TouchPointerType,
+     /// cancelable default value is true, once the first move has been processed by script disable it.
+     cancelable: bool,
+-    /// Whether this `touchend` should generate the compatibility mouse events.
++    #[doc(hidden)]
++    // Whether this `touchend` should generate the compatibility mouse events.
+     pub can_synthesize_mouse_events: bool,
++    #[doc(hidden)]
++    // Touch slop mechanism:
++    // Whether the `touchmove` must be withheld while
++    // the `pointermove` is still dispatched, unless touchstart was cancelled,
++    // which is tracked in `DocumentEventHandler.touchstart_canceled`.
++    pub suppress_touchmove: bool,
+ }
+ 
+ impl TouchEvent {
+@@ -362,6 +369,7 @@ impl TouchEvent {
+             pointer_type,
+             cancelable: true,
+             can_synthesize_mouse_events: false,
++            suppress_touchmove: false,
+         }
+     }
+ 

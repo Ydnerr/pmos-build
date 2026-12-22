@@ -1,0 +1,183 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tim van der Lippe <TimvdLippe@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 03:15:07 +0700
+Subject: [PATCH 7/9] script: Fix several issues with input content handling
+ (#50292)
+
+From servo/servo 8a2a9a3fa4e36f682822391bb13c4630bfc1b644.
+---
+ .../html/form_controls/htmlinputelement.rs    | 25 +++++++++++-----
+ .../input_type/email_input_type.rs            | 29 +++++++++++++++++--
+ .../script/event_loop/webdriver_handlers.rs   | 11 ++++++-
+ 3 files changed, 53 insertions(+), 12 deletions(-)
+
+diff --git a/components/script/dom/html/form_controls/htmlinputelement.rs b/components/script/dom/html/form_controls/htmlinputelement.rs
+index cf707750..46027eaf 100644
+--- a/components/script/dom/html/form_controls/htmlinputelement.rs
++++ b/components/script/dom/html/form_controls/htmlinputelement.rs
+@@ -859,7 +859,7 @@ impl HTMLInputElement {
+ 
+     /// <https://html.spec.whatwg.org/multipage/#suffering-from-bad-input>
+     fn suffers_from_bad_input(&self, value: &DOMString) -> bool {
+-        if value.is_empty() {
++        if self.original_user_input().is_empty() {
+             return false;
+         }
+ 
+@@ -1055,9 +1055,10 @@ impl HTMLInputElement {
+                     // is different from oldValue, and the element has a text entry cursor position,
+                     // move the text entry cursor position to the end of the text control,
+                     // unselecting any selected text and resetting the selection direction to "none".
+-                    if old_value != value {
+-                        let mut text_input = self.text_input.safe_borrow_mut(cx.no_gc());
+-                        text_input.set_content(value);
++                    let is_different = old_value != value;
++                    let mut text_input = self.text_input.safe_borrow_mut(cx.no_gc());
++                    text_input.set_content(value);
++                    if is_different {
+                         text_input.clear_selection_to_end();
+                     }
+                 }
+@@ -1103,6 +1104,10 @@ impl HTMLInputElement {
+     pub(crate) fn internal_value(&self) -> TracedDOMString {
+         self.internal_value.borrow().clone()
+     }
++
++    pub(crate) fn original_user_input(&self) -> DOMString {
++        self.text_input.borrow().get_content()
++    }
+ }
+ 
+ impl<'dom> LayoutDom<'dom, HTMLInputElement> {
+@@ -1195,7 +1200,7 @@ impl TextControlElement for HTMLInputElement {
+     // Types omitted which could theoretically be included if they were
+     // rendered as a text control: file
+     fn has_selectable_text(&self) -> bool {
+-        self.is_textual_or_password() && !self.text_input.borrow().get_content().is_empty()
++        self.is_textual_or_password() && !self.original_user_input().is_empty()
+     }
+ 
+     fn has_uncollapsed_selection(&self) -> bool {
+@@ -1256,7 +1261,7 @@ impl TextControlElement for HTMLInputElement {
+     }
+ 
+     fn value_text(&self) -> DOMString {
+-        self.Value()
++        self.original_user_input()
+     }
+ 
+     fn is_read_only_or_disabled(&self) -> bool {
+@@ -1264,8 +1269,9 @@ impl TextControlElement for HTMLInputElement {
+     }
+ 
+     fn handle_text_content_changed(&self, cx: &mut JSContext) {
+-        *self.internal_value.safe_borrow_mut(cx.no_gc()) =
+-            self.text_input.borrow().get_content().traced();
++        let mut value = self.original_user_input();
++        self.sanitize_value(&mut value);
++        self.update_related_validity_states(cx);
+         self.update_placeholder_shown_state(cx.no_gc());
+         self.upcast::<Node>()
+             .dirty(cx.no_gc(), NodeDamage::ContentOrHeritage);
+@@ -1475,6 +1481,9 @@ impl HTMLInputElementMethods<crate::DomTypeHolder> for HTMLInputElement {
+     /// <https://html.spec.whatwg.org/multipage/#dom-input-valueasdate>
+     #[expect(unsafe_code)]
+     fn GetValueAsDate(&self, cx: &mut JSContext, mut return_value: MutableHandleObject) {
++        if !self.does_value_as_date_apply() {
++            return;
++        }
+         if let Some(date_time) = self
+             .input_type()
+             .as_specific()
+diff --git a/components/script/dom/html/form_controls/input_type/email_input_type.rs b/components/script/dom/html/form_controls/input_type/email_input_type.rs
+index fb6ddae3..0fe7d15c 100644
+--- a/components/script/dom/html/form_controls/input_type/email_input_type.rs
++++ b/components/script/dom/html/form_controls/input_type/email_input_type.rs
+@@ -2,13 +2,16 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
++use html5ever::local_name;
+ use itertools::Itertools;
+ use js::context::JSContext;
+ use script_bindings::cell::DomRefCell;
+ use script_bindings::codegen::GenericBindings::HTMLInputElementBinding::HTMLInputElementMethods;
+ use style::str::split_commas;
+ 
++use crate::dom::AttributeMutation;
+ use crate::dom::bindings::str::{DOMString, FromInputValueString};
++use crate::dom::element::storage::AttrRef;
+ use crate::dom::html::form_controls::htmlinputelement::HTMLInputElement;
+ use crate::dom::html::form_controls::input_type::SpecificInputType;
+ use crate::dom::html::form_controls::input_type::text_input_widget::TextInputWidget;
+@@ -51,13 +54,16 @@ impl SpecificInputType for EmailInputType {
+         false
+     }
+ 
+-    /// <https://html.spec.whatwg.org/multipage/#e-mail-state-(type=email):suffering-from-a-type-mismatch>
+-    /// <https://html.spec.whatwg.org/multipage/#e-mail-state-(type=email):suffering-from-a-type-mismatch-2>
++    /// <https://html.spec.whatwg.org/multipage/#email-state-(type=email):suffering-from-a-type-mismatch>
++    /// <https://html.spec.whatwg.org/multipage/#email-state-(type=email):suffering-from-a-type-mismatch-2>
+     fn suffers_from_type_mismatch(&self, input: &HTMLInputElement, value: &DOMString) -> bool {
+         if input.Multiple() {
+             !split_commas(&value.str()).all(|string| string.is_valid_email_address_string())
+         } else {
+-            !value.str().is_valid_email_address_string()
++            // > While the value of the element is neither the empty string nor
++            // > a single valid email address,
++            // > the element is suffering from a type mismatch.
++            !value.is_empty() && !value.str().is_valid_email_address_string()
+         }
+     }
+ 
+@@ -72,4 +78,21 @@ impl SpecificInputType for EmailInputType {
+             .borrow()
+             .update_placeholder_contents(cx, input)
+     }
++
++    fn attribute_mutated(
++        &self,
++        _: &mut JSContext,
++        input: &HTMLInputElement,
++        attr: AttrRef<'_>,
++        _: AttributeMutation,
++    ) {
++        match *attr.local_name() {
++            local_name!("multiple") => {
++                let mut value = input.original_user_input();
++                self.sanitize_value(input, &mut value);
++                input.set_internal_value(value);
++            },
++            _ => {},
++        }
++    }
+ }
+diff --git a/components/script/event_loop/webdriver_handlers.rs b/components/script/event_loop/webdriver_handlers.rs
+index 99fbdfe1..4a1ff60a 100644
+--- a/components/script/event_loop/webdriver_handlers.rs
++++ b/components/script/event_loop/webdriver_handlers.rs
+@@ -96,6 +96,7 @@ use crate::dom::html::htmloptgroupelement::HTMLOptGroupElement;
+ use crate::dom::html::htmloptionelement::HTMLOptionElement;
+ use crate::dom::html::htmlselectelement::HTMLSelectElement;
+ use crate::dom::html::htmltextareaelement::HTMLTextAreaElement;
++use crate::dom::htmlinputelement::ValueMode;
+ use crate::dom::iterators::ShadowIncluding;
+ use crate::dom::node::{Node, NodeTraits};
+ use crate::dom::nodelist::NodeList;
+@@ -1874,7 +1875,15 @@ fn clear_a_resettable_element(cx: &mut JSContext, element: &Element) -> Result<(
+     // validation and value is empty, abort steps.
+     if html_element.is_candidate_for_constraint_validation(cx.no_gc()) {
+         if let Some(input_element) = element.downcast::<HTMLInputElement>() {
+-            if input_element.Value().is_empty() {
++            if input_element.value_mode() == ValueMode::Value {
++                // In value mode, the original user input might be non-empty whereas
++                // the `input.Value()` is empty if the user input doesn't satisfy the
++                // constraints. Therefore, in this case we should check the original
++                // user input when deciding if the `<input>` has any contents or not.
++                if input_element.original_user_input().is_empty() {
++                    return Ok(());
++                }
++            } else if input_element.Value().is_empty() {
+                 return Ok(());
+             }
+         } else if let Some(textarea_element) = element.downcast::<HTMLTextAreaElement>() &&

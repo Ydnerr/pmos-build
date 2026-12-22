@@ -2,10 +2,11 @@ name: Build Servo (mesin browser) untuk Cheip OS
 
 # Aturan dan urutan kerjanya di claude/port-servo.md (bagian 7 dan 8).
 # js    = SpiderMonkey (mesin JavaScript) untuk musl, dibuild sekali lalu disimpan (puluhan MB)
-# servo = Servo + program kecil packages/cheip-servo, lalu dibuka di layar seukuran HP
+# servo = Servo (rilis di packages/cheip-servo/versi + packages/cheip-servo/patches) dan program kita
+#         packages/cheip-servo, lalu dibuka di layar seukuran HP
 # Yang dicari sekarang: bisa dibuild atau tidak, berapa lama, berapa besar, berapa memorinya.
 # Folder target tidak disimpan di cache: beberapa GB, dan jatah cache (10 GB) dipakai bersama. Ia
-# disimpan sebagai artifact servo-kerja-<versi> (3 hari), yang tidak memakan jatah itu: run
+# disimpan sebagai artifact servo-kerja-<versi>-<patch> (3 hari), yang tidak memakan jatah itu: run
 # berikutnya melanjutkan dari situ dan hanya membuild cheip-servo (menit, bukan seperempat jam).
 # Branch servo = simpanan kerja, tidak memulai build. Build dimulai dengan push ke servo-coba.
 on:
@@ -86,11 +87,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V=$(cat packages/cheip-servo/versi)
-          echo "nama=servo-kerja-$V" >> "$GITHUB_OUTPUT"
-          R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=servo-kerja-$V&per_page=10" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
-          [ -n "$R" ] || { echo "belum ada, build penuh"; exit 0; }
-          if gh run download "$R" -R "$GITHUB_REPOSITORY" -n "servo-kerja-$V" -D kerja; then
+          # versi Servo + patch-nya: salah satunya berubah = build penuh
+          N="servo-kerja-$(cat packages/cheip-servo/versi)-$(cat packages/cheip-servo/patches/*.patch | sha256sum | cut -c1-8)"
+          echo "nama=$N" >> "$GITHUB_OUTPUT"
+          R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$N&per_page=10" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
+          [ -n "$R" ] || { echo "$N belum ada, build penuh"; exit 0; }
+          if gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D kerja; then
             ls -l kerja
             # waktu ubah file dipertahankan: dari situ cargo tahu apa yang sudah jadi
             sudo tar --zstd -xpf kerja/servo-kerja.tar.zst && rm -rf kerja
@@ -120,6 +122,10 @@ jobs:
           rm -rf servo-src/.git
           sed -i 's#^    "ports/servoshell",#&\n    "ports/cheip",#' servo-src/Cargo.toml
           grep -n '"ports/cheip"' servo-src/Cargo.toml
+          # asal dan gunanya masing-masing tertulis di awal tiap patch
+          for p in "$PWD"/packages/cheip-servo/patches/*.patch; do
+            echo "$(basename "$p")"; (cd servo-src && patch -p1 --no-backup-if-mismatch -s < "$p")
+          done
 
       - name: Program kita di dalam source Servo
         run: |
@@ -179,7 +185,8 @@ jobs:
       - name: Tes (tools/servo-ukur.sh)
         run: |
           mkdir -p servo-foto
-          docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/servo-ukur.sh
+          # --privileged: WebKit menjalankan tiap halaman di sandbox-nya sendiri (bubblewrap)
+          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-ukur.sh
           sudo chown -R "$USER" servo-foto; ls -l servo-foto
           S=$(stat -c %s servo-foto/tes.png 2>/dev/null || echo 0)
           [ "$S" -gt 10000 ] || { echo "::error::halaman tes tidak tergambar ($S byte)"; exit 1; }

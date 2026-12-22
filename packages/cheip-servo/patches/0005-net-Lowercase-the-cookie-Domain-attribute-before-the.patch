@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sharadhi-v98 <sharadhi@labs.digiscrypt.com>
+Date: Wed, 23 Dec 2026 03:15:06 +0700
+Subject: [PATCH 5/9] net: Lowercase the cookie Domain attribute before the
+ public suffix check (#49279)
+
+From servo/servo 5996548d0f4e00f279d5dd62bc80a0f4fe1e0a54.
+---
+ components/net/cookie.rs       | 4 +++-
+ components/net/tests/cookie.rs | 5 +++++
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/components/net/cookie.rs b/components/net/cookie.rs
+index 1146063a..06561abb 100644
+--- a/components/net/cookie.rs
++++ b/components/net/cookie.rs
+@@ -129,7 +129,9 @@ impl ServoCookie {
+             // 1. Let the domain-attribute be the attribute-value of the last attribute in the
+             // cookie-attribute-list [..]
+             // NOTE: This is done by the cookie crate
+-            domain.to_owned()
++            // <https://www.ietf.org/archive/id/draft-ietf-httpbis-rfc6265bis-15.html#name-the-domain-attribute-2>
++            // requires the cookie-domain to be converted to lower case.
++            domain.to_ascii_lowercase()
+         }
+         // Otherwise:
+         else {
+diff --git a/components/net/tests/cookie.rs b/components/net/tests/cookie.rs
+index 0d2e8919..ae89cf33 100644
+--- a/components/net/tests/cookie.rs
++++ b/components/net/tests/cookie.rs
+@@ -86,6 +86,11 @@ fn fn_cookie_constructor() {
+     assert!(ServoCookie::new_wrapped(cookie.clone(), url, CookieSource::HTTP).is_none());
+     assert!(ServoCookie::new_wrapped(cookie, gov_url, CookieSource::HTTP).is_some());
+ 
++    // public domain test is case-insensitive
++    let sub_gov_url = &ServoUrl::parse("http://example.gov.ac/foo").unwrap();
++    let cookie = cookie::Cookie::parse(" baz = bar; Domain =  GOV.AC").unwrap();
++    assert!(ServoCookie::new_wrapped(cookie, sub_gov_url, CookieSource::HTTP).is_none());
++
+     // cookie domain matching test
+     let cookie = cookie::Cookie::parse(" baz = bar ; Secure; Domain = bazample.com").unwrap();
+     assert!(ServoCookie::new_wrapped(cookie, url, CookieSource::HTTP).is_none());

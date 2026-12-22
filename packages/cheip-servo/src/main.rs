@@ -40,6 +40,11 @@ use winit::platform::wayland::WindowAttributesExtWayland;
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::{Window, WindowId};
 
+/// jemalloc for a small memory: two arenas and not four for every core, and what
+/// is freed goes back to the system at once
+#[unsafe(export_name = "_rjem_malloc_conf")]
+pub static MALLOC_CONF: &[u8; 45] = b"narenas:2,dirty_decay_ms:0,muzzy_decay_ms:0\0\0";
+
 #[derive(Debug)]
 enum Wake {
     /// Servo has something to do on this thread
@@ -377,6 +382,24 @@ fn settings() -> Preferences {
     // wide they want to be
     prefs.user_agent = UserAgentPlatform::Android.to_user_agent_string();
     prefs.viewport_meta_enabled = true;
+    // every page behind the back button stays in memory whole, twenty of them
+    // unless told otherwise
+    prefs.session_history_max_length = 1;
+    // the screen is held in every direction: no colors on the edges of letters
+    prefs.gfx_subpixel_text_antialiasing_enabled = false;
+    // What Servo has and leaves off, because it is not finished. Without these
+    // the scripts of many sites stop, or their pages come out wrong
+    prefs.dom_exec_command_enabled = true;
+    prefs.dom_fontface_enabled = true;
+    prefs.dom_indexeddb_enabled = true;
+    prefs.dom_intersection_observer_enabled = true;
+    prefs.layout_css_aspect_ratio_enabled = true;
+    prefs.layout_css_columns_enabled = true;
+    prefs.layout_css_container_queries_enabled = true;
+    prefs.layout_css_font_variations_enabled = true;
+    prefs.layout_css_writing_mode_enabled = true;
+    // icons (patches/0009)
+    stylo_static_prefs::set_pref!("layout.css.masking.enabled", true);
     let given = std::env::var("CHEIP_SERVO_PREFS").unwrap_or_default();
     for pair in given.split('|').filter(|p| !p.is_empty()) {
         let (name, value) = pair.split_once('=').unwrap_or((pair, "true"));

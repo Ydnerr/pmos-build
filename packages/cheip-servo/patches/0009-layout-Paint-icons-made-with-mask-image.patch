@@ -1,0 +1,303 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 03:17:35 +0700
+Subject: [PATCH 9/9] layout: Paint icons made with `mask-image`
+
+Many sites draw an icon as a box with a background color and the icon's shape
+as its mask, so that the icon has the color of the text. Servo knows the mask
+properties, behind layout.css.masking.enabled, and does nothing with them: every
+such icon is a filled square, on Wikipedia all of them.
+
+This paints the background color through the first mask when that is a picture:
+the picture is drawn with a color matrix that keeps its transparency and
+replaces its color. A mask that is not loaded hides the color, as other browsers
+do. Its size, position and repetition are laid out by the code for background
+images, which are the same properties under other names.
+
+Not done: masks that are gradients or elements of an SVG, more than one layer,
+mask-origin, mask-clip and mask-mode, and masking anything but the background
+color.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ components/layout/display_list/background.rs |  76 +++++++++++-
+ components/layout/display_list/mod.rs        | 120 ++++++++++++++++++-
+ 2 files changed, 187 insertions(+), 9 deletions(-)
+
+diff --git a/components/layout/display_list/background.rs b/components/layout/display_list/background.rs
+index 1cd6b26a..e5d617ee 100644
+--- a/components/layout/display_list/background.rs
++++ b/components/layout/display_list/background.rs
+@@ -166,6 +166,15 @@ impl<'a> BackgroundPainter<'a> {
+     }
+ }
+ 
++/// The properties that say how large the pictures of a background are and where they go. Those
++/// of a mask have other names and are the same.
++struct LayerStyle<'a> {
++    size: &'a [Size],
++    repeat: &'a [RepeatXY],
++    position_x: &'a [LengthPercentage],
++    position_y: &'a [LengthPercentage],
++}
++
+ pub(super) fn layout_layer(
+     fragment_builder: &super::BuilderForBoxFragment,
+     painter: &BackgroundPainter,
+@@ -173,6 +182,59 @@ pub(super) fn layout_layer(
+     state: &TraversalState,
+     layer_index: usize,
+     natural_sizes: NaturalSizes,
++) -> Option<BackgroundLayer> {
++    let b = painter.style.get_background();
++    let layer_style = LayerStyle {
++        size: &b.background_size.0,
++        repeat: &b.background_repeat.0,
++        position_x: &b.background_position_x.0,
++        position_y: &b.background_position_y.0,
++    };
++    layout_layer_with_style(
++        fragment_builder,
++        painter,
++        builder,
++        state,
++        layer_index,
++        natural_sizes,
++        layer_style,
++    )
++}
++
++/// Where the first layer of `mask-image` goes, like a layer of the background.
++pub(super) fn layout_mask(
++    fragment_builder: &super::BuilderForBoxFragment,
++    painter: &BackgroundPainter,
++    builder: &mut DisplayListBuilder,
++    state: &TraversalState,
++    natural_sizes: NaturalSizes,
++) -> Option<BackgroundLayer> {
++    let svg = painter.style.get_svg();
++    let layer_style = LayerStyle {
++        size: &svg.mask_size.0,
++        repeat: &svg.mask_repeat.0,
++        position_x: &svg.mask_position_x.0,
++        position_y: &svg.mask_position_y.0,
++    };
++    layout_layer_with_style(
++        fragment_builder,
++        painter,
++        builder,
++        state,
++        0,
++        natural_sizes,
++        layer_style,
++    )
++}
++
++fn layout_layer_with_style(
++    fragment_builder: &super::BuilderForBoxFragment,
++    painter: &BackgroundPainter,
++    builder: &mut DisplayListBuilder,
++    state: &TraversalState,
++    layer_index: usize,
++    natural_sizes: NaturalSizes,
++    layer_style: LayerStyle,
+ ) -> Option<BackgroundLayer> {
+     let painting_area = painter.painting_area(fragment_builder, builder, layer_index);
+     let positioning_area = painter.positioning_area(fragment_builder, builder, layer_index);
+@@ -204,8 +266,7 @@ pub(super) fn layout_layer(
+         tile_size
+     };
+ 
+-    let b = painter.style.get_background();
+-    let mut tile_size = match get_cyclic(&b.background_size.0, layer_index) {
++    let mut tile_size = match get_cyclic(layer_style.size, layer_index) {
+         Size::Contain => size_contain_or_cover(ContainOrCover::Contain),
+         Size::Cover => size_contain_or_cover(ContainOrCover::Cover),
+         Size::ExplicitSize { width, height } => {
+@@ -257,11 +318,11 @@ pub(super) fn layout_layer(
+         return None;
+     }
+ 
+-    let RepeatXY(repeat_x, repeat_y) = *get_cyclic(&b.background_repeat.0, layer_index);
++    let RepeatXY(repeat_x, repeat_y) = *get_cyclic(layer_style.repeat, layer_index);
+     let result_x = layout_1d(
+         &mut tile_size.width,
+         repeat_x,
+-        get_cyclic(&b.background_position_x.0, layer_index),
++        get_cyclic(layer_style.position_x, layer_index),
+         painting_area.min.x - positioning_area.min.x,
+         painting_area.size().width,
+         positioning_area.size().width,
+@@ -269,7 +330,7 @@ pub(super) fn layout_layer(
+     let result_y = layout_1d(
+         &mut tile_size.height,
+         repeat_y,
+-        get_cyclic(&b.background_position_y.0, layer_index),
++        get_cyclic(layer_style.position_y, layer_index),
+         painting_area.min.y - positioning_area.min.y,
+         painting_area.size().height,
+         positioning_area.size().height,
+@@ -280,7 +341,10 @@ pub(super) fn layout_layer(
+     );
+     let tile_spacing = units::LayoutSize::new(result_x.tile_spacing, result_y.tile_spacing);
+ 
+-    let blend_mode = *get_cyclic(&b.background_blend_mode.0, layer_index);
++    let blend_mode = *get_cyclic(
++        &painter.style.get_background().background_blend_mode.0,
++        layer_index,
++    );
+     Some(BackgroundLayer {
+         common,
+         bounds,
+diff --git a/components/layout/display_list/mod.rs b/components/layout/display_list/mod.rs
+index 2a4a5361..1c9fe918 100644
+--- a/components/layout/display_list/mod.rs
++++ b/components/layout/display_list/mod.rs
+@@ -34,7 +34,7 @@ use style::properties::longhands::visibility::computed_value::T as Visibility;
+ use style::properties::style_structs::Border;
+ use style::values::computed::basic_shape::ClipPath as ComputedClipPath;
+ use style::values::computed::{
+-    BorderImageSideWidth, BorderImageWidth, BorderStyle, LengthPercentage,
++    BorderImageSideWidth, BorderImageWidth, BorderStyle, Image as ComputedImage, LengthPercentage,
+     NonNegativeLengthOrNumber, NumberOrPercentage, OutlineStyle,
+ };
+ use style::values::generics::NonNegative;
+@@ -54,7 +54,7 @@ use webrender_api::{
+ };
+ use wr::units::LayoutVector2D;
+ 
+-use crate::context::{ImageResolver, ResolvedImage};
++use crate::context::{ImageResolver, ResolveImageError, ResolvedImage};
+ use crate::display_list::background::BackgroundPainter;
+ use crate::display_list::conversions::FilterToWebRender;
+ pub(crate) use crate::display_list::conversions::ToWebRender;
+@@ -1842,7 +1842,9 @@ impl<'a> BuilderForBoxFragment<'a> {
+     ) {
+         let b = painter.style.get_background();
+         let background_color = painter.style.resolve_color(&b.background_color);
+-        if background_color.alpha > 0.0 {
++        if background_color.alpha > 0.0 &&
++            !self.build_masked_background_color(builder, state, painter.style, background_color)
++        {
+             // https://drafts.csswg.org/css-backgrounds/#background-color
+             // “The background color is clipped according to the background-clip
+             //  value associated with the bottom-most background image layer.”
+@@ -1864,6 +1866,118 @@ impl<'a> BuilderForBoxFragment<'a> {
+         self.build_background_image(builder, state, painter);
+     }
+ 
++    /// Paint the background color through `mask-image` when that is a picture, which is how many
++    /// sites draw icons in the color of the text around them. Returns false when there is no
++    /// such mask, so that the color is still to be painted.
++    ///
++    /// TODO: This is all the masking there is. Borders, contents and background images are
++    /// painted without it, and so is everything under a mask that is a gradient, an element of an
++    /// SVG or a second layer.
++    fn build_masked_background_color(
++        &self,
++        builder: &mut DisplayListBuilder,
++        state: &TraversalState,
++        style: &ComputedValues,
++        color: AbsoluteColor,
++    ) -> bool {
++        let svg = style.get_svg();
++        let Some(mask_image) = svg.mask_image.0.first() else {
++            return false;
++        };
++        // `url(#id)` is an element of the page. All that is left of it here is the address of the
++        // page or of its style sheet, with the fragment.
++        if let ComputedImage::Url(url) = mask_image &&
++            let Some(url) = url.url() &&
++            url.scheme() != "data" &&
++            url.fragment().is_some() &&
++            !url.path().ends_with(".svg")
++        {
++            return false;
++        }
++        let node = self.fragment.base.tag.map(|tag| tag.node);
++        let (image, size) = match builder.image_resolver.resolve_image(node, mask_image) {
++            Ok(ResolvedImage::Image { image, size, .. }) => (image, size),
++            // A mask that did not load, or not yet, hides everything.
++            Err(ResolveImageError::ImagePending | ResolveImageError::LoadError) => return true,
++            _ => return false,
++        };
++
++        // The mask covers the whole border box unless `mask-origin` and `mask-clip` say otherwise.
++        let painter = BackgroundPainter {
++            style,
++            painting_area_override: None,
++            positioning_area_override: Some(self.border_rect),
++        };
++        let natural_sizes = NaturalSizes::from_width_and_height(size.width, size.height);
++        let Some(layer) =
++            background::layout_mask(self, &painter, builder, state, natural_sizes)
++        else {
++            return true;
++        };
++        let scale = builder.device_pixel_ratio.get();
++        let size = Size2D::new(
++            layer.tile_size.width * scale,
++            layer.tile_size.height * scale,
++        )
++        .to_i32();
++        let Some(image_key) = builder
++            .image_resolver
++            .image_key_from_cached_image(&image, size, node)
++        else {
++            return true;
++        };
++
++        // Keep the transparency of the picture and give all of it this color. The matrix is in
++        // columns, what red, green, blue and alpha turn into, and what is added at the end.
++        let color = rgba(color);
++        #[rustfmt::skip]
++        let in_color = wr::FilterOp::ColorMatrix([
++            0.0, 0.0, 0.0, 0.0,
++            0.0, 0.0, 0.0, 0.0,
++            0.0, 0.0, 0.0, 0.0,
++            0.0, 0.0, 0.0, color.a,
++            color.r, color.g, color.b, 0.0,
++        ]);
++        let spatial_id = builder.spatial_id(state.spatial_id);
++        builder.wr().push_stacking_context(
++            spatial_id,
++            PrimitiveFlags::default(),
++            None,
++            TransformStyle::Flat,
++            MixBlendMode::Normal,
++            &[in_color],
++            &[],
++            RasterSpace::Screen,
++            StackingContextFlags::default(),
++            None,
++        );
++        let rendering = style.get_image_rendering().to_webrender();
++        if layer.repeat {
++            builder.wr().push_repeating_image(
++                &layer.common,
++                layer.bounds,
++                layer.tile_size,
++                layer.tile_spacing,
++                rendering,
++                wr::AlphaType::PremultipliedAlpha,
++                image_key,
++                wr::ColorF::WHITE,
++            );
++        } else {
++            builder.wr().push_image(
++                &layer.common,
++                layer.bounds,
++                rendering,
++                wr::AlphaType::PremultipliedAlpha,
++                image_key,
++                wr::ColorF::WHITE,
++            );
++        }
++        builder.wr().pop_stacking_context();
++        builder.mark_is_paintable();
++        true
++    }
++
+     fn build_backdrop_filter(&mut self, builder: &mut DisplayListBuilder, state: &TraversalState) {
+         // https://drafts.fxtf.org/filter-effects-2/#BackdropFilterProperty
+         // > ... unless the element it applies to is a document root element in
