@@ -3,7 +3,8 @@
 # modemnya hidup, layanan GPS-nya menjawab, dan satelitnya terdengar.
 #
 #   sudo sh rolex-gps.sh              keadaan modem (dinyalakan dulu kalau mati)
-#   sudo sh rolex-gps.sh tes [MENIT]  cari satelit, di luar rumah (bawaan 5 menit)
+#   sudo sh rolex-gps.sh tes [MENIT]  cari satelit, di luar rumah (bawaan 5 menit).
+#                                     Hasilnya juga disimpan di ~/gps-log.txt
 #
 # Partisi modem hanya dibaca (dan disalin ke ~/modem-backup sebelum modem
 # dinyalakan pertama kali), tidak pernah ditulis. IMEI dan koordinat tidak
@@ -120,8 +121,9 @@ aurora() {
 
 tulis_py() {
 	cat > "$T/rolex-gps.py" <<'PY'
-import importlib.machinery, importlib.util, os, socket, struct, sys, time
+import functools, importlib.machinery, importlib.util, os, socket, struct, sys, time
 
+print = functools.partial(print, flush=True)
 sys.dont_write_bytecode = True
 DI_SINI = os.path.dirname(os.path.abspath(__file__))
 loader = importlib.machinery.SourceFileLoader("cheip_location", os.path.join(DI_SINI, "cheip-location.py"))
@@ -147,14 +149,40 @@ def daftar():
             out.setdefault(node, set()).add(svc)
 
 
-def radio(perbaiki):
+STATUS = {0: "dapat posisi", 1: "mencari", 2: "gagal", 3: "waktu habis", 4: "dihentikan",
+          5: "permintaan salah", 6: "HP dianggap offline", 7: "GPS TERKUNCI"}
+KUNCI = {1: "tidak ada", 2: "permintaan dari HP diblokir", 3: "permintaan jaringan diblokir",
+         4: "semua diblokir"}
+
+
+def radio():
     dms = m.Qmi(m.DMS)
     mode = m.num(dms.request(0x2D), 1, "B")
     print("Radio modem: %s" % m.MODES.get(mode, mode))
-    # mati total: GPS ikut mati. Hemat daya = radio telepon mati, GPS boleh
-    if perbaiki and mode not in (0, 1, 6, 7):
-        dms.request(0x2E, m.tlv(1, b"\1"))
-        print("Radio modem dipindah ke hemat daya supaya GPS boleh jalan")
+    return dms, mode
+
+
+def ganti_radio(dms, mode):
+    dms.request(0x2E, m.tlv(1, bytes([mode])))
+
+
+def baca_kunci(loc):
+    return m.engine_lock(loc)
+
+
+def buka_kunci(loc):
+    """Modem Qualcomm menyalakan GPS terkunci; Android membukanya tiap boot.
+    Partisi modem tidak ditulis (rmtfs read-only), jadi reboot mengunci lagi"""
+    try:
+        k = baca_kunci(loc)
+        print("Kunci GPS: %s" % KUNCI.get(k, "tidak terbaca (%s)" % k))
+        if k == 1:
+            return
+        status, _ = loc.call(m.SET_LOCK, m.tlv(1, struct.pack("<I", 1)))
+        k = baca_kunci(loc)
+        print("Buka kunci: %s. Sekarang: %s" % ("diterima" if status == 0 else "ditolak (%s)" % status, KUNCI.get(k, k)))
+    except m.Fail as e:
+        print("Kunci GPS: %s" % e)
 
 
 def tanya():
@@ -164,77 +192,132 @@ def tanya():
     except OSError as e:
         print("QRTR: %s" % e)
     try:
-        radio(False)
+        radio()
     except (m.Fail, OSError) as e:
         print("Radio modem: %s" % e)
     try:
-        print("Layanan GPS: ada, kunci: %s" % m.LOCKS.get(m.engine_lock(m.Qmi(m.LOC)), "tidak diketahui"))
+        k = baca_kunci(m.Qmi(m.LOC))
+        print("Layanan GPS: ada. Kunci: %s" % KUNCI.get(k, "tidak terbaca"))
         print("KESIMPULAN: modem menjawab, lanjut tes satelit di luar rumah")
     except (m.Fail, OSError) as e:
         print("Layanan GPS: %s" % e)
         print("KESIMPULAN: modem hidup tapi layanan GPS tidak ada")
 
 
-def tes(menit):
+class Hasil:
+    def __init__(self):
+        self.sv = self.nmea = self.terbanyak = 0
+        self.terbaik = 0.0
+        self.status = {}
+        self.pos = self.fix = None
+
+
+def dengar(loc, h, mulai, batas, sabar, pertama):
+    """Dengarkan sampai dapat posisi, waktu habis, atau selama `sabar` detik
+    tidak ada satu pun daftar satelit. True kalau tidak perlu cara lain"""
+    ses = m.Session(loc, (lambda t: print("  " + t)) if pertama else (lambda t: None))
+    sats, awal, cetak, xtra = [], time.monotonic(), time.monotonic(), False
+    sv0 = h.sv
     try:
-        radio(True)
-    except (m.Fail, OSError) as e:
-        print("Radio modem: %s" % e)
-    loc = m.Qmi(m.LOC)
-    ses = m.Session(loc, lambda t: print("  " + t, flush=True))
-    sats, pos, jumlah, terbaik, terbanyak, xtra = [], None, {}, 0.0, 0, False
-    mulai = cetak = time.monotonic()
-    fix = None
-    try:
-        ses.start(True)
-        while time.monotonic() - mulai < menit * 60:
+        ses.start(pertama)
+        while time.monotonic() < batas:
+            if h.sv == sv0 and time.monotonic() - awal > sabar:
+                return False
             got = loc.indication(0.5)
             if got:
                 msg, f = got
-                jumlah[msg] = jumlah.get(msg, 0) + 1
                 if msg == m.SV_INFO:
+                    h.sv += 1
                     sats = [s for s in m.parse_sv(f) if s[2] > 0]
-                    terbaik = max([terbaik] + [s[2] for s in sats])
-                    terbanyak = max(terbanyak, len(sats))
+                    h.terbaik = max([h.terbaik] + [s[2] for s in sats])
+                    h.terbanyak = max(h.terbanyak, len(sats))
+                elif msg == m.NMEA:
+                    h.nmea += 1
                 elif msg == m.POSITION:
-                    pos = m.parse_position(f)
-                    if m.good_fix(pos):
-                        fix = time.monotonic() - mulai
-                        break
+                    h.pos = m.parse_position(f)
+                    st = h.pos["status"]
+                    h.status[st] = h.status.get(st, 0) + 1
+                    if m.good_fix(h.pos):
+                        h.fix = time.monotonic() - mulai
+                        return True
                 elif msg == m.WANT_TIME:
                     m.inject_time(loc, lambda t: None)
                 elif msg == m.WANT_ORBITS and not (xtra or ses.predictions):
                     xtra = True
-                    m.inject_orbits(loc, lambda t: print("  " + t, flush=True))
-            if time.monotonic() - cetak >= 10:
+                    m.inject_orbits(loc, lambda t: None)
+            if time.monotonic() - cetak >= 15:
                 cetak = time.monotonic()
-                print("%3d dtk | terdengar %d satelit | sinyal terkuat %.0f | dipakai %d | %s" % (
-                    cetak - mulai, len(sats), max([0] + [s[2] for s in sats]), pos["used"] if pos else 0,
-                    m.SESSION.get(pos["status"], pos["status"]) if pos else "belum ada laporan"), flush=True)
-    except KeyboardInterrupt:
-        pass
-    except m.Fail as e:
-        print("Berhenti: %s" % e)
+                st = h.pos["status"] if h.pos else None
+                print("%4ds satelit %d sinyal %.0f %s" % (cetak - mulai, len(sats), max([0] + [s[2] for s in sats]),
+                                                          STATUS.get(st, "belum ada laporan" if st is None else st)))
+        return True
     finally:
         ses.stop()
-    print("\nLaporan: %d posisi, %d satelit, %d NMEA. Paling banyak %d satelit, sinyal terkuat %.0f dB-Hz" % (
-        jumlah.get(m.POSITION, 0), jumlah.get(m.SV_INFO, 0), jumlah.get(m.NMEA, 0), terbanyak, terbaik))
-    if fix is not None:
-        f = os.path.join(sys.argv[3], "gps-posisi.txt")
+
+
+def tes(menit, rumah):
+    h = Hasil()
+    dms = mode = None
+    dinyalakan = False
+    mulai = time.monotonic()
+    batas = mulai + menit * 60
+    try:
+        try:
+            dms, mode = radio()
+            # mati total: GPS ikut mati. Hemat daya = telepon mati, GPS boleh
+            if mode not in (0, 1, 6, 7):
+                ganti_radio(dms, 1)
+                print("Radio dipindah ke hemat daya")
+        except (m.Fail, OSError) as e:
+            print("Radio modem: %s" % e)
+        loc = m.Qmi(m.LOC)
+        buka_kunci(loc)
+        cukup = dengar(loc, h, mulai, batas, 75, True)
+        if not cukup and dms is not None and mode != 0:
+            print("Belum ada daftar satelit. Dicoba dengan radio modem dinyalakan (dimatikan lagi nanti)")
+            dinyalakan = True
+            ganti_radio(dms, 0)
+            time.sleep(4)
+            loc = m.Qmi(m.LOC)
+            buka_kunci(loc)
+            dengar(loc, h, mulai, batas, 90, False)
+    except KeyboardInterrupt:
+        print("Dihentikan")
+    except (m.Fail, OSError) as e:
+        print("Berhenti: %s" % e)
+    finally:
+        if dinyalakan:
+            try:
+                ganti_radio(dms, 1)
+                print("Radio modem dikembalikan ke hemat daya")
+            except (m.Fail, OSError) as e:
+                print("Radio modem belum kembali (%s), reboot membereskannya" % e)
+    print("\n--- HASIL (kirim dari sini) ---")
+    print("daftar satelit %d, NMEA %d" % (h.sv, h.nmea))
+    print("satelit terbanyak %d, sinyal terkuat %.0f dB-Hz" % (h.terbanyak, h.terbaik))
+    print("status: %s" % (", ".join("%s %dx" % (STATUS.get(k, k), v) for k, v in sorted(h.status.items(), key=lambda x: -x[1])) or "tidak ada"))
+    if h.fix is not None:
+        f = os.path.join(rumah, "gps-posisi.txt")
         with open(os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as o:
-            o.write("%.6f, %.6f\n" % (pos["lat"], pos["lon"]))
-        os.chown(f, 10000, 10000) if os.getuid() == 0 else None
-        print("KESIMPULAN: GPS JALAN. Posisi dapat setelah %.0f dtk, akurasi sekitar %.0f m (koordinat di %s)" % (fix, pos["metres"], f))
-    elif not jumlah:
-        print("KESIMPULAN: modem tidak mengirim laporan GPS sama sekali")
-    elif terbaik == 0:
-        print("KESIMPULAN: GPS menyala tapi tidak mendengar satu satelit pun. Kalau ini di luar rumah, penerima GPS-nya mati")
+            o.write("%.6f, %.6f\n" % (h.pos["lat"], h.pos["lon"]))
+        if os.getuid() == 0:
+            os.chown(f, 10000, 10000)
+        print("KESIMPULAN: GPS JALAN. Posisi dapat setelah %.0f dtk, akurasi sekitar %.0f m" % (h.fix, h.pos["metres"]))
+        print("(koordinat tidak ditampilkan, ada di %s)" % f)
+    elif h.terbaik > 0:
+        print("KESIMPULAN: penerima GPS HIDUP, tapi belum cukup untuk posisi. Coba lebih lama di tempat terbuka")
+    elif h.sv:
+        print("KESIMPULAN: GPS mendengarkan tapi tidak ada satu satelit pun. Kalau langitnya terbuka, penerimanya mati")
+    elif h.status.get(7) or h.status.get(6):
+        print("KESIMPULAN: modem menolak menyalakan GPS (terkunci/offline). Ini BELUM membuktikan penerimanya rusak")
+    elif h.status:
+        print("KESIMPULAN: modem menerima permintaan tapi tidak pernah mengirim daftar satelit. Belum bisa disimpulkan")
     else:
-        print("KESIMPULAN: penerima GPS hidup, tapi belum cukup untuk posisi. Coba lebih lama di tempat terbuka")
+        print("KESIMPULAN: modem tidak mengirim laporan GPS sama sekali")
 
 
 try:
-    tanya() if sys.argv[1] == "tanya" else tes(float(sys.argv[2]))
+    tanya() if sys.argv[1] == "tanya" else tes(float(sys.argv[2]), sys.argv[3])
 except (m.Fail, OSError) as e:
     print("KESIMPULAN: %s" % e)
 PY
@@ -247,8 +330,10 @@ case "${1:-cek}" in
 		nyalakan || exit 1
 		[ "$(modem_state)" = running ] || gagal "modem tidak jalan ($(modem_state))."
 		ambil_pembaca
-		python3 "$T/rolex-gps.py" tes "${2:-5}" "$H"
-		dmesg 2>/dev/null | grep -i -E 'memshare|4080000.*(fatal|crash|watchdog)' | tail -n 5
+		{ python3 "$T/rolex-gps.py" tes "${2:-5}" "$H" 2>&1
+		  dmesg 2>/dev/null | grep -i -E 'memshare|4080000.*(fatal|crash|watchdog)' | tail -n 4 | cut -c1-110
+		} | tee -i "$H/gps-log.txt"
+		chown 10000 "$H/gps-log.txt" 2>/dev/null
 		;;
 	*) echo "Pakai: sudo sh $0 [cek | tes [MENIT]]"; exit 2 ;;
 esac
