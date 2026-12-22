@@ -1,5 +1,6 @@
 #!/bin/sh
 # servo-ukur.sh tes      cheip-servo disetir shell tiruan: tes.txt, keluar 1 kalau ada yang gagal
+# servo-ukur.sh situs    foto dan memori situs-situs di tools/servo-situs.txt
 # servo-ukur.sh memori   memorinya di beberapa situs, disandingkan dengan Cheip Web (WebKit): angka.txt
 # Dijalankan di container alpine:edge oleh build-servo.yml: /w = repo, /w/servo-hasil/cheip-servo =
 # programnya, /w/cheip = source Cheip OS. Gambar dan log ikut di /w/servo-foto.
@@ -20,6 +21,13 @@ if [ "$1" = tes ]; then
 	python3 /w/tools/servo-tes-mesin.py /w/servo-hasil/cheip-servo $F > $F/tes.txt 2>&1; k=$?
 	wait $hp; cat $F/tes.txt $F/hp.txt; [ $k = 0 ] || tail -n 40 $F/mesin.log
 	exit $k
+fi
+
+if [ "$1" = situs ]; then
+	# nama=alamat per baris, lihat build-servo-situs.yml
+	set -f; set -- $(grep -v '^#' /w/tools/servo-situs.txt)
+	python3 /w/tools/servo-banding.py servo $F "$@" -- /w/servo-hasil/cheip-servo | tee $F/angka.txt
+	exit
 fi
 
 B=https://www.bbc.com/indonesia; D=https://www.detik.com/; W=https://id.m.wikipedia.org/wiki/Indonesia

@@ -1,0 +1,7 @@
+# Situs yang difoto oleh build-servo-situs.yml: nama=alamat, satu per baris
+google-cari=https://www.google.com/search?q=resep+nasi+goreng
+bing-cari=https://www.bing.com/search?q=resep+nasi+goreng
+startpage-cari=https://www.startpage.com/sp/search?query=resep+nasi+goreng
+brave-cari=https://search.brave.com/search?q=resep+nasi+goreng
+ecosia-cari=https://www.ecosia.org/search?q=resep+nasi+goreng
+yahoo-cari=https://search.yahoo.com/search?p=resep+nasi+goreng

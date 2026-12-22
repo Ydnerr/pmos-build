@@ -1,0 +1,44 @@
+name: Foto situs di Servo
+
+# Membuka situs-situs di tools/servo-situs.txt dengan cheip-servo yang terakhir dibuild, sebesar layar
+# HP: foto, memori, dan tulisan yang lebih lebar dari layar. Beberapa menit, tanpa build apa pun.
+# Push ke branch servo-situs, hasilnya di artifact servo-situs.
+on:
+  push:
+    branches: [servo-situs]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  situs:
+    name: Foto
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: cheip-servo terakhir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select((.name | startswith("servo-biner-")) and (.expired | not))] | sort_by(.created_at) | last | "\(.workflow_run.id) \(.name)"' > terakhir
+          read -r R N < terakhir; echo "$N dari run $R"
+          gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D servo-hasil
+          chmod +x servo-hasil/cheip-servo
+
+      - name: tools/servo-ukur.sh situs
+        run: |
+          mkdir -p servo-foto
+          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-ukur.sh situs || r=$?
+          sudo chown -R "$USER" servo-foto
+          exit ${r:-0}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: servo-situs
+          path: servo-foto
+          if-no-files-found: ignore
