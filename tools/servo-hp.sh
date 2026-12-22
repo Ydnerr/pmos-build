@@ -55,6 +55,14 @@ ukur() {
 		for siapa, dulu, kini in ("Servo", a[0], b[0]), ("shell", a[1], b[1]):
 		    beda = sorted(((k - dulu.get(t, (n, 0))[1]) / lama, n) for t, (n, k) in kini.items())[::-1]
 		    print(f"  {siapa} {sum(x for x, _ in beda):.0f}: " + ", ".join(f"{n} {x:.0f}" for x, n in beda[:7] if x >= 0.5))
+		print(">> sekarang jangan disentuh, 6 detik ...", flush=True)
+		time.sleep(2)
+		frame()
+		a = [sum(n for _, n in kerja(p).values()) for p in (servo, shell)]
+		time.sleep(4)
+		b = [sum(n for _, n in kerja(p).values()) for p in (servo, shell)]
+		f = frame() or {"count": "?"}
+		print(f"CPU selagi diam: Servo {(b[0] - a[0]) / 4:.0f}, shell {(b[1] - a[1]) / 4:.0f}, {f['count']} frame dalam 4 detik")
 	EOF
 }
 suhu() {
