@@ -13,24 +13,48 @@ proses() {
 		case "$k" in "$1"*) echo "${p#/proc/}" ;; esac
 	done
 }
-# waktu CPU yang sudah dipakai, dalam 1/100 detik
-cpu() { [ -z "$1" ] || sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | awk '{ print $12 + $13 }'; }
-# yang dihitung Servo sendiri sejak terakhir ditanya: jumlah frame, dan lamanya
-frame() {
-	python3 - <<-'EOF' 2>/dev/null
-		import glob, json, socket, time
-		s = socket.socket(socket.AF_UNIX)
-		s.settimeout(3)
-		s.connect(glob.glob("/run/user/*/cheip-web.sock")[0])
-		s.sendall(b'{"frames": 1}\n')
-		isi, batas = b"", time.time() + 3
-		while time.time() < batas:
-		    isi += s.recv(1 << 16)
-		    for b in isi.split(b"\n")[:-1]:
-		        f = json.loads(b).get("frames")
-		        if f:
-		            print(f"frame: {f['rate']} per detik selagi bergerak ({f['count']} frame), menggambar {f['paint_ms']} ms, menyerahkan {f['show_ms']} ms, kerja CPU {f.get('work_ms', '?')} ms per frame, jeda terlama {f['longest_ms']} ms")
-		            raise SystemExit
+# selama $3 detik: CPU Servo ($1) dan shell ($2) per thread, dan frame yang dihitung Servo sendiri
+ukur() {
+	python3 - "$1" "$2" "$3" <<-'EOF'
+		import glob, json, socket, sys, time
+		def kerja(pid):
+		    hasil = {}
+		    for t in glob.glob(f"/proc/{pid}/task/*/stat") if pid else []:
+		        try:
+		            isi = open(t).read()
+		        except OSError:
+		            continue
+		        nama, sisa = isi.split("(", 1)[1].rsplit(")", 1)
+		        n = sisa.split()
+		        hasil[t] = (nama, int(n[11]) + int(n[12]))
+		    return hasil
+		def frame():
+		    try:
+		        s = socket.socket(socket.AF_UNIX)
+		        s.settimeout(3)
+		        s.connect(glob.glob("/run/user/*/cheip-web.sock")[0])
+		        s.sendall(b'{"frames": 1}\n')
+		        for b in s.makefile("rb"):
+		            f = json.loads(b).get("frames")
+		            if f:
+		                return f
+		    except (OSError, IndexError, ValueError):
+		        return None
+		servo, shell, lama = sys.argv[1], sys.argv[2], int(sys.argv[3])
+		frame()
+		a = [kerja(servo), kerja(shell)]
+		time.sleep(lama)
+		b = [kerja(servo), kerja(shell)]
+		f = frame()
+		if not b[0]:
+		    print("Servo MATI selagi digeser")
+		    raise SystemExit
+		if f:
+		    print(f"frame: {f['rate']} per detik selagi bergerak ({f['count']} frame), menggambar {f['paint_ms']} ms, menyerahkan {f['show_ms']} ms, kerja CPU {f.get('work_ms', '?')} ms per frame, jeda terlama {f['longest_ms']} ms")
+		print("CPU selagi digeser (100 = satu inti penuh, ada 4):")
+		for siapa, dulu, kini in ("Servo", a[0], b[0]), ("shell", a[1], b[1]):
+		    beda = sorted(((k - dulu.get(t, (n, 0))[1]) / lama, n) for t, (n, k) in kini.items())[::-1]
+		    print(f"  {siapa} {sum(x for x, _ in beda):.0f}: " + ", ".join(f"{n} {x:.0f}" for x, n in beda[:7] if x >= 0.5))
 	EOF
 }
 suhu() {
@@ -53,16 +77,7 @@ else
 	Q=$(proses /usr/bin/cheip-shell | head -n 1)
 	echo "suhu:         $(suhu)"
 	echo ">> sekarang geser-geser halamannya di layar, $LAMA detik ..."
-	frame > /dev/null
-	a=$(cpu "$P") b=$(cpu "$Q")
-	sleep "$LAMA"
-	c=$(cpu "$P") d=$(cpu "$Q")
-	frame
-	if [ -z "$c" ]; then
-		echo "Servo MATI selagi digeser"
-	else
-		echo "CPU selagi digeser (100 = satu inti penuh, ada 4): Servo $(((c - a) / LAMA)), shell $(((${d:-0} - ${b:-0}) / LAMA))"
-	fi
+	ukur "$P" "$Q" "$LAMA"
 	echo "GPU sekarang: $(cat /sys/class/devfreq/*gpu*/cur_freq 2>/dev/null | tr '\n' ' ')Hz"
 	echo "suhu sesudah: $(suhu)"
 fi
