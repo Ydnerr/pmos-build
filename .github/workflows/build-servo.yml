@@ -93,6 +93,9 @@ jobs:
           git clone -q --depth 1 --branch "$V" --filter=blob:none --sparse https://github.com/servo/servo.git servo-src
           git -C servo-src sparse-checkout set .cargo components etc ffi ports python support tests/capi tests/unit third_party
           git -C servo-src log -1 --format='Servo %H %cd'
+          # cargo membaca index git untuk tahu file mana yang berubah, dan index Servo gagal dibaca di
+          # sini ("would require more memory than can be reserved"). Tanpa .git ia membaca foldernya saja
+          rm -rf servo-src/.git
           mkdir servo-src/ports/cheip
           cp -r packages/cheip-servo/Cargo.toml packages/cheip-servo/src servo-src/ports/cheip/
           sed -i 's#^    "ports/servoshell",#&\n    "ports/cheip",#' servo-src/Cargo.toml
@@ -109,7 +112,8 @@ jobs:
             export RUSTFLAGS="-C target-cpu=cortex-a53 -C link-arg=-fuse-ld=lld"
             export MOZJS_ARCHIVE="$(ls /w/servo-js/libmozjs-*.tar.gz)"
             T=$(date +%s)
-            cargo build --release -p cheip-servo
+            # --keep-going: kalau ada yang gagal, semua kegagalannya kelihatan dalam satu run
+            cargo build --release --keep-going -p cheip-servo
             echo "lama build: $(( ($(date +%s) - T) / 60 )) menit" | tee /w/servo-hasil/hasil.txt
             cp /w/target/release/cheip-servo /w/servo-hasil/
             ls -l /w/servo-hasil/cheip-servo | awk "{print \"biner: \" int(\$5/1048576) \" MB\"}" | tee -a /w/servo-hasil/hasil.txt
