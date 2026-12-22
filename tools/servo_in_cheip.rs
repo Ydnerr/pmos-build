@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use cheip_shell::{controller, ctl_wl, AppOpts, AppWindow, Kbd, Shell, Theme, WebG};
+use cheip_shell::{controller, ctl_wl, AppOpts, AppWindow, Kbd, Shell, Sys, Theme, WebG};
 use serde_json::{json, Value};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{EventLoopProxy, Platform, PointerEventButton, WindowAdapter, WindowEvent};
@@ -283,6 +283,8 @@ fn main() {
     store.data.prefs.insert("setup_done".into(), "1".into());
     let st = controller::wire(&ui, store, chrono::Local::now().naive_local(), true);
     let _timers = controller::start_timers(&ui, &st);
+    // no backlight here, and the shell darkens its picture instead
+    ui.global::<Sys>().set_brightness(1.0);
     let mut p = Phone {
         ui: ui.clone_strong(),
         window,
@@ -321,6 +323,8 @@ fn main() {
     p.typed("\n");
     let there = p.at("Dua");
     p.check("an address typed in the shell", there);
+    // the keyboard goes away, and the bar is at the bottom again
+    p.wait(0.8);
 
     // ---- a new tab, the cards, the menu: from the right end of the bar ----
     p.tap(360.0 - 122.0, bar);

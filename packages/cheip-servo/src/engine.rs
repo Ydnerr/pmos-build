@@ -234,6 +234,8 @@ impl Engine {
         let rules = Rc::new(UserContentManager::new(&servo));
         let hide = Rc::new(UserStyleSheet::new(lite::HIDE.into(), Url::parse("about:cheip-lite")?));
         rules.add_stylesheet(hide.clone());
+        let look = UserStyleSheet::new(settings::LOOK.into(), Url::parse("about:cheip-look")?);
+        rules.add_stylesheet(Rc::new(look));
 
         let (memory, _) = measure::of_the_phone();
         let engine = Rc::new_cyclic(|this| Engine {

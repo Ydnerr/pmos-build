@@ -367,10 +367,10 @@ index b4f6805..e3b6bb4 100644
              if Shell.app-id == "files": FilesApp { }
              if Shell.app-id == "store": StoreApp { }
 diff --git a/shell/ui/webchrome.slint b/shell/ui/webchrome.slint
-index 2bf8cd5..479e000 100644
+index b4edc9f..9293651 100644
 --- a/shell/ui/webchrome.slint
 +++ b/shell/ui/webchrome.slint
-@@ -17,7 +17,30 @@ component BarButton inherits Rectangle {
+@@ -17,7 +17,35 @@ component BarButton inherits Rectangle {
      ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
  }
  
@@ -387,13 +387,18 @@ index 2bf8cd5..479e000 100644
 +    ta := TouchArea { clicked => { root.clicked(); } }
 +}
 +
-+// The icon of a site, or a globe
++// The icon of a site, or a globe. Icons are made for a light bar, and many are
++// black: a light plate is behind them where the shell is dark
 +component SiteIcon inherits Rectangle {
 +    in property <image> icon;
 +    in property <length> size: 24px;
 +    in property <color> tint: Theme.on-surface-variant;
 +    width: self.size; height: self.size;
-+    if root.icon.width > 0: Image { width: 100%; height: 100%; source: root.icon; image-fit: contain; }
++    if root.icon.width > 0: Rectangle {
++        border-radius: root.size * 0.25;
++        background: Theme.dark ? #f1f3f4 : transparent;
++        Image { width: root.size * (Theme.dark ? 0.8 : 1); height: self.width; source: root.icon; image-fit: contain; }
++    }
 +    if root.icon.width == 0: Icon { d: Icons.globe; size: root.size; tint: root.tint; }
 +}
 +
@@ -402,7 +407,7 @@ index 2bf8cd5..479e000 100644
  export component WebBar inherits Rectangle {
      height: 64px;
      background: Theme.container;
-@@ -27,33 +50,83 @@ export component WebBar inherits Rectangle {
+@@ -27,33 +55,84 @@ export component WebBar inherits Rectangle {
          background: Theme.primary;
          animate width { duration: 250ms; easing: Theme.ease; }
      }
@@ -490,9 +495,10 @@ index 2bf8cd5..479e000 100644
 +            visible: i < root.rows * 4;
 +            x: 16px + mod(i, 4) * root.cell; y: 184px + floor(i / 4) * 100px; width: root.cell; height: 96px;
 +            Rectangle {
++                property <bool> plate: Theme.dark && s.icon.width > 0;
 +                y: 4px; width: 56px; height: 56px; border-radius: 28px;
-+                background: st.pressed ? Theme.container-highest : Theme.container-high;
-+                SiteIcon { icon: s.icon; size: 26px; }
++                background: self.plate ? (st.pressed ? #dadce0 : #f1f3f4) : (st.pressed ? Theme.container-highest : Theme.container-high);
++                SiteIcon { icon: s.icon; size: parent.plate ? 32px : 26px; }
 +            }
 +            Text { y: 68px; width: parent.width - 8px; text: s.title; color: Theme.on-surface; font-family: Theme.body; font-size: 12px; horizontal-alignment: center; overflow: elide; }
 +            st := TouchArea { clicked => { WebG.go(s.url); } }
@@ -503,7 +509,7 @@ index 2bf8cd5..479e000 100644
  }
  
  // A tablet (or any wide screen): the browser as on a computer. A strip of
-@@ -120,29 +193,36 @@ export component WebTop inherits Rectangle {
+@@ -120,29 +199,36 @@ export component WebTop inherits Rectangle {
      }
  }
  
@@ -558,7 +564,7 @@ index 2bf8cd5..479e000 100644
          viewport-width: bmrow.preferred-width + 24px;
          bmrow := HorizontalLayout {
              x: 12px; height: 40px; y: 4px; spacing: 8px;
-@@ -160,63 +240,60 @@ export component WebAddress inherits Rectangle {
+@@ -160,63 +246,60 @@ export component WebAddress inherits Rectangle {
              }
          }
      }
@@ -661,7 +667,7 @@ index 2bf8cd5..479e000 100644
      }
  }
  
-@@ -225,56 +302,50 @@ component MenuRow inherits Rectangle {
+@@ -225,56 +308,50 @@ component MenuRow inherits Rectangle {
      in property <string> label;
      in property <bool> enabled: true;
      callback clicked();
@@ -741,7 +747,7 @@ index 2bf8cd5..479e000 100644
 +                height: 64px;
 +                Icon { x: 20px; d: Icons.leaf-f; size: 22px; tint: WebG.lite ? Theme.primary : Theme.on-surface-variant; }
 +                Text { x: 58px; y: 12px; text: @tr("Lite"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
-+                Text { x: 58px; y: 35px; width: parent.width - 134px; text: @tr("No ads, no trackers, faster pages"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
++                Text { x: 58px; y: 35px; width: parent.width - 134px; text: @tr("No ads, no trackers"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
 +                Switch { x: parent.width - 68px; on: WebG.lite; toggled(v) => { WebG.set-lite(v); } }
              }
 -            MenuRow { icon: WebG.bookmarked ? Icons.star-f : Icons.star; label: WebG.bookmarked ? @tr("Remove bookmark") : @tr("Add to bookmarks"); enabled: WebG.url != ""; clicked => { WebG.menu-open = false; WebG.toggle-bookmark(); } }

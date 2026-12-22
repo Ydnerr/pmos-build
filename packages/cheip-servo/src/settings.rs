@@ -5,6 +5,10 @@
 //! Servo's settings for a phone.
 use servo::{PrefValue, Preferences, Servo, UserAgentPlatform};
 
+/// Around the field that is typed in Servo draws three points of black. A thinner
+/// line in blue, as elsewhere; what a site says about it goes first
+pub const LOOK: &str = ":focus-visible { outline: 2px solid #1a73e8; }";
+
 /// `desk`: a tablet, which gets the pages sites make for computers. Settings in
 /// CHEIP_SERVO_PREFS="layout_threads=1|user_agent=..." go over these
 pub fn preferences(desk: bool) -> Preferences {
