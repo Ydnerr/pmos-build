@@ -22,6 +22,8 @@ fi
 B=https://www.bbc.com/indonesia; D=https://www.detik.com/; W=https://id.m.wikipedia.org/wiki/Indonesia
 python3 /w/tools/servo-banding.py servo $F tes=file:///w/tools/servo-tes.html wiki=$W berita=$B detik=$D \
 	'cari=https://html.duckduckgo.com/html/?q=cheip+os' github=https://github.com/servo/servo servo-org=https://servo.org/ \
+	cheip=https://cheipstudio-cmyk.github.io/cheip-os/ kompas=https://www.kompas.com/ google=https://www.google.com/ \
+	youtube=https://m.youtube.com/ tokopedia=https://www.tokopedia.com/ reddit=https://www.reddit.com/ \
 	-- /w/servo-hasil/cheip-servo | tee $F/angka.txt
 apk add -q webkit2gtk-6.0 gtk4.0 py3-gobject3 adwaita-icon-theme bubblewrap xdg-dbus-proxy || echo "WebKit tidak bisa dipasang" | tee -a $F/angka.txt
 dbus-run-session -- python3 /w/tools/servo-banding.py webkit $F tes=file:///w/tools/servo-tes.html wiki=$W berita=$B detik=$D \

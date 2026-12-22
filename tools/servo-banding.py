@@ -21,6 +21,12 @@ servo = "servo" in perintah[0]
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
 
 
+# tulisan yang lebih lebar dari layarnya: terpotong, atau halamannya harus digeser ke samping
+LEBAR = """(() => { const l = [...document.querySelectorAll('p, h1, h2, h3, li')]
+  .filter(e => e.innerText.trim() && e.getBoundingClientRect().height && e.getBoundingClientRect().width > innerWidth + 1);
+  return l.length ? l.length + ' tulisan, ' + l.slice(0, 3).map(e => e.localName + ' ' + Math.round(e.getBoundingClientRect().width) + ' ' + e.innerText.trim().slice(0, 30)).join(' | ') : '' })()"""
+
+
 def keluarga(akar):
     induk = {}
     for p in filter(str.isdigit, os.listdir("/proc")):
@@ -107,11 +113,13 @@ def coba(nama, url, jalan):
     lama = f"{selesai - kirim:5.1f} s" if selesai else "   ? s"
     print(f"{mesin:7} {nama:10} {lama}  {pss:5} MB, miliknya {milik:4} MB (puncak {puncak}, kosong {kosong[1]})  {judul[:36]}", flush=True)
     if servo:
-        for apa in ({"shot": f"{foto}/{nama}.png"}, {"measure": 1}):
+        for apa, jawab in (({"js": LEBAR}, "js"), ({"shot": f"{foto}/{nama}.png"}, "shot"), ({"measure": 1}, "measured")):
             s.sendall((json.dumps(apa) + "\n").encode())
-            batas = time.time() + 20
-            while time.time() < batas and not any("shot" in m or "measured" in m for m in baca()):
-                pass
+            batas, m = time.time() + 20, None
+            while time.time() < batas and m is None:
+                m = next((m for m in baca() if jawab in m), None)
+            if jawab == "js" and (m or {}).get("js"):
+                print(f"{'':18} lebih lebar dari layar: {m['js']}", flush=True)
 
 
 for a in alamat:

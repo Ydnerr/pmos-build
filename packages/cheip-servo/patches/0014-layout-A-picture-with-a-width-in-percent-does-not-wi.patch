@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 04:57:33 +0700
+Subject: [PATCH] layout: A picture with a width in percent does not widen a
+ flex box either
+
+`width: 100%; max-width: 640px` in a flex box whose size is not known yet asked for
+640px at least, and the text next to it was laid out for a page of that width and cut
+off at the edge of the screen: https://cheipstudio-cmyk.github.io/cheip-os/ is like
+that. The percentage counts as zero here too, as in Chrome and Firefox, and as it
+does already in the item's min-content contribution.
+
+Only along the inline axis: heights in percent of an unknown height stay as they were.
+---
+ components/layout/flexbox/layout.rs | 34 +++++++++++++++--------------
+ 1 file changed, 18 insertions(+), 16 deletions(-)
+
+diff --git a/components/layout/flexbox/layout.rs b/components/layout/flexbox/layout.rs
+index 6eaa6edfb..fa5c76d17 100644
+--- a/components/layout/flexbox/layout.rs
++++ b/components/layout/flexbox/layout.rs
+@@ -2444,22 +2444,21 @@ impl FlexItemBox {
+             .max
+             .resolve_for_max(stretch_size.main, &main_content_sizes);
+ 
+-        // For replaced items, a cyclic percentage max size resolves against zero when
+-        // computing the automatic minimum size:
++        // For replaced items, a cyclic percentage in the preferred or in the max size resolves
++        // against zero when computing the automatic minimum size, like it does in their
++        // min-content contribution, see `sizing::outer_inline`:
+         // <https://drafts.csswg.org/css-sizing-3/#cyclic-percentage-contribution>
+-        let content_max_main_size_for_automatic_minimum =
+-            if stretch_size.main.is_none() && self.independent_formatting_context.is_replaced() {
+-                match style
+-                    .max_box_size(containing_block.style.writing_mode)
+-                    .inline
+-                {
+-                    Size::Numeric(numeric) if numeric.has_percentage() => {
+-                        Some(numeric.to_used_value(Au::zero()))
+-                    },
+-                    _ => content_max_main_size,
+-                }
+-            } else {
+-                content_max_main_size
++        let has_cyclic_percentage = flex_axis == FlexAxis::Row &&
++            stretch_size.main.is_none() &&
++            self.independent_formatting_context.is_replaced() &&
++            {
++                let has_percentage = |size: Size<LengthPercentage>| {
++                    // We need a comment here to avoid breaking `./mach test-tidy`.
++                    matches!(size, Size::Numeric(numeric) if numeric.has_percentage())
++                };
++                let writing_mode = containing_block.style.writing_mode;
++                has_percentage(style.box_size(writing_mode).inline) ||
++                    has_percentage(style.max_box_size(writing_mode).inline)
+             };
+ 
+         let get_automatic_minimum_size = || {
+@@ -2467,6 +2466,9 @@ impl FlexItemBox {
+             if style.establishes_scroll_container(self.base_fragment_info().flags) {
+                 return Au::zero();
+             }
++            if has_cyclic_percentage {
++                return Au::zero();
++            }
+ 
+             // > **specified size suggestion**
+             // > If the item’s preferred main size is definite and not automatic, then the specified
+@@ -2500,7 +2502,7 @@ impl FlexItemBox {
+                 (_, Some(transferred)) if is_replaced => transferred.min(content_size_suggestion),
+                 _ => content_size_suggestion,
+             }
+-            .clamp_below_max(content_max_main_size_for_automatic_minimum)
++            .clamp_below_max(content_max_main_size)
+         };
+         let content_min_main_size = content_main_sizes.min.resolve_for_min(
+             get_automatic_minimum_size,

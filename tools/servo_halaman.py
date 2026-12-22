@@ -23,6 +23,7 @@ def halaman(judul, isi, kepala=""):
 
 
 KALIMAT = "Browser ini memakai mesin Servo. Kalimat berikutnya cukup panjang supaya berpindah baris beberapa kali di layar HP."
+BESAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1900' height='600'%3E%3Crect width='100%25' height='100%25' fill='teal'/%3E%3C/svg%3E"
 HALAMAN = {
     "/satu": halaman("Satu", f'<p id=teks>{KALIMAT}</p><p><a id=ke-dua href=/dua>Pergi ke halaman kedua</a></p>'
                              '<p><a id=baru href=/dua target=_blank>Di tab baru</a></p>'
@@ -38,6 +39,10 @@ HALAMAN = {
     "/nakal": halaman("Nakal", "<p>Membuka jendela sendiri.</p><script>window.open('/dua')</script>"),
     "/gelap": halaman("Gelap", "<p>Halaman yang bisa gelap: teksnya terang, jadi kanvasnya harus gelap.</p>",
                       "<style>:root{color-scheme:light dark}</style>"),
+    "/lebar": halaman("Lebar", f"""<div class=petak><p>{KALIMAT}</p><div class=baris><img class=penuh src="{BESAR}"></div>
+<div class=baris><img class=paling src="{BESAR}"></div><img class=penuh src="{BESAR}"></div>""",
+                      """<style>.petak{display:grid;grid-template-columns:1fr} .baris{display:flex} img{height:auto}
+.penuh{width:100%;max-width:640px} .paling{max-width:100%}</style>"""),
     "/panjang": halaman("Panjang", "".join(f"<p>{i}. {KALIMAT}</p>" for i in range(1, 31))
                         + '<p><input id=bawah placeholder="Kolom paling bawah"></p>'),
 }
