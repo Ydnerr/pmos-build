@@ -15,6 +15,24 @@ proses() {
 }
 # waktu CPU yang sudah dipakai, dalam 1/100 detik
 cpu() { [ -z "$1" ] || sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | awk '{ print $12 + $13 }'; }
+# yang dihitung Servo sendiri sejak terakhir ditanya: jumlah frame, dan lamanya
+frame() {
+	python3 - <<-'EOF' 2>/dev/null
+		import glob, json, socket, time
+		s = socket.socket(socket.AF_UNIX)
+		s.settimeout(3)
+		s.connect(glob.glob("/run/user/*/cheip-web.sock")[0])
+		s.sendall(b'{"frames": 1}\n')
+		isi, batas = b"", time.time() + 3
+		while time.time() < batas:
+		    isi += s.recv(1 << 16)
+		    for b in isi.split(b"\n")[:-1]:
+		        f = json.loads(b).get("frames")
+		        if f:
+		            print(f"frame: {f['rate']} per detik selagi bergerak ({f['count']} frame), menggambar {f['paint_ms']} ms, menyerahkan {f['show_ms']} ms, jeda terlama {f['longest_ms']} ms")
+		            raise SystemExit
+	EOF
+}
 suhu() {
 	for z in /sys/class/thermal/thermal_zone*; do
 		[ -r "$z/temp" ] && awk -v n="$(cat "$z/type")" '{ printf "%s %d  ", n, $1 / 1000 }' "$z/temp" 2>/dev/null
@@ -35,9 +53,11 @@ else
 	Q=$(proses /usr/bin/cheip-shell | head -n 1)
 	echo "suhu:         $(suhu)"
 	echo ">> sekarang geser-geser halamannya di layar, $LAMA detik ..."
+	frame > /dev/null
 	a=$(cpu "$P") b=$(cpu "$Q")
 	sleep "$LAMA"
 	c=$(cpu "$P") d=$(cpu "$Q")
+	frame
 	if [ -z "$c" ]; then
 		echo "Servo MATI selagi digeser"
 	else

@@ -213,6 +213,24 @@ impl Phone {
         answer.unwrap_or_else(|| "no answer".into())
     }
 
+    /// The frames the engine has painted since the last time, in its own words
+    fn frames(&mut self) -> Value {
+        let Some(mut page) = self.page.take().or_else(Page::open) else { return Value::Null };
+        while page.heard.try_recv().is_ok() {}
+        let _ = writeln!(page.line, "{}", json!({ "frames": 1 }));
+        let mut answer = Value::Null;
+        self.until(5.0, |_| {
+            while let Ok(mut v) = page.heard.try_recv() {
+                if v.get("frames").is_some() {
+                    answer = v["frames"].take();
+                }
+            }
+            !answer.is_null()
+        });
+        self.page = Some(page);
+        answer
+    }
+
     /// The middle of it, on the screen
     fn place(&mut self, what: &str) -> (f32, f32) {
         let at = self.js(&format!("(() => {{ const b = document.querySelector('{what}').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] }})()"));
@@ -493,6 +511,13 @@ fn main() {
     p.wait(1.5);
     let last: f32 = p.js("scrollY").parse().unwrap_or(0.0);
     p.check(&format!("scrolling, and it glides on after the finger: {first} then {last}"), first > 100.0 && last > first);
+    p.frames();
+    for _ in 0..4 {
+        p.drag(180.0, 480.0, 160.0);
+        p.wait(0.8);
+    }
+    let frames = p.frames();
+    println!("       while it scrolls: {frames}");
     p.js("scrollTo(0, 1e6)");
     p.wait(0.3);
     p.touch("#bawah");

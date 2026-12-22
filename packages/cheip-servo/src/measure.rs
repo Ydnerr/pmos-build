@@ -2,8 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! Memory: the phones this runs on have one or two gigabytes of it.
+//! Memory: the phones this runs on have one or two gigabytes of it. And how
+//! smooth it all is.
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use servo::profile_traits::mem::{MemoryReportResult, ReportKind};
 
@@ -52,5 +54,54 @@ pub fn print(result: &MemoryReportResult) {
     sums.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
     for (name, size) in sums.iter().take(40) {
         eprintln!("  memory {:5} MB  {name}", size >> 20);
+    }
+}
+
+/// The frames since somebody asked last
+pub struct Frames {
+    count: u32,
+    /// Between frames that follow each other, as while a page scrolls
+    gaps: (u32, Duration),
+    paint: Duration,
+    show: Duration,
+    longest: Duration,
+    last: Option<Instant>,
+}
+
+impl Default for Frames {
+    fn default() -> Self {
+        let none = Duration::ZERO;
+        Self { count: 0, gaps: (0, none), paint: none, show: none, longest: none, last: None }
+    }
+}
+
+impl Frames {
+    /// One more: begun, painted, and handed over by now
+    pub fn add(&mut self, began: Instant, painted: Instant) {
+        let now = Instant::now();
+        if let Some(gap) = self.last.map(|last| now - last)
+            && gap < Duration::from_millis(250)
+        {
+            self.gaps.0 += 1;
+            self.gaps.1 += gap;
+            self.longest = self.longest.max(gap);
+        }
+        self.count += 1;
+        self.paint += painted - began;
+        self.show += now - painted;
+        self.last = Some(now);
+    }
+
+    pub fn report(&self) -> serde_json::Value {
+        let ms = |time: Duration, of: u32| (time.as_secs_f64() * 10_000.0 / f64::from(of.max(1))).round() / 10.0;
+        let (gaps, time) = self.gaps;
+        serde_json::json!({
+            "count": self.count,
+            // a second, while they follow each other
+            "rate": (f64::from(gaps) / time.as_secs_f64().max(0.001) * 10.0).round() / 10.0,
+            "paint_ms": ms(self.paint, self.count),
+            "show_ms": ms(self.show, self.count),
+            "longest_ms": ms(self.longest, 1),
+        })
     }
 }

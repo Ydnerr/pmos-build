@@ -148,6 +148,7 @@ pub struct Engine {
     lite: Cell<bool>,
     /// Sites that open without scripts
     plain: Plain,
+    frames: RefCell<measure::Frames>,
     /// A page has the whole screen (a video)
     full: Cell<bool>,
     /// Started ahead of time: no page until the browser is opened
@@ -261,6 +262,7 @@ impl Engine {
             live: if memory < 1024 { 1 } else { 2 },
             lite: Cell::new(true),
             plain,
+            frames: RefCell::default(),
             full: Cell::default(),
             asleep: Cell::new(
                 address.is_none() && std::env::var_os("CHEIP_WEB_STANDBY").is_some_and(|v| v == "1"),
@@ -434,11 +436,14 @@ impl Engine {
         let Some(view) = self.shown() else {
             return self.blank();
         };
+        let began = Instant::now();
         view.paint();
+        let painted = Instant::now();
         // the next one when the shell has shown this one: out of sight nothing
         // is drawn at all
         self.window.pre_present_notify();
         self.context.present();
+        self.frames.borrow_mut().add(began, painted);
     }
 
     fn blank(&self) {
@@ -788,6 +793,10 @@ impl Engine {
             self.answer_dialog(&m["answered"]);
         } else if has("save_icon") {
             self.save_icon(Path::new(text("save_icon")));
+        } else if has("frames") {
+            // for tools/servo-hp.sh: how smooth it is on this phone
+            let frames = self.frames.take();
+            self.tell(json!({ "frames": frames.report() }));
         } else if self.test {
             self.test_command(m);
         }
