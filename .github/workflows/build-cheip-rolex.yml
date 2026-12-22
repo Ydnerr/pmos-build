@@ -126,6 +126,29 @@ jobs:
           git apply -3 /tmp/qs-smooth.diff
           grep -n 'controls-settled' shell/ui/main.slint
 
+      - name: App Android, semua jendela dan ikonnya tampil (calon PR shell)
+        run: |
+          # Dua branch di fork Ydnerr/cheip-os, belum ada di Cheip.
+          # android-windows: pertanyaan install, halaman izin dan keyboard Android masing-masing
+          #   jendela Wayland sendiri, dan shell cuma menampilkan jendela app yang dibuka. Di HP:
+          #   dialog install Aurora tidak kelihatan tapi menelan sentuhan, keyboard mengetik tanpa
+          #   gambar, dan app ditutup begitu Android pindah ke halaman izin. Sekarang semua jendela
+          #   Android digambar dan disentuh sebagai satu layar.
+          # android-home: app yang dipasang dari dalam Android (Aurora) langsung muncul di home, dan
+          #   app Google (com.google.android.*) tidak ikut disembunyikan.
+          BASE=41e52278a6a44c67e54a0a2155ab263276c2b843
+          for x in "android-windows shell/src/wl.rs android_layer" "android-home shell/src/system.rs android_apps_stamp"; do
+            set -- $x
+            if grep -q "fn $3" "$2"; then
+              echo "$1: sudah ada di source Cheip, dilewati"; continue
+            fi
+            git fetch -q --depth=50 https://github.com/Ydnerr/cheip-os.git "$1"
+            git log --oneline -1 FETCH_HEAD
+            git diff "$BASE" FETCH_HEAD -- shell > "/tmp/$1.diff"
+            git apply -3 "/tmp/$1.diff"
+            grep -n "fn $3" "$2"
+          done
+
       - name: Siapkan paket apt (retry, cek universe)
         run: |
           # ubuntu-latest sekarang 26.04; paket clang/lld/llvm/ninja ada di universe.
