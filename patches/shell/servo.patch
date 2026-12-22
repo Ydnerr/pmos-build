@@ -11,6 +11,9 @@ the choice is there only where the package is.
   way to draw.
 - Servo draws with GL alone, so its window gets linux-dmabuf v4 as Cheip Web's
   does. On the CPU it would take seconds for a picture.
+- The shell's sandbox was only put around the browser where a second one works
+  inside of it, because WebKit starts one for every page. Servo starts none, so it
+  is in the sandbox wherever there is one.
 - An address from another app: Cheip Web is started a second time with it, and
   hands it over. The first of the two was not the shell's own then: out of the
   sandbox, and never paused or closed. Servo gets the address over its line, and
@@ -240,7 +243,7 @@ index 5bf5731..bae0095 100644
          send(serde_json::json!({ "unselect": 1 }));
          if let Some(ui) = controller::ui_handle() {
 diff --git a/shell/src/ctl_wl.rs b/shell/src/ctl_wl.rs
-index 2d6fa97..02bb09c 100644
+index 2d6fa97..f99aee1 100644
 --- a/shell/src/ctl_wl.rs
 +++ b/shell/src/ctl_wl.rs
 @@ -102,6 +102,11 @@ fn presented() {
@@ -279,6 +282,17 @@ index 2d6fa97..02bb09c 100644
      let g = ui.global::<Shell>();
      let w = ui.window().size().to_logical(ui.window().scale_factor());
      g.invoke_open_app("browser".into(), w.width / 2.0 - 28.0, 60.0, 56.0);
+@@ -1066,7 +1081,9 @@ fn sandbox_args(keep: &str) -> Option<Vec<String>> {
+         );
+         (plain, nested)
+     });
+-    if keep.is_empty() { plain.then_some(a) } else { nested.then_some(a) }
++    // (Servo starts none of its own)
++    let alone = keep.is_empty() || crate::ctl_appopts::servo().is_some();
++    if alone { plain.then_some(a) } else { nested.then_some(a) }
+ }
+ 
+ /// The user's home, and the folder a Store app has in its place
 diff --git a/shell/src/wl.rs b/shell/src/wl.rs
 index d1bb681..4fc1d79 100644
 --- a/shell/src/wl.rs
@@ -332,7 +346,7 @@ index bd048ca..e59c9a9 100644
  
  export global Web {
 diff --git a/shell/ui/main.slint b/shell/ui/main.slint
-index 6c26bb5..2ba5548 100644
+index 6c26bb5..b4f6805 100644
 --- a/shell/ui/main.slint
 +++ b/shell/ui/main.slint
 @@ -9,7 +9,7 @@ import { FilesApp } from "files.slint";
@@ -344,15 +358,15 @@ index 6c26bb5..2ba5548 100644
  import { TwentyApp, TowerApp } from "games.slint";
  import { WeatherApp } from "weather.slint";
  import { MailApp } from "mail.slint";
-@@ -349,6 +349,8 @@ export component AppWindow inherits Window {
+@@ -347,6 +347,8 @@ export component AppWindow inherits Window {
+             }
+             if Shell.app-id == "browser" && WebG.tabs-open: WebTabs { width: parent.width; height: parent.height; }
              if Shell.app-id == "browser" && WebG.editing: WebAddress { width: parent.width; height: parent.height; }
-             if Shell.app-id == "browser" && WebG.menu-open: WebMenu { width: parent.width; height: parent.height; }
-             if Shell.app-id == "browser" && WebG.home-sheet: WebHomeSheet { width: parent.width; height: parent.height; }
 +            if Shell.app-id == "browser" && WebG.choosing: WebChoose { width: parent.width; height: parent.height; }
 +            if Shell.app-id == "browser" && WebG.ask != "": WebAsk { width: parent.width; height: parent.height; }
+             if Shell.app-id == "browser" && WebG.menu-open: WebMenu { width: parent.width; height: parent.height; }
+             if Shell.app-id == "browser" && WebG.home-sheet: WebHomeSheet { width: parent.width; height: parent.height; }
              if Shell.app-id == "files": FilesApp { }
-             if Shell.app-id == "store": StoreApp { }
-             if Shell.app-id == "detox": DetoxApp { }
 @@ -453,6 +455,8 @@ export component AppWindow inherits Window {
                  if (Files.view == "folder" && Files.can-up) { Files.up(); return; }
                  if (Files.view != "home") { Files.open-home(); return; }

@@ -251,6 +251,13 @@ fn engine() -> Option<char> {
     })
 }
 
+/// Bubblewrap is around it
+fn sandboxed() -> bool {
+    let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    let mut cmds = all.filter_map(|e| std::fs::read(e.path().join("cmdline")).ok());
+    cmds.any(|c| c.starts_with(b"bwrap\0") && c.split(|b| *b == 0).any(|word| word == SERVO.as_bytes()))
+}
+
 fn main() {
     let shots = PathBuf::from(std::env::args().nth(1).expect("a folder for the pictures"));
     let window = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
@@ -289,7 +296,8 @@ fn main() {
     let took = p.open_browser();
     p.check(&format!("the browser opens ({took:.1} s to its first picture)"), shell.get_wl_has_frame());
     let there = p.at("Satu");
-    p.check("the tab of last time", there && web.get_host() == "127.0.0.1");
+    p.check("the tab of last time", there && web.get_host() == "127.0.0.1:8000");
+    p.check("it is in the shell's sandbox", sandboxed());
     p.shot("1-page");
     p.touch("#ke-dua");
     let there = p.at("Dua");
