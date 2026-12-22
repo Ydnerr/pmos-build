@@ -369,7 +369,7 @@ jobs:
             cp /w/shell-target/debug/servo_in_cheip /w/tes/
           '
           mv isi-baru.txt shell-isi.txt
-          sudo chown -R "$USER" tes; ls -l tes; sudo du -sh shell-target shell-cargo
+          sudo chown -R "$USER" tes; cp cheip/system/cheip-web/cheip-web tes/; ls -l tes; sudo du -sh shell-target shell-cargo
 
       - uses: actions/upload-artifact@v4
         with:
@@ -417,13 +417,15 @@ jobs:
           # bubblewrap (sandbox shell) butuh user namespace tanpa root, seperti di kernel HP
           sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-di-cheip.sh || r=$?
+          # tampilan barunya berlaku untuk mesin yang lama juga, dan itu yang jalan sebelum Servo dipilih
+          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-di-cheip.sh webkit || r=$?
           sudo chown -R "$USER" servo-foto; ls -l servo-foto
           exit ${r:-0}
 
       - name: Ringkasan
         if: always()
         run: |
-          { echo "### Di dalam shell Cheip"; echo '```'; cat servo-foto/cheip.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          { echo "### Di dalam shell Cheip"; echo '```'; cat servo-foto/cheip.txt servo-foto/cheip-webkit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
         if: always()

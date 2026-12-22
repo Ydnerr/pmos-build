@@ -14,8 +14,10 @@ sleep 3
 export WAYLAND_DISPLAY=servo XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1
 
 if [ "$1" = tes ]; then
+	# laporan yang dipakai di HP, dicoba pada mesin yang sedang dites (busybox yang sama)
+	(sleep 12; CHEIP_SERVO=/w/servo-hasil/cheip-servo LAMA=5 sh /w/tools/servo-hp.sh > $F/hp.txt 2>&1) &
 	python3 /w/tools/servo-tes-mesin.py /w/servo-hasil/cheip-servo $F > $F/tes.txt 2>&1; k=$?
-	cat $F/tes.txt; [ $k = 0 ] || tail -n 40 $F/mesin.log
+	cat $F/tes.txt $F/hp.txt; [ $k = 0 ] || tail -n 40 $F/mesin.log
 	exit $k
 fi
 

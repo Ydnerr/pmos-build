@@ -3,10 +3,11 @@
 //! the real ones, and so are the taps. build-servo.yml adds this file to the
 //! shell's programs (src/bin), servo-di-cheip.sh runs it where Servo is.
 //!
-//!   servo_in_cheip FOLDER_FOR_PICTURES
+//!   servo_in_cheip FOLDER_FOR_PICTURES [webkit]
 //!
 //! The pages come from servo_halaman.py. Ends with 1 when something was not as
-//! it should be.
+//! it should be. With `webkit` the engine is Cheip Web, and only the shell's own
+//! parts are looked at: the bar, the start page, the cards.
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -261,8 +262,84 @@ fn sandboxed() -> bool {
     cmds.any(|c| c.starts_with(b"bwrap\0") && c.split(|b| *b == 0).any(|word| word == SERVO.as_bytes()))
 }
 
+/// Cheip Web (WebKit) is there
+fn webkit() -> bool {
+    let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    let mut cmds = all.filter_map(|e| std::fs::read(e.path().join("cmdline")).ok());
+    cmds.any(|c| !c.starts_with(b"bwrap") && c.split(|b| *b == 0).any(|word| word == b"/usr/bin/cheip-web"))
+}
+
+/// The shell's browser with the engine it has always had. That one answers no
+/// scripts, so this looks at what the shell knows of the page
+fn with_webkit(p: &mut Phone, data: &std::path::Path) {
+    // where the bar is, as seen with Servo
+    const BAR: f32 = 608.0;
+    let ui = p.ui.clone_strong();
+    let (web, shell) = (ui.global::<WebG>(), ui.global::<Shell>());
+    let took = p.open_browser();
+    p.check(&format!("WebKit: the browser opens ({took:.1} s to its first picture)"), shell.get_wl_has_frame() && webkit() && engine().is_none());
+    let there = p.at("Satu");
+    p.check("the tab of last time", there);
+    p.wait(1.0);
+    p.shot("w-1-page");
+    p.tap(130.0, BAR);
+    let open = p.until(3.0, |ui| ui.global::<WebG>().get_editing());
+    p.check("the address field opens", open);
+    p.typed("http://127.0.0.1:8000/dua\n");
+    let there = p.at("Dua");
+    p.check("an address typed in the shell", there && web.get_can_back());
+    p.wait(0.8);
+    ui.invoke_hw_back();
+    let there = p.at("Satu");
+    p.check("back", there);
+    p.tap(360.0 - 122.0, BAR);
+    let there = p.until(5.0, |ui| ui.global::<WebG>().get_blank());
+    p.check("a new tab is the shell's start page", there && web.get_tabs().row_count() == 2);
+    p.wait(1.0);
+    p.shot("w-2-start-page");
+    p.tap(360.0 - 74.0, BAR);
+    let open = p.until(5.0, |ui| ui.global::<WebG>().get_tabs_open());
+    let card = web.get_tabs().row_data(0).map(|t| t.shot.size().width).unwrap_or(0);
+    p.check(&format!("the tabs are cards with a picture of the page ({card} wide)"), open && card > 0);
+    p.shot("w-2-tabs");
+    web.set_tabs_open(false);
+    web.invoke_close(1);
+    let there = p.at("Satu");
+    p.check("a closed tab goes back to the one before", there && web.get_tabs().row_count() == 1 && !web.get_blank());
+    p.go("/isian", "Isian");
+    p.wait(1.0);
+    p.tap(103.0, 130.0);
+    let open = p.until(4.0, |ui| ui.global::<Shell>().get_wl_kb());
+    p.check("a field brings up the keyboard", open);
+    p.typed("halo dunia");
+    p.wait(1.0);
+    p.shot("w-3-keyboard");
+    shell.set_wl_kb(false);
+    p.wait(0.6);
+    web.invoke_go("https://id.m.wikipedia.org/wiki/Indonesia".into());
+    p.wait(2.0);
+    p.until(40.0, |ui| !ui.global::<WebG>().get_loading());
+    p.wait(6.0);
+    p.shot("w-4-site");
+    p.tap(26.0, BAR);
+    let there = p.until(5.0, |ui| ui.global::<WebG>().get_blank());
+    p.check("home is the start page", there);
+    p.wait(1.0);
+    p.shot("w-5-home");
+    ui.global::<AppOpts>().invoke_show("browser".into());
+    ui.global::<AppOpts>().invoke_pick("web_engine".into(), 1);
+    let chosen = std::fs::read_to_string(data.join("engine")).unwrap_or_default();
+    let ended = p.until(8.0, |_| !webkit());
+    p.check(&format!("Servo from the options: {chosen:?}"), chosen == "servo" && ended);
+    shell.invoke_close_app();
+    p.wait(0.5);
+    let took = p.open_browser();
+    p.check(&format!("and it opens ({took:.1} s)"), engine().is_some() && !webkit() && shell.get_wl_has_frame());
+}
+
 fn main() {
     let shots = PathBuf::from(std::env::args().nth(1).expect("a folder for the pictures"));
+    let old = std::env::args().nth(2).is_some_and(|a| a == "webkit");
     let window = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
     let (tx, jobs) = channel();
     slint::platform::set_platform(Box::new(Stage { window: window.clone(), began: Instant::now(), jobs: tx })).unwrap();
@@ -275,7 +352,7 @@ fn main() {
 
     let data = PathBuf::from(std::env::var("HOME").unwrap()).join(".local/share/cheip-web");
     std::fs::create_dir_all(&data).unwrap();
-    std::fs::write(data.join("engine"), "servo").unwrap();
+    std::fs::write(data.join("engine"), if old { "webkit" } else { "servo" }).unwrap();
     std::fs::write(data.join("tabs.json"), json!({ "tabs": [{ "title": "", "url": format!("{SITE}/satu") }], "cur": 0 }).to_string()).unwrap();
 
     // a phone that has been set up: no welcome over everything
@@ -298,6 +375,11 @@ fn main() {
     p.wait(1.5);
     ui.global::<Shell>().invoke_unlock();
     p.wait(1.0);
+    if old {
+        with_webkit(&mut p, &data);
+        println!("{}", if p.wrong == 0 { "all is well".into() } else { format!("{} wrong", p.wrong) });
+        std::process::exit(i32::from(p.wrong > 0));
+    }
     let (web, shell) = (ui.global::<WebG>(), ui.global::<Shell>());
 
     // ---- open, and the bar ----
