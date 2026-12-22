@@ -1,0 +1,270 @@
+# Pure test build of Cheip OS for the Redmi 4A (xiaomi-rolex).
+#
+# The same steps as Cheip's own "Port images" workflow
+# (cheipstudio-cmyk/cheip-os, .github/workflows/port-images.yml), so the
+# image is what the one-click installer would offer:
+#   - the Cheip shell as it is in the source, no patches
+#   - the postmarketOS kernel package (no Wi-Fi patch: Wi-Fi loses packets
+#     until the kernel package has the fix, pmaports #5127)
+#   - the device package from devices/xiaomi-rolex/pkg
+#   - first password 147147, the phone asks to change it
+# Differences: the source is the fork (input), rolex has no boot.img (lk2nd
+# boots the kernel from inside the image), and the image is an artifact.
+#
+# With the input "aeri" on it is no longer the pure image: it has Aeri, a
+# YouTube Music app (packages/ytm-rs), and the changes to the shell that Aeri
+# needs (patches/shell). All of that is in the steps named "Aeri".
+#
+# Flash: lk2nd release (msm8952) in boot, then in the lk2nd menu
+#   fastboot flash userdata xiaomi-rolex.img
+name: Tes - Build rolex dengan Aeri
+
+on:
+  push:
+    branches: [aeri-paket]
+
+env:
+  DEV: xiaomi-rolex
+  PMOS_PASSWORD: "147147"
+
+jobs:
+  aeri:
+    if: ${{ 'true' == 'true' }}
+    uses: ./.github/workflows/build-aeri.yml
+
+  shell-aarch64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CHEIP_ARCH: aarch64
+      CHEIP_FEATURES: device
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ 'Ydnerr/cheip-os' }}
+          ref: ${{ 'main' }}
+      - name: Aeri - this repository, for its patches
+        if: ${{ 'true' == 'true' }}
+        uses: actions/checkout@v4
+        with:
+          path: rolex-build
+      - name: Aeri - its patches on the source
+        if: ${{ 'true' == 'true' }}
+        run: sh rolex-build/patches/shell/apply.sh || { echo "::error::Aeri's patches do not fit this source of Cheip OS. With aeri = false the image builds without it"; exit 1; }
+      - name: Version
+        run: |
+          VER="$(tr -d ' \n' < RELEASE)"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+          git log -1 --format='source: %h %s'
+      - name: Alpine edge aarch64 sysroot
+        run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v2-u2404
+          workspaces: shell
+          shared-key: aarch64-release
+      - name: Build
+        env:
+          # optional: without them the shell builds, Telegram is off
+          TG_API_ID: ""
+          TG_API_HASH: ""
+        run: sh scripts/cross-shell.sh sysroot cheip-shell-aarch64 strip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: port-shell-aarch64
+          path: cheip-shell-aarch64
+          retention-days: 3
+
+  image:
+    needs: [shell-aarch64, aeri]
+    # the job "aeri" is skipped for the pure image, and that would skip this one
+    if: ${{ !cancelled() && needs.shell-aarch64.result == 'success' && (needs.aeri.result == 'success' || 'true' != 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ 'Ydnerr/cheip-os' }}
+          ref: ${{ 'main' }}
+      - name: Aeri - this repository, for its patches
+        if: ${{ 'true' == 'true' }}
+        uses: actions/checkout@v4
+        with:
+          path: rolex-build
+      - name: Aeri - its patches on the source
+        if: ${{ 'true' == 'true' }}
+        run: sh rolex-build/patches/shell/apply.sh || { echo "::error::Aeri's patches do not fit this source of Cheip OS. With aeri = false the image builds without it"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: port-shell-aarch64
+          path: prebuilt/
+      - name: Version and the shell in the source
+        run: |
+          test -f "devices/$DEV/device.json" || { echo "::error::no devices/$DEV"; exit 1; }
+          VER="$(tr -d ' \n' < RELEASE)"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          echo "PMDEV=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["pmos_device"])' "devices/$DEV/device.json")" >> "$GITHUB_ENV"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+          sed -i "s/^pkgver=.*/pkgver=$VER/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
+          (cd shell && cargo metadata --format-version 1 > /dev/null)
+          chmod 755 prebuilt/cheip-shell-aarch64 && git add -f prebuilt/cheip-shell-aarch64
+          git -c user.name=ci -c user.email=ci@example.org commit -qam "release $VER"
+          git log -1 --format='source: %h' HEAD~1
+      - name: pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap" ||
+            git clone --depth 1 https://gitlab.nura.eco/nura/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          sudo modprobe loop || true
+          yes "" | pmbootstrap init || true
+          pmbootstrap config user cheip
+          pmbootstrap config hostname cheip-os
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+      - name: Signing key (throwaway, like Cheip without CHEIP_APK_KEY)
+        run: |
+          mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
+          openssl genrsa -out /tmp/tmp.rsa 2048
+          openssl rsa -in /tmp/tmp.rsa -pubout -out keys/cheip-os.rsa.pub
+          cp /tmp/tmp.rsa "$WORK/config_abuild/cheip-os.rsa"
+          cp keys/cheip-os.rsa.pub "$WORK/config_abuild/cheip-os.rsa.pub"
+          cp keys/cheip-os.rsa.pub "$WORK/config_apk_keys/cheip-os.rsa.pub"
+          echo 'PACKAGER_PRIVKEY="/home/pmos/.abuild/cheip-os.rsa"' > "$WORK/config_abuild/abuild.conf"
+          chmod 600 "$WORK/config_abuild/cheip-os.rsa"
+          sudo chown -R 12345:12345 "$WORK/config_abuild"
+      - name: Cheip OS packages
+        run: |
+          mkdir -p "$APORTS/cheip"
+          cp -r packaging/cheip-shell packaging/postmarketos-ui-cheip "$APORTS/cheip/"
+          git archive --format=tar.gz --prefix="cheip-os-$VER/" -o "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" HEAD
+          EXTRA=""
+          if [ -f "devices/$DEV/pkg/APKBUILD" ]; then
+            cp -r "devices/$DEV/pkg" "$APORTS/cheip/cheip-device-$DEV"
+            EXTRA="cheip-device-$DEV"
+          fi
+          echo "EXTRA=$EXTRA" >> "$GITHUB_ENV"
+          cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
+          pmbootstrap config device "$PMDEV" || { tail -n 40 "$WORK/log.txt"; exit 1; }
+          pmbootstrap config ui cheip
+          for pk in cheip-shell postmarketos-ui-cheip $EXTRA; do
+            pmbootstrap checksum "$pk" || { echo "::error::checksum $pk"; tail -n 60 "$WORK/log.txt"; exit 1; }
+          done
+          pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip $EXTRA || { sleep 60; pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip $EXTRA; } || { tail -n 120 "$WORK/log.txt"; exit 1; }
+      - name: soc-qcom-modem workaround
+        if: ${{ 'true' == 'true' }}
+        run: |
+          # soc-qcom-modem-openrc 17-r0's post-install enables services that do
+          # not exist (msm-modem-uim-selection, 81voltd) and fails the install.
+          # It comes in through install_if, so the fixed copy has to be built.
+          f=$(find "$APORTS" -name 'soc-qcom-modem-openrc.post-install' | head -1)
+          if [ -z "$f" ]; then echo "::warning::soc-qcom-modem-openrc.post-install not found, nothing to do"; exit 0; fi
+          d=$(dirname "$f")
+          grep -q '^exit 0$' "$f" || echo 'exit 0' >> "$f"
+          rel=$(sed -n 's/^pkgrel=//p' "$d/APKBUILD"); sed -i "s/^pkgrel=.*/pkgrel=$((rel + 1))/" "$d/APKBUILD"
+          pk=$(sed -n 's/^pkgname=//p' "$d/APKBUILD")
+          pmbootstrap checksum "$pk" && pmbootstrap build --arch aarch64 "$pk" || { tail -n 80 "$WORK/log.txt"; exit 1; }
+      - name: Aeri - get its package
+        if: ${{ 'true' == 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: aeri-apk
+          path: aeri-apk/
+      - name: Aeri - its package among the local ones
+        if: ${{ 'true' == 'true' }}
+        run: |
+          REPO="$WORK/packages/edge/aarch64"
+          # signed with a key made for that one build: the public half is trusted here
+          sudo mkdir -p "$WORK/config_apk_keys" "$REPO"
+          sudo cp aeri-apk/*.rsa.pub "$WORK/config_apk_keys/"
+          sudo chmod 644 "$WORK/config_apk_keys/"*.rsa.pub
+          sudo cp aeri-apk/ytm-rs-*.apk "$REPO/"
+          sudo chown --reference="$WORK/packages/edge" "$REPO" "$REPO"/ytm-rs-*.apk 2>/dev/null || true
+          pmbootstrap index
+          # tried before the image: this says in a minute what the install says in ten
+          pmbootstrap chroot -b aarch64 -- apk add --simulate ytm-rs > /tmp/aeri-apk.log 2>&1 ||
+            { tail -n 30 /tmp/aeri-apk.log; tail -n 30 "$WORK/log.txt"; echo "::error::Aeri does not install with today's Alpine edge"; exit 1; }
+          tail -n 2 /tmp/aeri-apk.log
+          echo "EXTRA=${EXTRA:+$EXTRA,}ytm-rs" >> "$GITHUB_ENV"
+      - name: Install and export
+        env:
+          IN_EXTRA: ${{ 'openssh' }}
+        run: |
+          ADD="$EXTRA"
+          [ -n "$IN_EXTRA" ] && ADD="${ADD:+$ADD,}$IN_EXTRA"
+          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" ${ADD:+--add "$ADD"} || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          EXP=$(mktemp -d)
+          pmbootstrap export "$EXP"
+          ls -la "$EXP"
+          mkdir -p out
+          cp -L "$EXP/$PMDEV.img" "out/$DEV.img"
+          # rolex: no boot.img, lk2nd boots the kernel from inside the image
+      - name: Aeri - sound, and is it all in the image?
+        if: ${{ 'true' == 'true' }}
+        run: |
+          IMG="out/$DEV.img"
+          LOOP=$(sudo losetup -f --show -P "$IMG"); sleep 1
+          R=/mnt/a; sudo mkdir -p $R
+          sudo mount "$(ls ${LOOP}p* | tail -1)" $R
+          # The card says that it takes 24-bit sound (S24_LE) and seems to play it,
+          # but nothing is heard, and ALSA picks that for every app that hands over
+          # floating point samples, as Aeri does. 16 bit is heard (tried on the phone).
+          # /etc/asound.conf of the shell is read after this one and still switches
+          # to Bluetooth headphones when they connect.
+          sudo mkdir -p $R/etc/alsa/conf.d
+          sudo tee $R/etc/alsa/conf.d/50-rolex.conf > /dev/null <<'ALSAEOF'
+          # Redmi 4A: the card gets 16 bit, whatever an app plays (24 bit is silent)
+          pcm.!default {
+          	type plug
+          	slave {
+          		pcm "hw:0,0"
+          		format S16_LE
+          	}
+          }
+          ctl.!default {
+          	type hw
+          	card 0
+          }
+          ALSAEOF
+          fail=0
+          ok() { if sudo sh -c "$2"; then echo "OK: $1"; else echo "::error::not in the image: $1"; fail=1; fi; }
+          ok "Aeri" "test -x $R/usr/lib/ytm-rs/ytm-rs && test -f $R/usr/share/applications/ytm-rs.desktop"
+          ok "the shell knows Aeri" "grep -qa 'YouTube Music, native and light' $R/usr/bin/cheip-shell"
+          ok "Aeri can be removed from the home screen" "grep -q 'solanum|ytm-rs)' $R/usr/libexec/cheip/cheip-helper"
+          ok "16-bit sound" "grep -q S16_LE $R/etc/alsa/conf.d/50-rolex.conf"
+          sudo umount $R; sudo losetup -d "$LOOP"
+          exit $fail
+      - name: Check the device package in the image
+        run: |
+          IMG="out/$DEV.img"
+          LOOP=$(sudo losetup -f --show -P "$IMG"); sleep 1
+          R=/mnt/r; sudo mkdir -p $R
+          sudo mount -o ro "$(ls ${LOOP}p* | tail -1)" $R
+          fail=0
+          for rl in cheip-shell networkmanager rolex-charger iio-sensor-proxy local; do
+            if [ -L "$R/etc/runlevels/default/$rl" ] && [ -e "$R/etc/init.d/$rl" ]; then echo "OK runlevel: $rl"; else echo "::error::not in the default runlevel: $rl"; fail=1; fi
+          done
+          for f in usr/libexec/cheip/cheip-sleep usr/libexec/cheip/rolex-camera-dtb usr/lib/firmware/qcom/a300_pm4.fw; do
+            if sudo test -e "$R/$f"; then echo "OK: /$f"; else echo "::error::missing /$f"; fail=1; fi
+          done
+          sudo umount $R; sudo losetup -d "$LOOP"
+          exit $fail
+      - name: Compress
+        run: |
+          cd out
+          xz -T0 -6 "$DEV.img"
+          sha256sum "$DEV.img.xz" | tee "$DEV.sha256"
+          echo "$VER${{ 'true' == 'true' && ' with Aeri' || '' }}" > "$DEV.version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.DEV }}-image
+          path: out/
+          compression-level: 0
+          retention-days: 2

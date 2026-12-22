@@ -1,0 +1,1795 @@
+The player card shows the music of other apps
+
+A song playing in a Linux app left no trace outside its window: nothing on
+the lock screen, nothing in the shade, and to pause it the app had to be
+opened. The card that Music and Radio have there knew only the shell's own
+player.
+
+Music apps on Linux say what they play on the session bus, and take play,
+pause, next and seek from there (MPRIS). The shell already gives every app
+that bus (system/cheip-session). Now it listens:
+
+- mpris.rs is a small D-Bus client. It sleeps in a read until an app has
+  something to say, asks nothing on a timer, and an app that is paused or
+  hangs holds up nothing.
+- ctl_mpris.rs puts what it hears on the player card, the home widget and in
+  the status bar (a note while something plays), and the card's buttons go
+  back to the app. Only apps the shell opened count, and only while they run.
+  When two play, the last to start has the card and the other one is paused:
+  a phone plays one thing at a time, and some have one way to the speaker.
+- Tapping the card opens the app that plays.
+- The cover comes from the address the app gives. A web address is only
+  fetched for an app that may use the network itself (perms.rs). A file is
+  looked for in the app's own home, which is a folder of ours (own_home).
+
+The card itself, for Music as well: it says which app plays, and the line has
+a row of its own with the minutes at both ends. Tap or drag it to seek. On a
+small lock screen the clock makes room for it.
+
+Its buttons take the room around them too, 50 points and more each way. They
+were 40, and the rest of the card opened the app: on the lock screen a finger
+that just missed "next" unlocked the phone. Only the cover and the two lines
+of text open the app now.
+
+Two rules followed the shell's own player and now follow the app: short of
+memory, one that plays is not closed (ctl_mem.rs), and the phone does not go
+to sleep under it (ctl_sleep.rs). An app that is merely paused does not keep
+the phone awake.
+
+After an error the shell's own player is stopped for real. It went on as
+"playing", so the play button needed two taps, and it would have kept the
+card from an app.
+
+Base: cheipstudio-cmyk/cheip-os 41e5227 + nav-keys, qs-smooth,
+android-windows, android-home, linux-sandbox, dead-app-picture, kept-awake,
+ended-apps
+
+diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
+index 2ff3c24001a7519f2681c3b9e482f40f9d14e1be..f63068e41bd35a856500e3f5a8d694e328442ad2 100644
+--- a/shell/src/bin/screens.rs
++++ b/shell/src/bin/screens.rs
+@@ -251,6 +251,90 @@ fn main() {
+         ctx.shot("detoxpick-end");
+         return;
+     }
++    // CHEIP_ONLY=playing: the music of another app on the lock screen, in the
++    // status bar and in the shade, its line dragged; then Music and Radio
++    if std::env::var("CHEIP_ONLY").map(|v| v == "playing").unwrap_or(false) {
++        let audio = ui.global::<Audio>();
++        let cover = || {
++            let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(160, 160);
++            for (i, px) in buf.make_mut_slice().iter_mut().enumerate() {
++                let (x, y) = ((i % 160) as u8, (i / 160) as u8);
++                *px = slint::Rgba8Pixel { r: 230 - y, g: 90 + x / 2, b: 60 + y, a: 255 };
++            }
++            audio.set_art(slint::Image::from_rgba8(buf));
++            audio.set_has_art(true);
++        };
++        cheip_shell::ctl_mpris::preview(&ui, true);
++        cover();
++        ctx.advance(1500);
++        ctx.shot("playing-lock");
++        // a finger takes the line from a fifth of the song to four fifths (360 x 640 upright,
++        // or sideways, where the card is on the right half)
++        let sz = ui.window().size().to_logical(ui.window().scale_factor());
++        let (x, y, w) = if sz.width > sz.height { (sz.width / 2.0 + 16.0, 48.0, sz.width / 2.0 - 32.0) } else { (16.0, 322.0, sz.width - 32.0) };
++        let at = |part: f32| slint::LogicalPosition::new(x + 64.0 + (w - 128.0) * part, y + 114.0);
++        let button = slint::platform::PointerEventButton::Left;
++        ui.window().dispatch_event(WindowEvent::PointerPressed { position: at(0.2), button });
++        for k in 1..=10 {
++            ctx.advance(16);
++            ui.window().dispatch_event(WindowEvent::PointerMoved { position: at(0.2 + 0.06 * k as f32) });
++        }
++        ctx.advance(50);
++        ctx.shot("playing-dragged");
++        ui.window().dispatch_event(WindowEvent::PointerReleased { position: at(0.8), button });
++        ctx.advance(100);
++        assert!((audio.get_progress() - 0.8).abs() < 0.02, "the line was let go at 80%, the song is at {}", audio.get_progress());
++        // fingers that only nearly hit a button of the card, and one that hits none: the
++        // music obeys, and the phone stays locked
++        let did = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
++        let note = |c: char| {
++            let did = did.clone();
++            move || did.borrow_mut().push(c)
++        };
++        audio.on_prev(note('<'));
++        audio.on_toggle(note('='));
++        audio.on_next(note('>'));
++        for (from_the_right, down) in [(4.0, 76.0), (30.0, 53.0), (80.0, 97.0), (165.0, 90.0), (180.0, 76.0)] {
++            let at = |slip: f32| slint::LogicalPosition::new(x + w - from_the_right + slip, y + down - slip);
++            ui.window().dispatch_event(WindowEvent::PointerPressed { position: at(0.0), button });
++            ctx.advance(60);
++            ui.window().dispatch_event(WindowEvent::PointerMoved { position: at(2.0) });
++            ui.window().dispatch_event(WindowEvent::PointerReleased { position: at(2.0), button });
++            ctx.advance(60);
++        }
++        assert_eq!(did.borrow().as_str(), ">>=<", "what the taps on the lock screen did");
++        assert!(shell.get_screen() == cheip_shell::ScreenId::Lock, "a tap beside the buttons unlocked the phone");
++        shell.invoke_unlock();
++        cheip_shell::ctl_mpris::preview(&ui, false);
++        cover();
++        ctx.advance(900);
++        shell.set_controls_open(true);
++        ctx.advance(900);
++        ctx.shot("playing-shade-paused");
++        shell.set_controls_open(false);
++        cheip_shell::ctl_mpris::preview(&ui, true);
++        ctx.advance(700);
++        ctx.shot("playing-home");
++        open("files");
++        ctx.advance(900);
++        ctx.shot("playing-over-an-app");
++        // the shell's own player on the same card: a song, then the radio
++        if let Ok(mut o) = cheip_shell::controller::OPTIONAL_ON.lock() {
++            o.extend(["music".to_string(), "radio".to_string()]);
++        }
++        cheip_shell::ctl_audio::preview(&ui);
++        open("music");
++        ctx.advance(900);
++        ctx.shot("playing-own-music");
++        shell.set_controls_open(true);
++        ctx.advance(900);
++        ctx.shot("playing-own-shade");
++        audio.set_live(true);
++        audio.set_source("Radio".into());
++        ctx.advance(100);
++        ctx.shot("playing-own-radio");
++        return;
++    }
+     // CHEIP_ONLY=share: the share menu over the browser
+     if std::env::var("CHEIP_ONLY").map(|v| v == "share").unwrap_or(false) {
+         ctx.advance(1500);
+diff --git a/shell/src/controller.rs b/shell/src/controller.rs
+index 653f8208ab6a81687dae6824ce65413c5983cd37..3cfd9a247bfe11c234dbf69f075d5f9b0523c9f3 100644
+--- a/shell/src/controller.rs
++++ b/shell/src/controller.rs
+@@ -3650,11 +3650,14 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
+         }
+     }));
+     shell.on_widget_open(with!(ui, st, |ui, s, kind| {
++        // the app whose music the widget shows
++        let playing = ui.global::<crate::Audio>();
++        let playing = if playing.get_active() { playing.get_app() } else { "music".into() };
+         let (app, page) = match kind.as_str() {
+             "ram" | "disk" => ("settings", "storage"),
+             "bat" => ("settings", "battery"),
+             "weather" => ("weather", ""),
+-            "music" => ("music", ""),
++            "music" => (playing.as_str(), ""),
+             "calendar" => ("calendar", ""),
+             "alarm" => ("clock", ""),
+             _ => ("notes", ""),
+diff --git a/shell/src/ctl_audio.rs b/shell/src/ctl_audio.rs
+index cf580665838afbbf9850646c848d560681deb844..a0d66b9474c0210b2d49ffd5d5e527a7e2a7f466 100644
+--- a/shell/src/ctl_audio.rs
++++ b/shell/src/ctl_audio.rs
+@@ -53,7 +53,7 @@ thread_local! {
+     static ORDER: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+ }
+ 
+-fn cache() -> PathBuf {
++pub(crate) fn cache() -> PathBuf {
+     let d = crate::media::cache_dir().with_file_name("audio");
+     let _ = std::fs::create_dir_all(&d);
+     d
+@@ -63,7 +63,7 @@ fn letter(s: &str) -> slint::SharedString {
+     s.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "♪".into()).into()
+ }
+ 
+-fn mmss(s: u64) -> String {
++pub(crate) fn mmss(s: u64) -> String {
+     format!("{}:{:02}", s / 60, s % 60)
+ }
+ 
+@@ -138,6 +138,7 @@ fn play_uri(ui: &AppWindow, what: Now, uri: &str, local: Option<&Path>) {
+         return;
+     }
+     NOW.with(|n| *n.borrow_mut() = Some(what));
++    crate::ctl_mpris::own_started();
+     let a = ui.global::<Audio>();
+     a.set_active(true);
+     a.set_playing(true);
+@@ -167,8 +168,35 @@ pub fn play_file(ui: &AppWindow, path: &Path) {
+     play_uri(ui, Now::Track(i), "", Some(path));
+ }
+ 
++/// Whether this player plays; None with nothing in it
++pub(crate) fn playing() -> Option<bool> {
++    NOW.with(|n| n.borrow().is_some()).then(|| PLAYER.with(|p| p.borrow().as_ref().is_some_and(|p| p.is_playing())))
++}
++
++/// An app plays now (ctl_mpris): this player waits
++pub(crate) fn pause(ui: &AppWindow) {
++    if playing() == Some(true) {
++        PLAYER.with(|p| {
++            if let Some(p) = p.borrow_mut().as_mut() {
++                p.set_playing(false);
++            }
++        });
++        ui.global::<Audio>().set_playing(false);
++    }
++}
++
++/// The card back from an app: what this player has, or nothing
++pub(crate) fn show(ui: &AppWindow) {
++    let on = playing();
++    let a = ui.global::<Audio>();
++    a.set_active(on.is_some());
++    a.set_playing(on == Some(true));
++    push_now(ui);
++}
++
+ fn push_now(ui: &AppWindow) {
+     let a = ui.global::<Audio>();
++    a.set_own(true);
+     let Some(now) = NOW.with(|n| n.borrow().clone()) else {
+         a.set_active(false);
+         return;
+@@ -199,10 +227,15 @@ fn push_now(ui: &AppWindow) {
+     a.set_art(im);
+     a.set_has_art(has);
+     a.set_live(live);
++    a.set_can_seek(!live);
++    a.set_app(if source == "Music" { "music" } else { "radio" }.into());
+     a.set_source(source.into());
+ }
+ 
+ fn tick(ui: &AppWindow) {
++    if crate::ctl_mpris::tick(ui) {
++        return;
++    }
+     let a = ui.global::<Audio>();
+     if !a.get_active() {
+         return;
+@@ -217,9 +250,15 @@ fn tick(ui: &AppWindow) {
+     a.set_progress(if dur > 0 { pos as f32 / dur as f32 } else { 0.0 });
+     a.set_pos(mmss(pos).into());
+     a.set_dur(if dur > 0 { mmss(dur).into() } else { "".into() });
++    a.set_secs(dur as i32);
+     match ev {
+         Event::Eos => next(ui, 1),
+         Event::Error(e) => {
++            PLAYER.with(|p| {
++                if let Some(p) = p.borrow_mut().as_mut() {
++                    p.stop();
++                }
++            });
+             a.set_playing(false);
+             a.set_buffering(false);
+             controller::toast(ui, &format!("Playback stopped: {}", e.chars().take(60).collect::<String>()));
+@@ -512,10 +551,16 @@ fn open_pod(i: usize) {
+     });
+ }
+ 
+-pub fn wire(ui: &AppWindow, _st: &Shared) {
++pub fn wire(ui: &AppWindow, st: &Shared) {
++    if st.borrow().live {
++        crate::ctl_mpris::start();
++    }
+     let a = ui.global::<Audio>();
+     a.on_toggle(|| {
+         let Some(ui) = controller::ui_handle() else { return };
++        if crate::ctl_mpris::toggle(&ui) {
++            return;
++        }
+         let on = PLAYER.with(|p| {
+             let mut p = p.borrow_mut();
+             let Some(p) = p.as_mut() else { return false };
+@@ -523,15 +568,18 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
+             p.set_playing(on);
+             on
+         });
++        if on {
++            crate::ctl_mpris::own_started();
++        }
+         ui.global::<Audio>().set_playing(on);
+     });
+     a.on_next(|| {
+-        if let Some(ui) = controller::ui_handle() {
++        if let Some(ui) = controller::ui_handle().filter(|ui| !crate::ctl_mpris::next(ui, 1)) {
+             next(&ui, 1);
+         }
+     });
+     a.on_prev(|| {
+-        if let Some(ui) = controller::ui_handle() {
++        if let Some(ui) = controller::ui_handle().filter(|ui| !crate::ctl_mpris::next(ui, -1)) {
+             // more than 4 s in: back to the start of the same one
+             let pos = PLAYER.with(|p| p.borrow().as_ref().map(|p| p.position()).unwrap_or(0));
+             if pos > 4 {
+@@ -546,11 +594,18 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
+         }
+     });
+     a.on_seek(|f| {
++        if controller::ui_handle().is_some_and(|ui| crate::ctl_mpris::seek(&ui, f)) {
++            return;
++        }
+         PLAYER.with(|p| {
+             if let Some(p) = p.borrow().as_ref() {
+                 p.seek_fraction(f);
+             }
+         });
++        // the line stays where the finger left it, not back until the next tick
++        if let Some(ui) = controller::ui_handle() {
++            ui.global::<Audio>().set_progress(f);
++        }
+     });
+     a.on_stop(|| {
+         let Some(ui) = controller::ui_handle() else { return };
+@@ -565,6 +620,7 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
+         a.set_playing(false);
+         a.set_full(false);
+         push_lists(&ui);
++        crate::ctl_mpris::refresh(&ui);
+     });
+     let m = ui.global::<Music>();
+     m.on_play(|i| {
+@@ -643,6 +699,7 @@ pub fn preview(ui: &AppWindow) {
+     let s = |n: &str, d: &str| Station { name: n.into(), sub: d.into(), url: String::new(), icon: String::new() };
+     STATIONS.with(|x| *x.borrow_mut() = vec![s("BBC World Service", "news, talk"), s("Radio Paradise", "eclectic, rock"), s("FIP", "jazz, groove"), s("KEXP", "indie, alternative"), s("SomaFM Groove Salad", "ambient, chill")]);
+     NOW.with(|n| *n.borrow_mut() = Some(Now::Track(2)));
++    crate::ctl_mpris::own_started();
+     let a = ui.global::<Audio>();
+     a.set_active(true);
+     a.set_playing(true);
+diff --git a/shell/src/ctl_mem.rs b/shell/src/ctl_mem.rs
+index d24d27f18d7c1e89822c2eaeadcc6c02c0f88507..d20355d12cb85223da1f14470b61710efd3fbebf 100644
+--- a/shell/src/ctl_mem.rs
++++ b/shell/src/ctl_mem.rs
+@@ -69,7 +69,7 @@ pub fn pressure(used: i32, total: i32) {
+             .iter()
+             .enumerate()
+             .rev()
+-            .filter(|(i, r)| *i > 0 && !matches!(r.id.as_str(), "music" | "radio"))
++            .filter(|(i, r)| *i > 0 && !matches!(r.id.as_str(), "music" | "radio") && !crate::ctl_mpris::plays(&r.id))
+             .find(|(_, r)| !KILLED.with(|k| k.borrow().contains(&r.id)) && (r.android || pids.iter().any(|(a, _)| a == &r.id)))
+             .map(|(_, r)| (r.id.clone(), r.android));
+         drop(s);
+diff --git a/shell/src/ctl_mpris.rs b/shell/src/ctl_mpris.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..01730392f91c1f2a0e0ab48619388ea4d399bf4f
+--- /dev/null
++++ b/shell/src/ctl_mpris.rs
+@@ -0,0 +1,433 @@
++//! Music from other apps on the player card (lock screen and shade) and in the status bar:
++//! what mpris.rs hears on the bus goes where the shell's own Music and Radio go (`Audio`),
++//! and the card's buttons go back to the app.
++//!
++//! Only apps the shell opened, and only while they run: one the shell paused in the
++//! background stopped playing with it.
++
++use std::cell::RefCell;
++use std::path::PathBuf;
++use std::sync::atomic::{AtomicU32, Ordering};
++use std::time::{Duration, Instant};
++
++use slint::{ComponentHandle, Image};
++
++use crate::mpris::{self, News, Order, Player};
++use crate::{controller, ctl_audio, AppWindow, Audio};
++
++#[derive(Default)]
++struct Players {
++    /// each with the turn it started playing at: a higher one started later
++    all: Vec<(Player, u32)>,
++    turn: u32,
++    /// the turn of the shell's own player
++    own: u32,
++    /// the one on the card (its name on the bus); None: the shell's own, or nothing
++    shown: Option<String>,
++    /// apps the shell paused
++    paused: Vec<String>,
++    /// the cover on the card and the song it is of
++    cover: (String, Option<Image>),
++}
++
++thread_local! {
++    static PLAYERS: RefCell<Players> = RefCell::new(Players::default());
++}
++
++impl Players {
++    /// Whether it means that an app started playing
++    fn hear(&mut self, news: News) -> bool {
++        let p = match news {
++            News::Gone(name) => {
++                self.all.retain(|(p, _)| p.name != name);
++                return false;
++            }
++            News::Player(p) => p,
++        };
++        let old = self.all.iter().position(|(o, _)| o.name == p.name);
++        let started = p.playing && !old.is_some_and(|i| self.all[i].0.playing);
++        self.turn += started as u32;
++        match old {
++            Some(i) if started => self.all[i] = (p, self.turn),
++            Some(i) => self.all[i].0 = p,
++            None => self.all.push((p, if started { self.turn } else { 0 })),
++        }
++        started
++    }
++
++    /// What the card shows, if not the shell's own player (`own`: whether that one plays, None
++    /// with nothing in it): what plays, the last to start when two do; with all of it paused,
++    /// what played last
++    fn best(&self, own: Option<bool>) -> Option<&Player> {
++        self.all
++            .iter()
++            .filter(|(p, _)| !p.stopped && !p.title.is_empty() && !self.paused.contains(&p.app))
++            .max_by_key(|(p, turn)| (p.playing, *turn))
++            .filter(|(p, turn)| own.is_none_or(|on| (p.playing, *turn) > (on, self.own)))
++            .map(|(p, _)| p)
++    }
++}
++
++/// Listen for players, for as long as the shell runs
++pub fn start() {
++    let Some(bus) = mpris::session_bus() else { return };
++    std::thread::spawn(move || {
++        let mut wait = 5;
++        loop {
++            let since = Instant::now();
++            let end = mpris::watch(&bus, app_of, |n| on_ui(move |ui| heard(ui, n)));
++            if since.elapsed() > Duration::from_secs(60) {
++                wait = 5;
++            } else if wait > 300 {
++                eprintln!("mpris: no session bus, music from apps stays off the lock screen: {end:?}");
++                return;
++            }
++            std::thread::sleep(Duration::from_secs(wait));
++            wait *= 2;
++        }
++    });
++}
++
++fn on_ui(f: impl FnOnce(&AppWindow) + Send + 'static) {
++    let _ = slint::invoke_from_event_loop(move || {
++        if let Some(ui) = controller::ui_handle() {
++            f(&ui);
++        }
++    });
++}
++
++/// The app a process belongs to: each runs in a process group of its own
++pub(crate) fn app_of(pid: u32) -> Option<String> {
++    let group = unsafe { libc::getpgid(pid as i32) };
++    crate::ctl_wl::app_pids().into_iter().find(|(a, g)| *g as i32 == group && a.starts_with("linux.")).map(|(a, _)| a)
++}
++
++fn heard(ui: &AppWindow, news: News) {
++    // one thing plays at a time, like the other way round in own_started
++    if PLAYERS.with(|l| l.borrow_mut().hear(news)) {
++        ctl_audio::pause(ui);
++    }
++    refresh(ui);
++}
++
++/// Put on the card what belongs there
++pub fn refresh(ui: &AppWindow) {
++    let own = ctl_audio::playing();
++    let (best, before) = PLAYERS.with(|l| {
++        let l = &mut *l.borrow_mut();
++        let best = l.best(own).cloned();
++        let before = std::mem::replace(&mut l.shown, best.as_ref().map(|p| p.name.clone()));
++        (best, before)
++    });
++    let Some(p) = best else {
++        if before.is_some() {
++            ctl_audio::show(ui);
++        }
++        return;
++    };
++    let a = ui.global::<Audio>();
++    a.set_own(false);
++    a.set_app(p.app.as_str().into());
++    a.set_source(crate::linux_apps::by_id(&p.app).map(|c| c.name).unwrap_or("").into());
++    a.set_title(p.title.as_str().into());
++    a.set_sub(p.artist.as_str().into());
++    // a song always has another after it, or an end
++    a.set_live(p.length == 0 && !p.can_next);
++    a.set_can_seek(p.can_seek && p.length > 0);
++    a.set_buffering(false);
++    a.set_playing(p.playing);
++    a.set_full(false);
++    a.set_active(true);
++    place(ui, &p);
++    cover(ui, &p);
++}
++
++fn place(ui: &AppWindow, p: &Player) {
++    let at = p.position_at(Instant::now());
++    let time = |t: i64| slint::SharedString::from(ctl_audio::mmss(t as u64 / 1_000_000));
++    let a = ui.global::<Audio>();
++    a.set_progress(if p.length > 0 { (at as f64 / p.length as f64) as f32 } else { 0.0 });
++    a.set_pos(time(at));
++    a.set_dur(if p.length > 0 { time(p.length) } else { "".into() });
++    a.set_secs((p.length / 1_000_000) as i32);
++}
++
++fn shown() -> Option<Player> {
++    PLAYERS.with(|l| {
++        let l = l.borrow();
++        let name = l.shown.as_ref()?;
++        l.all.iter().find(|(p, _)| p.name == *name).map(|(p, _)| p.clone())
++    })
++}
++
++/// Twice a second: the song goes on without the app saying so. False: the card is not ours
++pub fn tick(ui: &AppWindow) -> bool {
++    let Some(p) = shown() else { return false };
++    if p.playing && !crate::ctl_wl::standby() {
++        place(ui, &p);
++    }
++    true
++}
++
++pub fn toggle(ui: &AppWindow) -> bool {
++    order(ui, |p| if p.playing { Order::Pause } else { Order::Play })
++}
++
++pub fn next(ui: &AppWindow, step: i32) -> bool {
++    order(ui, |_| if step > 0 { Order::Next } else { Order::Previous })
++}
++
++pub fn seek(ui: &AppWindow, f: f32) -> bool {
++    order(ui, |p| Order::Seek((p.length as f64 * f.clamp(0.0, 1.0) as f64) as i64))
++}
++
++/// A button of the card. False: the card shows the shell's own player
++fn order(ui: &AppWindow, what: impl Fn(&Player) -> Order) -> bool {
++    let Some(p) = shown() else { return false };
++    let order = what(&p);
++    // the card answers at once; what the app made of it comes over the bus
++    let mut soon = p.clone();
++    soon.at = Instant::now();
++    soon.position = p.position_at(soon.at);
++    match order {
++        Order::Play => soon.playing = true,
++        Order::Pause => soon.playing = false,
++        Order::Seek(to) => soon.position = to,
++        Order::Next | Order::Previous => {}
++    }
++    heard(ui, News::Player(soon));
++    tell(p, order);
++    true
++}
++
++fn tell(p: Player, order: Order) {
++    static LAST: AtomicU32 = AtomicU32::new(0);
++    let n = LAST.fetch_add(1, Ordering::Relaxed) + 1;
++    crate::bg(move || {
++        let Some(bus) = mpris::session_bus() else { return };
++        if let Err(e) = mpris::tell(&bus, &p, order) {
++            eprintln!("mpris: {} did not take {order:?}: {e}", p.app);
++        }
++        // an app that did something else says nothing about it: look once it had the time
++        std::thread::sleep(Duration::from_secs(3));
++        if LAST.load(Ordering::Relaxed) == n {
++            if let Ok(p) = mpris::ask(&bus, &p) {
++                on_ui(move |ui| {
++                    if PLAYERS.with(|l| l.borrow().all.iter().any(|(o, _)| o.name == p.name)) {
++                        heard(ui, News::Player(p));
++                    }
++                });
++            }
++        }
++    });
++}
++
++/// The shell's own player started: the card is its, and an app that played is paused
++pub fn own_started() {
++    let playing: Vec<Player> = PLAYERS.with(|l| {
++        let l = &mut *l.borrow_mut();
++        l.turn += 1;
++        l.own = l.turn;
++        l.shown = None;
++        l.all.iter().filter(|(p, _)| p.playing && !l.paused.contains(&p.app)).map(|(p, _)| p.clone()).collect()
++    });
++    for p in playing {
++        tell(p, Order::Pause);
++    }
++}
++
++/// The shell paused an app, or let it run again. Called from anywhere
++pub fn paused(app: &str, on: bool) {
++    let app = app.to_string();
++    on_ui(move |ui| {
++        PLAYERS.with(|l| {
++            let l = &mut *l.borrow_mut();
++            l.paused.retain(|a| *a != app);
++            if on {
++                l.paused.push(app);
++            }
++        });
++        refresh(ui);
++    });
++}
++
++/// Whether an app plays right now: short of memory, it is not the one to close
++pub fn plays(app: &str) -> bool {
++    PLAYERS.with(|l| {
++        let l = l.borrow();
++        l.all.iter().any(|(p, _)| p.app == app && p.playing) && !l.paused.iter().any(|a| a == app)
++    })
++}
++
++fn cover(ui: &AppWindow, p: &Player) {
++    let song = format!("{}\n{}", p.art, p.title);
++    let (new, picture) = PLAYERS.with(|l| {
++        let c = &mut l.borrow_mut().cover;
++        let new = c.0 != song;
++        if new {
++            *c = (song.clone(), None);
++        }
++        (new, c.1.clone())
++    });
++    let put = |ui: &AppWindow, picture: Option<Image>| {
++        let a = ui.global::<Audio>();
++        a.set_has_art(picture.is_some());
++        a.set_art(picture.unwrap_or_default());
++    };
++    put(ui, picture);
++    if !new || p.art.is_empty() {
++        return;
++    }
++    let (app, art) = (p.app.clone(), p.art.clone());
++    crate::bg(move || {
++        let Some(file) = fetch(&app, &art) else { return };
++        on_ui(move |ui| {
++            let picture = Image::load_from_path(&file).ok();
++            let still = PLAYERS.with(|l| {
++                let l = &mut *l.borrow_mut();
++                let still = l.cover.0 == song;
++                if still {
++                    l.cover.1 = picture.clone();
++                }
++                still && l.shown.is_some()
++            });
++            if still {
++                put(ui, picture);
++            }
++        });
++    });
++}
++
++/// A small copy of a cover, in our cache. The address comes from the app, so the network is
++/// for apps that may use it themselves
++fn fetch(app: &str, art: &str) -> Option<PathBuf> {
++    use std::hash::{Hash, Hasher};
++    use std::io::Read;
++    /// a cover is never larger than this, neither the file nor the picture in it
++    const BYTES: u64 = 8 << 20;
++    const DOTS: u64 = 16_000_000;
++
++    let mut h = std::collections::hash_map::DefaultHasher::new();
++    art.hash(&mut h);
++    let file = art.strip_prefix("file://").map(|f| percent_encoding::percent_decode_str(f).decode_utf8_lossy().into_owned());
++    let file = file.map(|f| crate::ctl_wl::app_file(app, std::path::Path::new(&f)));
++    if let Some(m) = file.as_ref().and_then(|f| std::fs::metadata(f).ok()) {
++        // the same name for every song, with some apps
++        (m.len(), m.modified().ok()).hash(&mut h);
++    }
++    let dir = ctl_audio::cache();
++    let dst = dir.join(format!("app-{:x}.png", h.finish()));
++    if dst.exists() {
++        return Some(dst);
++    }
++    let from: Box<dyn Read> = match file {
++        Some(f) => Box::new(std::fs::File::open(f).ok()?),
++        None if art.starts_with("http") && crate::perms::allowed(app, "net") => {
++            Box::new(ureq::get(art).timeout(Duration::from_secs(15)).call().ok()?.into_reader())
++        }
++        None => return None,
++    };
++    let mut bytes = Vec::new();
++    from.take(BYTES).read_to_end(&mut bytes).ok()?;
++    let (w, h) = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().ok()?.into_dimensions().ok()?;
++    if u64::from(w) * u64::from(h) > DOTS || !crate::media::cover_thumb(&bytes, &dst, 160) {
++        return None;
++    }
++    // those of the last songs are enough
++    let mut old: Vec<_> = std::fs::read_dir(&dir).ok()?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("app-")).filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
++    old.sort();
++    for (_, f) in old.iter().rev().skip(12) {
++        let _ = std::fs::remove_file(f);
++    }
++    Some(dst)
++}
++
++/// A song from an app, for the screenshots
++pub fn preview(ui: &AppWindow, playing: bool) {
++    heard(
++        ui,
++        News::Player(Player {
++            name: "org.mpris.MediaPlayer2.preview".into(),
++            app: "linux.amberol".into(),
++            playing,
++            stopped: false,
++            title: "Lago Maggiore".into(),
++            artist: "Ticino Sound, Lena Moro".into(),
++            art: String::new(),
++            track: "/".into(),
++            length: 187_000_000,
++            position: 72_000_000,
++            rate: 1.0,
++            at: Instant::now(),
++            can_next: true,
++            can_seek: true,
++        }),
++    );
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn song(app: &str, playing: bool) -> Player {
++        Player {
++            name: format!("org.mpris.MediaPlayer2.{app}"),
++            app: format!("linux.{app}"),
++            playing,
++            stopped: false,
++            title: format!("a song of {app}"),
++            artist: String::new(),
++            art: String::new(),
++            track: String::new(),
++            length: 100_000_000,
++            position: 40_000_000,
++            rate: 1.0,
++            at: Instant::now(),
++            can_next: true,
++            can_seek: true,
++        }
++    }
++
++    #[test]
++    fn a_song_goes_on_by_itself_up_to_its_end() {
++        let mut p = song("a", true);
++        let later = |s| p.at + Duration::from_secs(s);
++        assert_eq!((p.position_at(later(20)), p.position_at(later(600))), (60_000_000, 100_000_000));
++        p.playing = false;
++        assert_eq!(p.position_at(later(20)), 40_000_000);
++    }
++
++    #[test]
++    fn the_card_shows_what_plays_then_what_played_last() {
++        let mut l = Players::default();
++        let on = |l: &Players, own| l.best(own).map(|p| p.app.clone());
++        assert_eq!(on(&l, None), None);
++        assert!(l.hear(News::Player(song("a", true))), "it started");
++        assert!(!l.hear(News::Player(song("a", true))), "it went on");
++        assert!(l.hear(News::Player(song("b", true))));
++        assert_eq!(on(&l, None).as_deref(), Some("linux.b"), "two play: the last to start");
++        l.hear(News::Player(song("b", false)));
++        assert_eq!(on(&l, None).as_deref(), Some("linux.a"), "one plays");
++        l.hear(News::Player(song("a", false)));
++        assert_eq!(on(&l, None).as_deref(), Some("linux.b"), "none plays: the last that did");
++
++        // the shell's own Music plays: the card is its, also once all of it is paused
++        l.turn += 1;
++        l.own = l.turn;
++        assert_eq!((on(&l, Some(true)), on(&l, Some(false))), (None, None));
++        l.hear(News::Player(song("a", true)));
++        assert_eq!(on(&l, Some(false)).as_deref(), Some("linux.a"));
++
++        // paused by the shell, stopped, without a song, closed: nothing to show
++        l.paused.push("linux.a".into());
++        assert_eq!(on(&l, None).as_deref(), Some("linux.b"));
++        l.hear(News::Player(Player { stopped: true, ..song("b", false) }));
++        assert_eq!(on(&l, None), None);
++        l.paused.clear();
++        l.hear(News::Player(Player { title: String::new(), ..song("a", true) }));
++        assert_eq!(on(&l, None), None);
++        l.hear(News::Player(song("a", true)));
++        l.hear(News::Gone("org.mpris.MediaPlayer2.a".into()));
++        assert_eq!(on(&l, None), None);
++    }
++}
+diff --git a/shell/src/ctl_sleep.rs b/shell/src/ctl_sleep.rs
+index c7021c23e7374eb3d186c5034ebc653d108f533d..c77d33f81f2b46af67c58c04114382bc26e66661 100644
+--- a/shell/src/ctl_sleep.rs
++++ b/shell/src/ctl_sleep.rs
+@@ -52,7 +52,7 @@ fn busy(ui: &AppWindow, st: &Shared) -> bool {
+         // guiding with the screen off still needs the GPS and the voice;
+         // music, radio and Novagram calls play with the screen off too
+         || ui.global::<Maps>().get_navigating()
+-        || ui.global::<Audio>().get_active()
++        || ui.global::<Audio>().get_active() && (ui.global::<Audio>().get_own() || ui.global::<Audio>().get_playing())
+         || ui.global::<Nova>().get_call_on()
+         || ui.global::<Nova>().get_call_incoming()
+ }
+diff --git a/shell/src/ctl_wl.rs b/shell/src/ctl_wl.rs
+index 1d120f4cc9f20c985c9a1d3e8d35555c461bf92d..3f1c95a2e786c02ef2db6e2281d8b6ffee7f2e84 100644
+--- a/shell/src/ctl_wl.rs
++++ b/shell/src/ctl_wl.rs
+@@ -1055,6 +1055,27 @@ fn sandbox_args(keep: &str) -> Option<Vec<String>> {
+     if keep.is_empty() { plain.then_some(a) } else { nested.then_some(a) }
+ }
+ 
++/// The user's home, and the folder a Store app has in its place
++fn homes(app: &str) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
++    let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
++    let name: String = app.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect();
++    let own = home.join(".local/share/cheip-apps").join(name);
++    Some((home, own))
++}
++
++/// The user's own folders, which every Store app sees
++const SHARED: [&str; 6] = ["Documents", "Downloads", "Pictures", "Music", "Videos", "Movies"];
++
++/// Where a file that a Store app speaks of is for us (own_home)
++pub fn app_file(app: &str, path: &std::path::Path) -> std::path::PathBuf {
++    let own = homes(app).and_then(|(home, own)| {
++        let rest = path.strip_prefix(home).ok().filter(|r| !SHARED.iter().any(|d| r.starts_with(d)))?;
++        Some(own.join(rest))
++    });
++    // without a sandbox an app has the user's home itself
++    own.filter(|p| p.exists()).unwrap_or_else(|| path.to_path_buf())
++}
++
+ /// A home of its own for a Store app, as on Android: the app's files
+ /// (settings, logins, caches) live in ~/.local/share/cheip-apps/<app> and
+ /// that folder is its whole home. It does not see the files of any other
+@@ -1062,15 +1083,13 @@ fn sandbox_args(keep: &str) -> Option<Vec<String>> {
+ /// Videos) are shared by all, and the look of the system (GTK settings,
+ /// fonts) is readable
+ fn own_home(app: &str) -> Vec<String> {
+-    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return Vec::new() };
+-    let name: String = app.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect();
+-    let own = home.join(".local/share/cheip-apps").join(name);
++    let Some((home, own)) = homes(app) else { return Vec::new() };
+     if std::fs::create_dir_all(&own).is_err() {
+         return Vec::new();
+     }
+     let p = |x: &std::path::Path| x.to_string_lossy().to_string();
+     let mut a = vec!["--bind".to_string(), p(&own), p(&home)];
+-    for d in ["Documents", "Downloads", "Pictures", "Music", "Videos", "Movies"] {
++    for d in SHARED {
+         if home.join(d).is_dir() {
+             a.extend(["--bind".to_string(), p(&home.join(d)), p(&home.join(d))]);
+         }
+@@ -1271,6 +1290,7 @@ static BG_GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
+ /// An outside app in the background is paused (no CPU at all, no battery);
+ /// it goes on exactly where it was when shown again
+ fn pause_app(app: &str, stop: bool) {
++    crate::ctl_mpris::paused(app, stop);
+     let pids: Vec<u32> = PIDS.lock().map(|p| p.iter().filter(|(a, _)| a == app).map(|(_, pid)| *pid).collect()).unwrap_or_default();
+     for pid in pids {
+         let sig = if stop { "-STOP" } else { "-CONT" };
+diff --git a/shell/src/lib.rs b/shell/src/lib.rs
+index 27e3e243a374ab6e57fbf45b02235cf1feab4a09..56ea8327795483268c512b29835495cc504ff758 100644
+--- a/shell/src/lib.rs
++++ b/shell/src/lib.rs
+@@ -81,6 +81,30 @@ pub mod ctl_weather;
+ #[cfg(not(target_arch = "wasm32"))]
+ pub mod ctl_remote;
+ pub mod ctl_audio;
++#[cfg(feature = "native")]
++pub mod ctl_mpris;
++/// Web demo: no other apps, the player card is always the shell's own
++#[cfg(not(feature = "native"))]
++pub mod ctl_mpris {
++    use crate::AppWindow;
++    pub fn start() {}
++    pub fn refresh(_ui: &AppWindow) {}
++    pub fn own_started() {}
++    pub fn tick(_ui: &AppWindow) -> bool {
++        false
++    }
++    pub fn toggle(_ui: &AppWindow) -> bool {
++        false
++    }
++    pub fn next(_ui: &AppWindow, _step: i32) -> bool {
++        false
++    }
++    pub fn seek(_ui: &AppWindow, _f: f32) -> bool {
++        false
++    }
++}
++#[cfg(feature = "native")]
++pub mod mpris;
+ pub mod sensorproxy;
+ pub mod system;
+ pub mod update;
+diff --git a/shell/src/mpris.rs b/shell/src/mpris.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a471ce5c99732177a4c762361a1e76084da2c07
+--- /dev/null
++++ b/shell/src/mpris.rs
+@@ -0,0 +1,657 @@
++//! What other apps play. A music app on Linux says on the session bus what is on, and takes
++//! play, pause, next and seek from there (MPRIS, org.mpris.MediaPlayer2). `watch` tells of
++//! every player and every change, `tell` is the way back. The player card on the lock screen
++//! and in the shade is made of it (ctl_mpris.rs).
++//!
++//! A small D-Bus client, like the one for the sensors (sensorproxy.rs) but the other way
++//! round: it sleeps in a read until an app has something to say. Nothing is asked on a timer,
++//! and an app that is paused or hangs only leaves its own answer missing.
++
++use std::collections::HashMap;
++use std::io::{self, Read, Write};
++use std::os::unix::fs::MetadataExt;
++use std::os::unix::net::UnixStream;
++use std::time::{Duration, Instant};
++
++const NAMES: &str = "org.mpris.MediaPlayer2.";
++const PATH: &str = "/org/mpris/MediaPlayer2";
++const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
++const PROPS: &str = "org.freedesktop.DBus.Properties";
++const BUS: &str = "org.freedesktop.DBus";
++const BUS_PATH: &str = "/org/freedesktop/DBus";
++
++/// What a player said about itself, at `at`
++#[derive(Clone, Debug, PartialEq)]
++pub struct Player {
++    /// its name on the bus
++    pub name: String,
++    /// the app it is, as the shell calls it ("linux.amberol")
++    pub app: String,
++    pub playing: bool,
++    /// nothing is on, not even paused
++    pub stopped: bool,
++    pub title: String,
++    pub artist: String,
++    /// where its cover is (file:// or https://)
++    pub art: String,
++    /// the song's name on the bus, which going to a place in it asks for
++    pub track: String,
++    /// how long it is, in microseconds; 0: it has no end (radio), or nobody knows yet
++    pub length: i64,
++    pub position: i64,
++    pub rate: f64,
++    pub at: Instant,
++    pub can_next: bool,
++    pub can_seek: bool,
++}
++
++impl Player {
++    /// Where the song is by `now`: players say it once, and it goes on from there
++    pub fn position_at(&self, now: Instant) -> i64 {
++        let since = if self.playing { now.saturating_duration_since(self.at).as_micros() as f64 * self.rate } else { 0.0 };
++        let pos = self.position.saturating_add(since as i64).max(0);
++        if self.length > 0 { pos.min(self.length) } else { pos }
++    }
++}
++
++pub enum News {
++    /// a new player, or what changed about one
++    Player(Player),
++    /// it closed (its name on the bus)
++    Gone(String),
++}
++
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub enum Order {
++    Play,
++    Pause,
++    Next,
++    Previous,
++    /// to this place in the song, in microseconds
++    Seek(i64),
++}
++
++/// The session bus this process was started with
++pub fn session_bus() -> Option<String> {
++    let given = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
++    let path = given.split(';').find_map(|a| a.strip_prefix("unix:path=")).map(|p| p.split(',').next().unwrap_or(p).to_string());
++    path.or_else(|| std::env::var("XDG_RUNTIME_DIR").ok().map(|d| format!("{d}/bus")))
++}
++
++/// Follows the players on the bus until the bus goes away. `app_of` says which app a process
++/// belongs to; players of processes it does not know are left alone
++pub fn watch(bus: &str, app_of: impl Fn(u32) -> Option<String>, news: impl Fn(News)) -> io::Result<()> {
++    let mut c = Conn::open(bus, None)?;
++    let mut seen: Vec<Seen> = Vec::new();
++    let end = follow(&mut c, &mut seen, app_of, &news);
++    // with the bus gone nobody says goodbye
++    for s in seen {
++        news(News::Gone(s.name));
++    }
++    end
++}
++
++/// A player on the bus
++struct Seen {
++    name: String,
++    /// the connection behind the name: signals come from it
++    owner: String,
++    app: String,
++    /// asked how it is, no answer yet; and something changed meanwhile
++    asked: bool,
++    again: bool,
++}
++
++/// What an answer is about
++enum Ask {
++    Names,
++    Owner(String),
++    Pid(String, String),
++    State(String),
++}
++
++fn follow(c: &mut Conn, seen: &mut Vec<Seen>, app_of: impl Fn(u32) -> Option<String>, news: &impl Fn(News)) -> io::Result<()> {
++    for rule in [
++        "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0namespace='org.mpris.MediaPlayer2'",
++        "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path='/org/mpris/MediaPlayer2'",
++        "type='signal',interface='org.mpris.MediaPlayer2.Player',member='Seeked',path='/org/mpris/MediaPlayer2'",
++    ] {
++        c.send(BUS, BUS_PATH, BUS, "AddMatch", &[Arg::Str(rule)], false)?;
++    }
++    let mut asks: HashMap<u32, Ask> = HashMap::new();
++    asks.insert(c.send(BUS, BUS_PATH, BUS, "ListNames", &[], true)?, Ask::Names);
++    loop {
++        let m = c.read()?;
++        let mut look = None;
++        if m.kind == SIGNAL {
++            match m.member.as_str() {
++                "NameOwnerChanged" if m.sender == BUS => {
++                    let [Val::Str(name), _, Val::Str(owner)] = m.body.as_slice() else { continue };
++                    if seen.iter().any(|s| s.name == *name) {
++                        seen.retain(|s| s.name != *name);
++                        news(News::Gone(name.clone()));
++                    }
++                    if name.starts_with(NAMES) && !owner.is_empty() {
++                        asks.insert(c.pid_of(owner)?, Ask::Pid(name.clone(), owner.clone()));
++                    }
++                }
++                // "Volume" and the like come here too; asking for all of it is one short
++                // message, and right also with players that only say what changed, not how
++                "PropertiesChanged" | "Seeked" => look = seen.iter().find(|s| s.owner == m.sender).map(|s| s.name.clone()),
++                _ => {}
++            }
++        } else if let Some(ask) = asks.remove(&m.reply) {
++            let ok = m.kind == RETURN;
++            match ask {
++                Ask::Names => {
++                    let Some(Val::List(names)) = m.body.into_iter().next() else { continue };
++                    for name in names {
++                        if let Val::Str(name) = name {
++                            if name.starts_with(NAMES) {
++                                asks.insert(c.send(BUS, BUS_PATH, BUS, "GetNameOwner", &[Arg::Str(&name)], true)?, Ask::Owner(name));
++                            }
++                        }
++                    }
++                }
++                Ask::Owner(name) => {
++                    if let (true, Some(Val::Str(owner))) = (ok, m.body.into_iter().next()) {
++                        asks.insert(c.pid_of(&owner)?, Ask::Pid(name, owner));
++                    }
++                }
++                Ask::Pid(name, owner) => {
++                    let (true, Some(Val::Int(pid))) = (ok, m.body.first()) else { continue };
++                    // one app under two names is one player
++                    if seen.iter().any(|s| s.name == name || s.owner == owner) {
++                        continue;
++                    }
++                    if let Some(app) = app_of(*pid as u32) {
++                        look = Some(name.clone());
++                        seen.push(Seen { name, owner, app, asked: false, again: false });
++                    }
++                }
++                Ask::State(name) => {
++                    let Some(s) = seen.iter_mut().find(|s| s.name == name) else { continue };
++                    s.asked = false;
++                    if std::mem::take(&mut s.again) {
++                        look = Some(name);
++                    }
++                    if let (true, Some(state)) = (ok, m.body.first()) {
++                        news(News::Player(player(&s.name, &s.app, state, Instant::now())));
++                    }
++                }
++            }
++        }
++        // never two questions at once to the same player: one that is paused by the shell
++        // answers when it runs again, and once is enough
++        if let Some(s) = look.and_then(|n| seen.iter_mut().find(|s| s.name == n)) {
++            if s.asked {
++                s.again = true;
++            } else {
++                s.asked = true;
++                let id = c.send(&s.owner, PATH, PROPS, "GetAll", &[Arg::Str(PLAYER)], true)?;
++                asks.insert(id, Ask::State(s.name.clone()));
++            }
++        }
++    }
++}
++
++/// Passes an order on to a player
++pub fn tell(bus: &str, p: &Player, order: Order) -> io::Result<()> {
++    let mut c = Conn::open(bus, Some(Duration::from_secs(3)))?;
++    let (member, args) = match order {
++        Order::Play => ("Play", vec![]),
++        Order::Pause => ("Pause", vec![]),
++        Order::Next => ("Next", vec![]),
++        Order::Previous => ("Previous", vec![]),
++        // without a song's name the player takes it for one about another song: go there by
++        // the distance instead
++        Order::Seek(to) if p.track.is_empty() => ("Seek", vec![Arg::Int(to - p.position_at(Instant::now()))]),
++        Order::Seek(to) => ("SetPosition", vec![Arg::Path(&p.track), Arg::Int(to)]),
++    };
++    let id = c.send(&p.name, PATH, PLAYER, member, &args, true)?;
++    c.answer(id).map(|_| ())
++}
++
++/// How a player is right now, asked by itself
++pub fn ask(bus: &str, p: &Player) -> io::Result<Player> {
++    let mut c = Conn::open(bus, Some(Duration::from_secs(3)))?;
++    let id = c.send(&p.name, PATH, PROPS, "GetAll", &[Arg::Str(PLAYER)], true)?;
++    let body = c.answer(id)?;
++    body.first().map(|state| player(&p.name, &p.app, state, Instant::now())).ok_or_else(|| odd("an empty answer"))
++}
++
++/// A player from all it has to say (the properties of org.mpris.MediaPlayer2.Player)
++fn player(name: &str, app: &str, state: &Val, at: Instant) -> Player {
++    let text = |v: Option<&Val>| match v {
++        Some(Val::Str(s)) => s.trim().to_string(),
++        // the artists come as a list
++        Some(Val::List(l)) => l.iter().filter_map(|v| if let Val::Str(s) = v { Some(s.trim()) } else { None }).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "),
++        _ => String::new(),
++    };
++    let time = |v: Option<&Val>| match v {
++        Some(Val::Int(n)) => (*n).max(0),
++        // not what MPRIS asks for, and what some players send
++        Some(Val::Num(n)) => n.max(0.0) as i64,
++        _ => 0,
++    };
++    let on = |key: &str| matches!(state.get(key), Some(Val::Bool(true)));
++    let none = Val::List(Vec::new());
++    let song = state.get("Metadata").unwrap_or(&none);
++    let status = text(state.get("PlaybackStatus"));
++    Player {
++        name: name.to_string(),
++        app: app.to_string(),
++        playing: status == "Playing",
++        stopped: status == "Stopped",
++        title: text(song.get("xesam:title")),
++        artist: text(song.get("xesam:artist")),
++        art: text(song.get("mpris:artUrl")),
++        track: text(song.get("mpris:trackid")),
++        length: time(song.get("mpris:length")),
++        position: time(state.get("Position")),
++        rate: match state.get("Rate") {
++            Some(Val::Num(r)) if *r > 0.0 && *r < 100.0 => *r,
++            _ => 1.0,
++        },
++        at,
++        can_next: on("CanGoNext"),
++        can_seek: on("CanSeek"),
++    }
++}
++
++// ---------------------------------------------------------------- D-Bus
++
++const RETURN: u8 = 2;
++const ERROR: u8 = 3;
++const SIGNAL: u8 = 4;
++/// What a message carries past this is left unread (a cover as text, from some players)
++const MOST: u64 = 1 << 20;
++
++#[derive(Clone, Debug, PartialEq)]
++enum Val {
++    Bool(bool),
++    Int(i64),
++    Num(f64),
++    Str(String),
++    List(Vec<Val>),
++    /// an entry of a dictionary, which is a list of them
++    Entry(Box<(Val, Val)>),
++}
++
++impl Val {
++    /// What a dictionary has under `key`
++    fn get(&self, key: &str) -> Option<&Val> {
++        let Val::List(l) = self else { return None };
++        l.iter().find_map(|e| match e {
++            Val::Entry(e) if matches!(&e.0, Val::Str(k) if k == key) => Some(&e.1),
++            _ => None,
++        })
++    }
++}
++
++enum Arg<'a> {
++    Str(&'a str),
++    Path(&'a str),
++    Int(i64),
++}
++
++struct Message {
++    kind: u8,
++    /// the message it answers
++    reply: u32,
++    member: String,
++    sender: String,
++    body: Vec<Val>,
++}
++
++struct Conn {
++    s: UnixStream,
++    serial: u32,
++}
++
++fn odd(what: &str) -> io::Error {
++    io::Error::new(io::ErrorKind::InvalidData, what)
++}
++
++impl Conn {
++    /// A connection to the bus, as this process's user. `patience`: how long to wait for an
++    /// answer (None: for ever)
++    fn open(bus: &str, patience: Option<Duration>) -> io::Result<Conn> {
++        let mut s = UnixStream::connect(bus)?;
++        s.set_read_timeout(Some(Duration::from_secs(5)))?;
++        s.set_write_timeout(Some(Duration::from_secs(5)))?;
++        let uid = std::fs::metadata("/proc/self")?.uid().to_string();
++        let hex: String = uid.bytes().map(|c| format!("{c:02x}")).collect();
++        s.write_all(format!("\0AUTH EXTERNAL {hex}\r\n").as_bytes())?;
++        let (mut line, mut c) = (Vec::new(), [0u8; 1]);
++        while !line.ends_with(b"\r\n") && line.len() < 256 {
++            s.read_exact(&mut c)?;
++            line.push(c[0]);
++        }
++        if !line.starts_with(b"OK ") {
++            return Err(odd("the bus does not let us in"));
++        }
++        s.write_all(b"BEGIN\r\n")?;
++        let mut c = Conn { s, serial: 0 };
++        let id = c.send(BUS, BUS_PATH, BUS, "Hello", &[], true)?;
++        c.answer(id)?;
++        c.s.set_read_timeout(patience)?;
++        Ok(c)
++    }
++
++    /// Calls a method: the number its answer will have
++    fn send(&mut self, dest: &str, path: &str, iface: &str, member: &str, args: &[Arg], answer: bool) -> io::Result<u32> {
++        self.serial += 1;
++        let (mut body, mut sig) = (Out::default(), String::new());
++        for a in args {
++            match a {
++                Arg::Str(v) => {
++                    sig.push('s');
++                    body.text(v);
++                }
++                Arg::Path(v) => {
++                    sig.push('o');
++                    body.text(v);
++                }
++                Arg::Int(v) => {
++                    sig.push('x');
++                    body.pad(8);
++                    body.0.extend_from_slice(&v.to_le_bytes());
++                }
++            }
++        }
++        // little endian, a call, start no program for it (and expect no answer), version 1
++        let mut m = Out(vec![b'l', 1, if answer { 2 } else { 3 }, 1]);
++        m.u32(body.0.len() as u32);
++        m.u32(self.serial);
++        m.u32(0); // how long the fields are, filled in below
++        let fields = [(1u8, "o", path), (2, "s", iface), (3, "s", member), (6, "s", dest), (8, "g", sig.as_str())];
++        for (code, kind, v) in fields {
++            if v.is_empty() {
++                continue;
++            }
++            m.pad(8);
++            m.0.push(code);
++            m.sig(kind);
++            if kind == "g" { m.sig(v) } else { m.text(v) }
++        }
++        let n = (m.0.len() - 16) as u32;
++        m.0[12..16].copy_from_slice(&n.to_le_bytes());
++        m.pad(8);
++        m.0.extend_from_slice(&body.0);
++        self.s.write_all(&m.0)?;
++        Ok(self.serial)
++    }
++
++    fn pid_of(&mut self, owner: &str) -> io::Result<u32> {
++        self.send(BUS, BUS_PATH, BUS, "GetConnectionUnixProcessID", &[Arg::Str(owner)], true)
++    }
++
++    /// The answer to call `id`; what else comes meanwhile is let go
++    fn answer(&mut self, id: u32) -> io::Result<Vec<Val>> {
++        loop {
++            let m = self.read()?;
++            match m.kind {
++                RETURN if m.reply == id => return Ok(m.body),
++                ERROR if m.reply == id => return Err(odd("the player said no")),
++                _ => {}
++            }
++        }
++    }
++
++    /// The next message, waited for
++    fn read(&mut self) -> io::Result<Message> {
++        let mut head = vec![0u8; 16];
++        self.s.read_exact(&mut head)?;
++        let num = |at: usize| u64::from(u32::from_le_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]]));
++        let (kind, size, fields) = (head[1], num(4), num(12));
++        // every machine this runs on is little endian, and what goes before the body is short
++        if head[0] != b'l' || fields > 1 << 16 {
++            return Err(odd("lost the thread"));
++        }
++        let end = 16 + fields as usize;
++        head.resize(end.next_multiple_of(8), 0);
++        self.s.read_exact(&mut head[16..])?;
++        let mut m = Message { kind, reply: 0, member: String::new(), sender: String::new(), body: Vec::new() };
++        let mut sig = String::new();
++        let mut r = In { b: &head[..end], o: 16 };
++        while r.o < end {
++            let Some(Val::List(f)) = r.value(b"(yv)", 0) else { break };
++            match f.as_slice() {
++                [Val::Int(3), Val::Str(v)] => m.member = v.clone(),
++                [Val::Int(5), Val::Int(v)] => m.reply = *v as u32,
++                [Val::Int(7), Val::Str(v)] => m.sender = v.clone(),
++                [Val::Int(8), Val::Str(v)] => sig = v.clone(),
++                _ => {}
++            }
++        }
++        if size > MOST {
++            io::copy(&mut (&self.s).take(size), &mut io::sink())?;
++            return Ok(m);
++        }
++        let mut body = vec![0u8; size as usize];
++        self.s.read_exact(&mut body)?;
++        let mut r = In { b: &body, o: 0 };
++        let mut left = sig.as_bytes();
++        while let Some(n) = first(left) {
++            let Some(v) = r.value(&left[..n], 0) else { break };
++            m.body.push(v);
++            left = &left[n..];
++        }
++        Ok(m)
++    }
++}
++
++/// Values as they go into a message
++#[derive(Default)]
++struct Out(Vec<u8>);
++
++impl Out {
++    fn pad(&mut self, to: usize) {
++        self.0.resize(self.0.len().next_multiple_of(to), 0);
++    }
++    fn u32(&mut self, v: u32) {
++        self.pad(4);
++        self.0.extend_from_slice(&v.to_le_bytes());
++    }
++    fn text(&mut self, v: &str) {
++        self.u32(v.len() as u32);
++        self.0.extend_from_slice(v.as_bytes());
++        self.0.push(0);
++    }
++    fn sig(&mut self, v: &str) {
++        self.0.push(v.len() as u8);
++        self.0.extend_from_slice(v.as_bytes());
++        self.0.push(0);
++    }
++}
++
++/// How much of a signature its first whole type is
++fn first(sig: &[u8]) -> Option<usize> {
++    match sig.first()? {
++        b'a' => Some(1 + first(&sig[1..])?),
++        b'(' | b'{' => {
++            let mut open = 0;
++            for (i, c) in sig.iter().enumerate() {
++                match c {
++                    b'(' | b'{' => open += 1,
++                    b')' | b'}' => open -= 1,
++                    _ => {}
++                }
++                if open == 0 {
++                    return Some(i + 1);
++                }
++            }
++            None
++        }
++        _ => Some(1),
++    }
++}
++
++/// Reads values out of a part of a message that starts on an 8-byte boundary
++struct In<'a> {
++    b: &'a [u8],
++    o: usize,
++}
++
++impl In<'_> {
++    /// A number of N bytes, which sits at a multiple of N
++    fn num<const N: usize>(&mut self) -> Option<[u8; N]> {
++        let at = self.o.next_multiple_of(N);
++        let v = self.b.get(at..at + N)?.try_into().ok()?;
++        self.o = at + N;
++        Some(v)
++    }
++
++    fn text(&mut self, n: usize) -> Option<String> {
++        let end = self.o.checked_add(n)?;
++        let v = String::from_utf8_lossy(self.b.get(self.o..end)?).into_owned();
++        self.o = end + 1;
++        Some(v)
++    }
++
++    /// One value of the type `sig`, `deep` levels inside another
++    fn value(&mut self, sig: &[u8], deep: u32) -> Option<Val> {
++        if deep > 32 {
++            return None;
++        }
++        Some(match sig.first()? {
++            b'y' => Val::Int(self.num::<1>()?[0].into()),
++            b'b' => Val::Bool(u32::from_le_bytes(self.num()?) != 0),
++            b'n' => Val::Int(i16::from_le_bytes(self.num()?).into()),
++            b'q' => Val::Int(u16::from_le_bytes(self.num()?).into()),
++            b'i' => Val::Int(i32::from_le_bytes(self.num()?).into()),
++            b'u' | b'h' => Val::Int(u32::from_le_bytes(self.num()?).into()),
++            b'x' => Val::Int(i64::from_le_bytes(self.num()?)),
++            b't' => Val::Int(u64::from_le_bytes(self.num()?).try_into().unwrap_or(i64::MAX)),
++            b'd' => Val::Num(f64::from_le_bytes(self.num()?)),
++            b's' | b'o' => {
++                let n = u32::from_le_bytes(self.num()?);
++                Val::Str(self.text(n as usize)?)
++            }
++            b'g' => {
++                let n = self.num::<1>()?[0];
++                Val::Str(self.text(n.into())?)
++            }
++            b'v' => {
++                let n = self.num::<1>()?[0];
++                let sig = self.text(n.into())?;
++                self.value(sig.as_bytes(), deep + 1)?
++            }
++            b'a' => {
++                let n = u32::from_le_bytes(self.num()?) as usize;
++                let item = &sig[1..];
++                self.o = self.o.next_multiple_of(match item.first()? {
++                    b'(' | b'{' | b'x' | b't' | b'd' => 8,
++                    b'y' | b'g' | b'v' => 1,
++                    b'n' | b'q' => 2,
++                    _ => 4,
++                });
++                let end = self.o.checked_add(n).filter(|e| *e <= self.b.len())?;
++                let mut l = Vec::new();
++                if item[0] == b'y' {
++                    // a picture or the like, nothing here asks for it
++                    self.o = end;
++                }
++                while self.o < end {
++                    let was = self.o;
++                    l.push(self.value(item, deep + 1)?);
++                    if self.o == was {
++                        return None;
++                    }
++                }
++                Val::List(l)
++            }
++            b'(' => {
++                self.o = self.o.next_multiple_of(8);
++                let (mut l, mut left) = (Vec::new(), &sig[1..]);
++                while left.first()? != &b')' {
++                    let n = first(left)?;
++                    l.push(self.value(&left[..n], deep + 1)?);
++                    left = &left[n..];
++                }
++                Val::List(l)
++            }
++            b'{' => {
++                self.o = self.o.next_multiple_of(8);
++                let n = first(&sig[1..])?;
++                let key = self.value(&sig[1..1 + n], deep + 1)?;
++                Val::Entry(Box::new((key, self.value(&sig[1 + n..], deep + 1)?)))
++            }
++            _ => return None,
++        })
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// The answer of a player as another library writes it (GLib's Gio.DBusMessage)
++    const ANSWER: &[u8] =
++        b"l\x02\0\x01\x82\x01\0\0\x16\0\0\08\0\0\0\x07\x01s\0\x05\0\0\0:1.15\0\0\0\x06\x01s\0\x05\0\0\0:1.20\0\0\0\x08\x01g\0\x05\
++          a{sv}\0\0\0\0\0\0\x05\x01u\0\x05\0\0\0z\x01\0\0\0\0\0\0\x0e\0\0\0PlaybackStatus\0\x01s\0\0\0\x07\0\0\0Playing\0\0\0\0\
++          \0\x04\0\0\0Rate\0\x01d\0\0\0\0\0\0\0\0\0\0\0\xf0?\x09\0\0\0CanGoNext\0\x01b\0\0\0\0\x01\0\0\0\x07\0\0\0CanSeek\0\x01\
++          b\0\0\0\0\0\0\0\0\0\0\x08\0\0\0Position\0\x01x\0:\xec\xee\x01\0\0\0\0\x08\0\0\0Metadata\0\x05a{sv}\0\xda\0\0\0\x0d\0\
++          \0\0mpris:trackid\0\x01o\0\0\0\0\x02\0\0\0/7\0\0\x0c\0\0\0mpris:length\0\x01x\0\0\0\0\0\x80\xbfv\x08\0\0\0\0\x0b\0\0\
++          \0xesam:title\0\x01s\0\0\x04\0\0\0STAY\0\0\0\0\x0c\0\0\0xesam:artist\0\x02as\0\0\0\0&\0\0\0\x0d\0\0\0The Kid LAROI\0\
++          \0\0\x0d\0\0\0Justin Bieber\0\0\0\0\0\0\0\x0c\0\0\0mpris:artUrl\0\x01s\0\x19\0\0\0https://example.org/a.jpg\0";
++
++    #[test]
++    fn a_player_is_read_as_it_said_it_is() {
++        let (ours, mut theirs) = UnixStream::pair().unwrap();
++        let mut c = Conn { s: ours, serial: 0 };
++        theirs.write_all(ANSWER).unwrap();
++        let m = c.read().unwrap();
++        assert_eq!((m.kind, m.reply, m.sender.as_str()), (RETURN, 5, ":1.15"));
++        let at = Instant::now();
++        let want = Player {
++            name: "org.mpris.MediaPlayer2.x".into(),
++            app: "linux.x".into(),
++            playing: true,
++            stopped: false,
++            title: "STAY".into(),
++            artist: "The Kid LAROI, Justin Bieber".into(),
++            art: "https://example.org/a.jpg".into(),
++            track: "/7".into(),
++            length: 142_000_000,
++            position: 32_435_258,
++            rate: 1.0,
++            at,
++            can_next: true,
++            can_seek: false,
++        };
++        assert_eq!(player("org.mpris.MediaPlayer2.x", "linux.x", &m.body[0], at), want);
++    }
++
++    #[test]
++    fn half_a_message_is_no_message() {
++        // cut anywhere, or with any one byte wrong, it is an error or something harmless:
++        // never a panic, never more memory than it is long
++        for n in 0..ANSWER.len() {
++            let (ours, mut theirs) = UnixStream::pair().unwrap();
++            theirs.write_all(&ANSWER[..n]).unwrap();
++            drop(theirs);
++            assert!(Conn { s: ours, serial: 0 }.read().is_err());
++            for wrong in [0x00, 0x7f, 0xff] {
++                let (ours, mut theirs) = UnixStream::pair().unwrap();
++                let mut m = ANSWER.to_vec();
++                m[n] = wrong;
++                theirs.write_all(&m).unwrap();
++                drop(theirs);
++                if let Some(state) = (Conn { s: ours, serial: 0 }).read().ok().and_then(|m| m.body.into_iter().next()) {
++                    player("x", "x", &state, Instant::now());
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn a_call_arrives_as_it_was_meant() {
++        let (ours, theirs) = UnixStream::pair().unwrap();
++        let id = Conn { s: ours, serial: 6 }.send("org.x", PATH, PLAYER, "SetPosition", &[Arg::Path("/7"), Arg::Int(-5)], true).unwrap();
++        let m = Conn { s: theirs, serial: 0 }.read().unwrap();
++        assert_eq!((id, m.member.as_str()), (7, "SetPosition"));
++        assert_eq!(m.body, [Val::Str("/7".into()), Val::Int(-5)]);
++    }
++}
+diff --git a/shell/ui/audio.slint b/shell/ui/audio.slint
+index 64780508375877b648488456ad81470b0949996e..fe24f056ef6c7ba7f02e53f7ccbdeaaf207d8632 100644
+--- a/shell/ui/audio.slint
++++ b/shell/ui/audio.slint
+@@ -21,14 +21,14 @@ component Row inherits Rectangle {
+     Art { x: 20px; y: 10px; item: root.item; }
+     Text { x: 86px; y: 14px; width: parent.width - 140px; text: root.item.title; color: root.item.playing ? Theme.primary : Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: root.item.playing ? 600 : 400; overflow: elide; }
+     Text { x: 86px; y: 38px; width: parent.width - 140px; text: root.item.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+-    if root.item.playing: Icon { x: parent.width - 44px; d: Audio.playing ? Icons.music-f : Icons.pause; size: 22px; tint: Theme.primary; }
++    if root.item.playing: Icon { x: parent.width - 44px; d: Audio.playing && Audio.own ? Icons.music-f : Icons.pause; size: 22px; tint: Theme.primary; }
+     ta := TouchArea { clicked => { root.clicked(); } }
+ }
+ 
+ // The bar under the list while something plays
+ export component NowBar inherits Rectangle {
+     height: 76px;
+-    visible: Audio.active;
++    visible: Audio.active && Audio.own;
+     Rectangle {
+         x: 12px; y: 6px; width: parent.width - 24px; height: 64px; border-radius: 24px;
+         background: Theme.secondary-container; clip: true;
+@@ -168,7 +168,7 @@ export component MusicApp inherits Rectangle {
+     }
+     Flickable {
+         x: root.lx; width: root.cw;
+-        y: root.wide ? 32px : 112px; height: parent.height - self.y - (Audio.active ? 76px : 0px);
++        y: root.wide ? 32px : 112px; height: parent.height - self.y - (Audio.active && Audio.own ? 76px : 0px);
+         viewport-height: Music.tracks.length * 72px + 12px;
+         for t[i] in Music.tracks: Row { y: i * 72px; width: parent.width; item: t; clicked => { Music.play(i); } }
+     }
+@@ -217,7 +217,7 @@ export component RadioApp inherits Rectangle {
+         x: root.lx; width: root.cw;
+         // under the error line when there is one, never over it
+         y: root.wide ? (Radio.error != "" ? 96px : 32px) : (Radio.error != "" ? 250px : 200px);
+-        height: parent.height - self.y - (Audio.active ? 76px : 0px);
++        height: parent.height - self.y - (Audio.active && Audio.own ? 76px : 0px);
+         viewport-height: root.list.length * 72px + 12px;
+         for r[i] in root.list: Row {
+             y: i * 72px; width: parent.width; item: r;
+@@ -241,7 +241,7 @@ export component RadioApp inherits Rectangle {
+         Text { x: 132px; y: 100px; width: parent.width - 152px; height: 80px; text: Radio.pod-title; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600; wrap: word-wrap; overflow: elide; }
+         if Radio.loading: CheipLoader { x: (parent.width - 48px) / 2; y: 260px; size: 48px; }
+         Flickable {
+-            y: 204px; height: parent.height - 204px - (Audio.active ? 76px : 0px);
++            y: 204px; height: parent.height - 204px - (Audio.active && Audio.own ? 76px : 0px);
+             viewport-height: Radio.episodes.length * 72px + 12px;
+             for e[i] in Radio.episodes: Row { y: i * 72px; width: parent.width; item: e; clicked => { Radio.play-episode(i); } }
+         }
+diff --git a/shell/ui/components.slint b/shell/ui/components.slint
+index a7a24465ab583f6a998376d4a930389f0fcee356..fd10b1ae066f459791f6643c4a6e0a1cb39877bb 100644
+--- a/shell/ui/components.slint
++++ b/shell/ui/components.slint
+@@ -1,7 +1,7 @@
+ import { Theme } from "theme.slint";
+ import { Icons } from "icons.slint";
+ import { Shapes } from "shapes.slint";
+-import { Sys, AppEntry, Style, Shell, AppOpts, DetoxG } from "data.slint";
++import { Sys, AppEntry, Style, Shell, AppOpts, DetoxG, Audio } from "data.slint";
+ 
+ export { Icons, Shapes }
+ 
+@@ -158,6 +158,8 @@ export component StatusBar inherits Rectangle {
+         // in Detox only the apps that may still reach you (filtered in Rust)
+         if root.notifs: HorizontalLayout {
+             padding-left: 4px; spacing: 5px;
++            // something plays: Music, Radio or an app. The card is in the shade
++            if Audio.active && Audio.playing: Icon { d: Icons.music-f; size: 14px; tint: root.fg; y: 7px; }
+             for g[i] in Sys.notif-icons: Icon { visible: i < 4; width: i < 4 ? 14px : 0px; d: g; size: 14px; tint: root.fg; y: 7px; }
+             if Sys.notif-icons.length > 4: Rectangle { width: 4px; height: 4px; border-radius: 2px; background: root.fg; y: 12px; }
+         }
+diff --git a/shell/ui/data.slint b/shell/ui/data.slint
+index 2ae2c6b2eb87f21baac71db290329721f1640195..a3851365e9cdf5d48e832912820c20b9dbe0a564 100644
+--- a/shell/ui/data.slint
++++ b/shell/ui/data.slint
+@@ -781,7 +781,14 @@ export global Audio {
+     in property <float> progress: 0;
+     in property <string> pos: "";
+     in property <string> dur: "";
++    // how long it is in seconds, 0 when nobody knows
++    in property <int> secs: 0;
+     in property <string> source: "";
++    // the app to open for it: "music", "radio", or the app that plays (ctl_mpris)
++    in property <string> app: "music";
++    // the shell's own player, which Music and Radio have their bar and full screen for
++    in property <bool> own: true;
++    in property <bool> can-seek: true;
+     in-out property <bool> full: false;
+     callback toggle();
+     callback next();
+diff --git a/shell/ui/screens.slint b/shell/ui/screens.slint
+index 885613db6fea565bccbb59beead98f59e018a2c0..eb3209d2cfd02638e754ee0fef8cde2f3f6a8a82 100644
+--- a/shell/ui/screens.slint
++++ b/shell/ui/screens.slint
+@@ -152,14 +152,19 @@ export component NotifCard inherits Rectangle {
+ }
+ 
+ // ---------- Blocco: orologio grande stile Pixel sullo sfondo ----------
+-// Now playing: music, radio or a podcast. On the lock screen and in the
+-// notification shade until the app is closed
++// Now playing: music, radio or a podcast, or the music of another app. On the
++// lock screen and in the notification shade until the app is closed
+ export component MediaCard inherits Rectangle {
+     // the card itself tapped (not a button): open what is playing
+     callback tapped();
+-    height: 104px; border-radius: 30px;
++    // what has an end gets a line along the bottom
++    height: Audio.live ? 104px : 136px; border-radius: 30px;
+     background: Theme.container-high.with-alpha(0.96);
+-    TouchArea { clicked => { root.tapped(); } }
++    // the card itself is the cover and the two lines of text. A tap beside a
++    // button does nothing: it opened the app, and on the lock screen that
++    // unlocked the phone in place of the next song
++    TouchArea { x: 0; y: 0; height: 50px; clicked => { root.tapped(); } }
++    TouchArea { x: 0; y: 50px; width: 97px; height: 48px; clicked => { root.tapped(); } }
+     Rectangle {
+         x: 14px; y: 14px; width: 76px; height: 76px; border-radius: 22px; clip: true; background: Theme.primary-container;
+         if Audio.has-art: Image { width: parent.width; height: parent.height; source: Audio.art; image-fit: cover; }
+@@ -168,32 +173,59 @@ export component MediaCard inherits Rectangle {
+     // title and artist across the whole width: never cut short by the buttons
+     Text { x: 104px; y: 14px; width: parent.width - 118px; text: Audio.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
+     Text { x: 104px; y: 34px; width: parent.width - 118px; text: Audio.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+-    if !Audio.live: Rectangle {
+-        x: 104px; y: 76px; width: parent.width - 104px - 150px; height: 4px; border-radius: 2px; background: Theme.container-highest;
+-        Rectangle { x: 0; width: parent.width * Audio.progress; border-radius: 2px; background: Theme.primary; }
+-    }
+-    HorizontalLayout {
+-        x: parent.width - 146px; y: 54px; width: 134px; height: 44px; alignment: end; spacing: 2px;
+-        if !Audio.live: Rectangle {
+-            width: 40px; height: 40px; y: 2px; border-radius: 20px; background: pv.pressed ? Theme.state-pressed : transparent;
+-            Icon { d: Icons.prev-f; size: 22px; tint: Theme.on-surface; }
+-            pv := TouchArea { clicked => { Audio.prev(); } }
+-        }
++    // which app plays it
++    Text { x: 104px; y: 54px; width: parent.width - 104px - 152px; height: 44px; vertical-alignment: center; text: Audio.source; color: Theme.primary; font-family: Theme.body; font-size: 13px; font-weight: 600; overflow: elide; }
++    // how far it is, on a line to tap or drag, and how long it is
++    if !Audio.live: line := Rectangle {
++        y: 98px; height: 32px;
++        property <float> at: seek.pressed ? clamp(seek.mouse-x / seek.width, 0, 1) : Audio.progress;
++        // under the finger: where letting go would take it
++        property <int> to: floor(self.at * Audio.secs);
++        Text { x: 14px; width: 42px; text: seek.pressed ? floor(line.to / 60) + (mod(line.to, 60) < 10 ? ":0" : ":") + mod(line.to, 60) : Audio.pos; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; horizontal-alignment: center; }
+         Rectangle {
+-            width: 48px; height: 44px; border-radius: pp.pressed ? 14px : 22px; background: Theme.primary;
+-            animate border-radius { duration: 200ms; easing: spring(0.4); }
+-            Icon { d: Audio.playing ? Icons.pause-f : Icons.play-f; size: 24px; tint: Theme.on-primary; }
+-            pp := TouchArea {
+-                pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
+-                clicked => { Audio.toggle(); }
+-            }
++            x: seek.x; width: seek.width; height: 4px; border-radius: 2px; background: Theme.container-highest;
++            Rectangle { x: 0; width: parent.width * line.at; border-radius: 2px; background: Theme.primary; }
+         }
+-        if !Audio.live: Rectangle {
+-            width: 40px; height: 40px; y: 2px; border-radius: 20px; background: nx.pressed ? Theme.state-pressed : transparent;
+-            Icon { d: Icons.next-f; size: 22px; tint: Theme.on-surface; }
+-            nx := TouchArea { clicked => { Audio.next(); } }
++        if Audio.can-seek: Rectangle { x: seek.x + seek.width * line.at - self.width / 2; width: seek.pressed ? 18px : 12px; height: self.width; border-radius: self.width / 2; background: Theme.primary; }
++        Text { x: parent.width - 56px; width: 42px; text: Audio.dur; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; horizontal-alignment: center; }
++        seek := TouchArea {
++            x: 64px; width: parent.width - 128px; enabled: Audio.can-seek;
++            pointer-event(ev) => {
++                if (ev.kind == PointerEventKind.down) { Shell.haptic(); }
++                if (ev.kind == PointerEventKind.up) { Audio.seek(clamp(self.mouse-x / self.width, 0, 1)); }
++            }
+         }
+     }
++    if !Audio.live: Rectangle {
++        x: root.width - 148px; y: 56px; width: 40px; height: 40px; border-radius: 20px; background: pv.pressed ? Theme.state-pressed : transparent;
++        Icon { d: Icons.prev-f; size: 22px; tint: Theme.on-surface; }
++    }
++    Rectangle {
++        x: root.width - (Audio.live ? 60px : 104px); y: 54px; width: 48px; height: 44px; border-radius: pp.pressed ? 14px : 22px; background: Theme.primary;
++        animate border-radius { duration: 200ms; easing: spring(0.4); }
++        Icon { d: Audio.playing ? Icons.pause-f : Icons.play-f; size: 24px; tint: Theme.on-primary; }
++    }
++    if !Audio.live: Rectangle {
++        x: root.width - 52px; y: 56px; width: 40px; height: 40px; border-radius: 20px; background: nx.pressed ? Theme.state-pressed : transparent;
++        Icon { d: Icons.next-f; size: 22px; tint: Theme.on-surface; }
++    }
++    // each button takes the room around it as well, up to the next one and to
++    // the edge of the card: they are pressed without looking
++    pv := TouchArea {
++        x: root.width - 172px; y: 50px; width: 66px; height: 50px; enabled: !Audio.live;
++        pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
++        clicked => { Audio.prev(); }
++    }
++    pp := TouchArea {
++        x: root.width - (Audio.live ? 72px : 106px); y: 50px; width: Audio.live ? 72px : 52px; height: 50px;
++        pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
++        clicked => { Audio.toggle(); }
++    }
++    nx := TouchArea {
++        x: root.width - 54px; y: 50px; width: Audio.live ? 0px : 54px; height: 50px; enabled: !Audio.live;
++        pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
++        clicked => { Audio.next(); }
++    }
+ }
+ 
+ // A lock screen shortcut by id
+@@ -386,7 +418,10 @@ export component LockScreen inherits Rectangle {
+     property <length> rw: root.width - root.rx;
+     // landscape: the clock block sits between the status bar and the two
+     // shortcuts at the bottom corners, never under them
+-    property <length> fs: root.land ? max(56px, min(132px, (root.height - 208px) / 1.83)) : 132px;
++    // a song with its line (MediaCard) needs more room than a small screen
++    // has under the large clock: a smaller one then, clear of the icons
++    property <bool> song: Audio.active && !Audio.live;
++    property <length> fs: root.land ? max(56px, min(132px, (root.height - 208px) / 1.83)) : root.song ? max(84px, min(132px, (root.height - 506px) / 1.33)) : 132px;
+     property <length> cy: root.land ? 28px + (root.height - 148px - (root.fs * 1.83 + 60px)) / 2 : 62px + (128px - root.fs) / 2;
+ 
+     Wallpaper { dim: (Style.wp-light ? 0 : 0.18) + 0.4 * root.p; }
+@@ -440,9 +475,9 @@ export component LockScreen inherits Rectangle {
+ 
+         // the media player while music, radio or a podcast is on
+         if Audio.active && root.peek < 0: MediaCard {
+-            x: root.rx + 16px; y: root.land ? 48px : 358px; width: root.rw - 32px;
++            x: root.rx + 16px; y: root.land ? 48px : floor((root.cy + root.fs * 1.83 + (root.song ? 62.5px : 57px)) / 1px) * 1px; width: root.rw - 32px;
+             // the PIN first when there is one, then the player full screen
+-            tapped => { Audio.full = true; root.shortcut(Audio.source == "Music" ? "music" : "radio", self.absolute-position.x, self.absolute-position.y); }
++            tapped => { Audio.full = Audio.own; root.shortcut(Audio.app, self.absolute-position.x, self.absolute-position.y); }
+         }
+         // Detox on: the lock screen says so
+         if DetoxG.active && !Audio.active: Rectangle {
+@@ -476,7 +511,7 @@ export component LockScreen inherits Rectangle {
+         // one round icon per app with notifications (none in Detox)
+         if !DetoxG.active: HorizontalLayout {
+             x: root.rx; width: root.rw;
+-            y: root.land ? 160px : root.height - 176px; height: 44px; alignment: center; spacing: 12px;
++            y: root.land ? (root.song ? 190px : 160px) : root.height - 176px; height: 44px; alignment: center; spacing: 12px;
+             for g[i] in Sys.notif-icons: Rectangle {
+                 width: i < 5 ? 44px : 0px; visible: i < 5;
+                 border-radius: 22px;
+@@ -2290,7 +2325,7 @@ export component ControlsPanel inherits Rectangle {
+                 TouchArea { clicked => { Shell.controls-open = false; Clock.tab = 0; Shell.open-app("clock", 40px, 300px, 56px); } }
+             }
+             if Audio.active: MediaCard {
+-                tapped => { Shell.controls-open = false; Audio.full = true; Shell.open-app(Audio.source == "Music" ? "music" : "radio", self.absolute-position.x, self.absolute-position.y, 56px); }
++                tapped => { Shell.controls-open = false; Audio.full = Audio.own; Shell.open-app(Audio.app, self.absolute-position.x, self.absolute-position.y, 56px); }
+             }
+             if Audio.active: Rectangle { height: 8px; }
+             for n[i] in Sys.notifications: NotifCard {

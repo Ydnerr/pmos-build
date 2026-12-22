@@ -1,0 +1,79 @@
+# Aeri (ytm-rs) with a layout for phones, for postmarketOS edge on aarch64.
+# Built by .github/workflows/build-aeri.yml, which puts the source of _commit next to
+# this file and writes the checksums here
+maintainer="Ydnerr <161765315+Ydnerr@users.noreply.github.com>"
+pkgname=ytm-rs
+# from the branch "phone" of Ydnerr/ytm-rs: here the tag phone-0.5.0-beta1
+_commit=a78325e838d26f958c1fe77b321bad27efc9121f
+pkgver=0.5.0_git20261222
+pkgrel=0
+pkgdesc="Aeri, a native YouTube Music client, with a layout for phones"
+url="https://github.com/Ydnerr/ytm-rs/tree/phone"
+arch="aarch64"
+license="GPL-3.0-only"
+# Opened while it runs, so abuild can't see them: Mesa, Wayland's libraries, and
+# what gets a song from YouTube. Without GStreamer's good plugins signing in
+# stops at Google's captcha
+depends="
+	ca-certificates
+	glib-networking
+	gst-plugins-good
+	libxkbcommon
+	mesa-egl
+	mesa-gles
+	nodejs
+	wayland-libs-client
+	wayland-libs-cursor
+	wayland-libs-egl
+	yt-dlp
+	"
+makedepends="
+	alsa-lib-dev
+	cargo
+	dbus-dev
+	gtk+3.0-dev
+	openssl-dev
+	webkit2gtk-4.1-dev
+	"
+options="net !check" # crates; its tests want a desktop and the network
+source="
+	$pkgname-$_commit.tar.gz
+	$pkgname.sh
+	"
+builddir="$srcdir/$pkgname-$_commit"
+
+prepare() {
+	default_prepare
+
+	cargo fetch --target="$CTARGET" --locked
+
+	# rquickjs has bindings for musl, under the name the target has elsewhere
+	local dir
+	for dir in "$CARGO_HOME"/registry/src/*/rquickjs-sys-*/src/bindings; do
+		ln -sf "$CARCH-unknown-linux-musl.rs" "$dir/$CTARGET.rs"
+	done
+}
+
+build() {
+	# abuild builds for size and ends the program at a panic. This one decodes
+	# sound and video on the CPU, and one bad answer from a server must not
+	# close it (Cargo.toml says the same)
+	export CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+	export CARGO_PROFILE_RELEASE_PANIC=unwind
+	export CFLAGS="${CFLAGS/-Os/-O2}"
+	export CXXFLAGS="${CXXFLAGS/-Os/-O2}"
+	# the system's OpenSSL instead of a copy inside
+	export OPENSSL_NO_VENDOR=1
+	export RUSTFLAGS="${RUSTFLAGS:-} ${AERI_RUSTFLAGS:-}"
+
+	cargo build --release --frozen
+}
+
+package() {
+	# Cheip's compositor knows the program by this path, and gives it the GPU
+	install -Dm755 target/release/ytm-rs "$pkgdir"/usr/lib/ytm-rs/ytm-rs
+	install -Dm755 "$srcdir"/ytm-rs.sh "$pkgdir"/usr/bin/ytm-rs
+	install -Dm644 linux/ytm-rs.desktop "$pkgdir"/usr/share/applications/ytm-rs.desktop
+	install -Dm644 assets/icon/icon.png "$pkgdir"/usr/share/icons/hicolor/256x256/apps/ytm-rs.png
+	install -Dm644 LICENSE "$pkgdir"/usr/share/licenses/ytm-rs/LICENSE
+}

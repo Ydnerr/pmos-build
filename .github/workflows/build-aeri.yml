@@ -1,0 +1,116 @@
+# Aeri, a YouTube Music app with a layout for phones, as an Alpine package for
+# postmarketOS edge on aarch64. The recipe is in packages/ytm-rs, the source is
+# the branch "phone" of Ydnerr/ytm-rs.
+#
+# Run by hand it makes the package alone (artifact aeri-apk, about 30 minutes,
+# a few when the recipe has not changed). "Build rolex (pure)" runs it too when
+# its input "aeri" is on.
+name: Build Aeri (package)
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Package
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package of an earlier run (same recipe)
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: aeri-out
+          key: aeri-apk-${{ hashFiles('packages/ytm-rs/**') }}
+
+      - name: Does it still fit Alpine edge as it is today?
+        id: old
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: |
+          # Edge changes every day. Once a library has a new soname, the old
+          # package no longer installs and has to be built again.
+          if docker run --rm -v "$PWD/aeri-out:/a:ro" alpine:edge sh -c 'apk upgrade -q && apk add --simulate --allow-untrusted /a/ytm-rs-[0-9]*.apk'; then
+            echo "use=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::the package of the earlier run no longer fits Alpine edge, building it again"
+          fi
+
+      - name: Source of Aeri (the commit in the APKBUILD)
+        if: steps.old.outputs.use != 'yes'
+        run: |
+          C=$(sed -n 's/^_commit=//p' packages/ytm-rs/APKBUILD)
+          git init -q aeri-src
+          git -C aeri-src fetch -q --depth=1 https://github.com/Ydnerr/ytm-rs.git "$C"
+          git -C aeri-src log -1 --format='Aeri %H %cd %s' FETCH_HEAD
+          git -C aeri-src archive --prefix="ytm-rs-$C/" -o "$PWD/packages/ytm-rs/ytm-rs-$C.tar.gz" FETCH_HEAD
+
+      - name: Build the package (Alpine edge)
+        if: steps.old.outputs.use != 'yes'
+        run: |
+          rm -rf aeri-out; mkdir aeri-out
+          docker run --rm -v "$PWD:/w" alpine:edge sh -euc '
+            apk upgrade -q
+            apk add -q alpine-sdk
+            git config --global --add safe.directory "*"
+            # a key for this build only: its private half goes with the container
+            PACKAGER="Aeri CI <aeri@rolex-build>" abuild-keygen -an
+            K=$(ls /root/.config/abuild/*.rsa.pub /root/.abuild/*.rsa.pub 2>/dev/null | head -n 1)
+            cp "$K" /etc/apk/keys/
+            cd /w/packages/ytm-rs
+            abuild -F checksum
+            # the Redmi 4A has Cortex-A53 cores, the smallest of the 64-bit ones
+            AERI_RUSTFLAGS="-C target-cpu=cortex-a53" REPODEST=/w/aeri-repo abuild -F -r
+            cp /w/aeri-repo/packages/aarch64/ytm-rs-[0-9]*.apk "$K" /w/aeri-out/
+          '
+          sudo chown -R "$USER" aeri-out
+          (cd aeri-out && sha256sum ytm-rs-*.apk | tee sha256.txt)
+
+      - name: Try it on a screen as big as the phone's
+        run: |
+          mkdir -p aeri-shots
+          docker run --rm -v "$PWD:/w" alpine:edge sh -uc '
+            apk upgrade -q
+            apk add -q --allow-untrusted /w/aeri-out/ytm-rs-[0-9]*.apk || exit 1
+            apk add -q weston weston-shell-kiosk weston-backend-headless mesa-dri-gallium dbus font-dejavu || exit 1
+            export XDG_RUNTIME_DIR=/tmp/run; mkdir -m 700 $XDG_RUNTIME_DIR
+            # in points: 360x612 at scale 2 is the 720x1224 the shell leaves to an app
+            weston --backend=headless --renderer=pixman --width=360 --height=612 --scale=2 --shell=kiosk --socket=aeri --idle-time=0 > /w/aeri-shots/weston.log 2>&1 &
+            sleep 3
+            export WAYLAND_DISPLAY=aeri XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1
+            export YTM_MUTE=1 YTM_SCRIPT_DIR=/w/aeri-shots RUST_LOG=info YTM_DATA_DIR=/tmp/aeri
+            # the four tabs along the bottom: Home, Explore, Library, Settings
+            YTM_SCRIPT="25:s:home;26:c:135,590;40:s:explore;41:c:225,590;45:s:library;46:c:315,590;50:s:settings;52:q" \
+              timeout 90 dbus-run-session -- ytm-rs > /w/aeri-shots/aeri.log 2>&1
+            echo "Aeri ended with $?"
+            cat /tmp/aeri/aeri.log >> /w/aeri-shots/aeri.log
+          '
+          sudo chown -R "$USER" aeri-shots; ls -l aeri-shots
+          S=$(stat -c %s aeri-shots/home.png 2>/dev/null || echo 0)
+          [ "$S" -gt 10000 ] || { tail -n 60 aeri-shots/aeri.log; echo "::error::Aeri drew nothing ($S bytes)"; exit 1; }
+          if cmp -s aeri-shots/home.png aeri-shots/settings.png; then echo "::error::the tabs do nothing"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aeri-shots
+          path: aeri-shots
+          if-no-files-found: ignore
+
+      - name: Keep the package for the next run
+        if: steps.old.outputs.use != 'yes' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: aeri-out
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aeri-apk
+          path: aeri-out
+          if-no-files-found: error

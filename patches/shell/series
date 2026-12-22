@@ -1,0 +1,9 @@
+# What Aeri needs of Cheip OS' shell, in this order (apply.sh reads it).
+# patch            file                         what is in there once Cheip OS has it
+android-windows    shell/src/wl.rs              fn android_layer
+linux-sandbox      shell/src/ctl_wl.rs          fn hide_device
+dead-app-picture   shell/src/controller.rs      fn nothing_drawn
+kept-awake         shell/src/ctl_wl.rs          fn pause_in_background
+ended-apps         shell/src/ctl_wl.rs          fn forget_ended
+app-music          shell/src/mpris.rs           fn session_bus
+aeri               shell/src/linux_apps.rs      pkg: "ytm-rs"

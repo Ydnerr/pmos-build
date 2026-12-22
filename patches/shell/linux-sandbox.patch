@@ -1,0 +1,61 @@
+Linux apps: a folder in /dev no longer stops them from opening
+
+On a Redmi 4A no Linux app opened: "Opening..." and back to the home. The
+app's log (/run/user/*/cheip-app-linux.*.log) has one line:
+
+  bwrap: Destination is not a file /dev/media
+
+An app that was not given the camera gets /dev/null in the place of every
+entry of /dev that starts with "video", "media" or "v4l-subdev". On that
+phone /dev/media is a folder, and bubblewrap does not put a file in the
+place of a folder: it stops, and the app never starts.
+
+A folder now gets an empty folder over it, so whatever it holds stays out
+of the app's sight as well.
+
+Base: cheipstudio-cmyk/cheip-os 41e5227
+
+diff --git a/shell/src/ctl_wl.rs b/shell/src/ctl_wl.rs
+index 45a942e1cc67d7463a994041f2fb3d59706ef9ac..1e6539f6c98bb6dd5921312dd56ec8ca45eab88b 100644
+--- a/shell/src/ctl_wl.rs
++++ b/shell/src/ctl_wl.rs
+@@ -1060,9 +1060,7 @@ fn own_home(app: &str) -> Vec<String> {
+ /// is not closed by this
+ fn denied_devices(cam: bool, mic: bool) -> Vec<String> {
+     let mut out = Vec::new();
+-    let mut deny = |p: std::path::PathBuf| {
+-        out.extend(["--dev-bind".to_string(), "/dev/null".to_string(), p.to_string_lossy().to_string()]);
+-    };
++    let mut deny = |p: std::path::PathBuf| out.extend(hide_device(&p));
+     if cam {
+         for e in std::fs::read_dir("/dev").into_iter().flatten().flatten() {
+             let n = e.file_name().to_string_lossy().to_string();
+@@ -1082,6 +1080,28 @@ fn denied_devices(cam: bool, mic: bool) -> Vec<String> {
+     out
+ }
+ 
++/// One entry of /dev out of an app's sight: /dev/null over a device, an empty
++/// folder over a folder. On the Redmi 4A /dev/media is a folder: /dev/null
++/// does not go over it, bubblewrap stopped there ("Destination is not a file")
++/// and no Linux app opened
++fn hide_device(p: &std::path::Path) -> Vec<String> {
++    let at = p.to_string_lossy().to_string();
++    if p.is_dir() {
++        vec!["--tmpfs".to_string(), at]
++    } else {
++        vec!["--dev-bind".to_string(), "/dev/null".to_string(), at]
++    }
++}
++
++#[cfg(test)]
++mod sandbox_tests {
++    #[test]
++    fn a_folder_in_dev_is_not_a_device() {
++        assert_eq!(super::hide_device(std::path::Path::new("/dev")), ["--tmpfs", "/dev"]);
++        assert_eq!(super::hide_device(std::path::Path::new("/dev/zero")), ["--dev-bind", "/dev/null", "/dev/zero"]);
++    }
++}
++
+ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
+     let boxed = if app.starts_with("linux.") {
+         // camera and microphone only for the apps allowed in their Store page

@@ -1,0 +1,977 @@
+Aeri (YouTube Music) as an app of the phone
+
+The package ytm-rs (packages/ytm-rs here) installs and starts, but the shell
+has no icon for it: the home shows only the Linux apps it has a list of.
+With the app in the list, five things are still in the way:
+
+- The app would draw on the CPU. Mesa finds the GPU through linux-dmabuf v4
+  feedback, which the compositor gives only to Cheip Web; other GL apps fall
+  back to software GL. All of Aeri's window is GL. It gets v4 now as well,
+  told by its program when it connects, as Cheip Web is.
+- Signing in to Google opens a window of its own, from a second process. The
+  shell knew one window for each app, so that one was there, unseen, and took
+  the keys. The windows of a Linux app are one stack now, as Android's are
+  since android-windows.patch: drawn and touched together, the last one on
+  top, and the first is back when it closes. ctl_wl.rs hears only of the
+  first. Which app a window is from comes from the process that made it (each
+  app the shell starts leads a process group): its name comes only later.
+  (The dialogs `under` was meant for were never seen as such: smithay tells
+  of a window before the app can say what its parent is. They are in the
+  stack now, for Linux apps.)
+- Out of sight, or with the screen off, an app is stopped and three minutes
+  later closed, and the music with it. "Keep running in standby" (Settings,
+  Battery) has always been the way around it (when leaving the app only
+  since kept-awake.patch). Until something is chosen there, Aeri is on in
+  that list.
+- Even so the music would end a song later. Aeri does its work frame by
+  frame, the next song included, and a frame comes only after the last one
+  is answered, which the compositor did for the app on screen alone. A Linux
+  app out of sight is answered once a second now. One that is paused asks
+  for nothing, and then nothing wakes the compositor either.
+  After a button of the player card (app-music.patch) it is answered at once
+  for a few seconds, or the next song would take a second to show.
+- Back on the app's first page did nothing: only the app knows that it is
+  there. It asks to be minimized then, and the shell goes to the home. The
+  same holds for any Linux app that asks for it.
+
+And one that could go wrong for every Linux app: a window without a name was
+taken for the app being opened. Android's windows have none at first, so one
+of them could end up in the place of a Linux app. A Linux app's window always
+comes with the app's name now, so one without is never it.
+
+Not offered in the Store (hidden): it is not in the Alpine repositories.
+Removing it from the home works (cheip-helper).
+
+Goes on top of nav-keys, qs-smooth and the other patches here. It uses
+stack(), android() and the fields of Win from android-windows.patch: when
+that one changes, check that this one still applies and run the tests
+(wl_linux_test.rs is the one for this).
+
+Base: cheipstudio-cmyk/cheip-os 41e5227 + nav-keys, qs-smooth,
+android-windows, android-home, linux-sandbox, dead-app-picture, kept-awake,
+ended-apps, app-music
+
+diff --git a/shell/src/bin/wltest.rs b/shell/src/bin/wltest.rs
+index 41dcbc344540195dd3a0ead2bd4043f84b098c8f..67f06309d9b6c973cab405eda70b0db006394269 100644
+--- a/shell/src/bin/wltest.rs
++++ b/shell/src/bin/wltest.rs
+@@ -89,6 +89,7 @@ fn main() {
+                 h.tx.send(ToWl::Presented).ok();
+             }
+             ToUi::Closed { id } => eprintln!("closed {id}"),
++            ToUi::Away { id } => eprintln!("put away {id}"),
+             ToUi::Keyboard(on) => eprintln!("keyboard {on}"),
+             ToUi::Scene { id, layers } => {
+                 frames += 1;
+diff --git a/shell/src/controller.rs b/shell/src/controller.rs
+index 3cfd9a247bfe11c234dbf69f075d5f9b0523c9f3..b2440758791cb9bad614fc33ece43c4baa5f7650 100644
+--- a/shell/src/controller.rs
++++ b/shell/src/controller.rs
+@@ -260,7 +260,7 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
+         "novagram" => i.get_app_novagram(),
+         "maps" => i.get_app_maps(),
+         "code" => i.get_app_code(),
+-        "linux.amberol" => i.get_music_f(),
++        "linux.amberol" | "linux.ytm-rs" => i.get_music_f(),
+         "linux.foliate" => i.get_doc_f(),
+         "linux.tuba" => i.get_message_f(),
+         "linux.dialect" => i.get_language_f(),
+@@ -930,7 +930,9 @@ pub fn standby_kept() -> Vec<String> {
+ }
+ 
+ fn standby_keep(st: &State) -> Vec<String> {
+-    let mut v: Vec<String> = st.store.data.prefs.get("standby_keep").map(|v| v.split(',').filter(|x| !x.is_empty()).map(String::from).collect()).unwrap_or_default();
++    // nothing chosen yet: a music player goes on with the screen off
++    let chosen = st.store.data.prefs.get("standby_keep").map(|v| v.as_str()).unwrap_or("linux.ytm-rs");
++    let mut v: Vec<String> = chosen.split(',').filter(|x| !x.is_empty()).map(String::from).collect();
+     for a in ["phone", "messages"] {
+         if !v.iter().any(|x| x == a) {
+             v.push(a.into());
+diff --git a/shell/src/ctl_mpris.rs b/shell/src/ctl_mpris.rs
+index 01730392f91c1f2a0e0ab48619388ea4d399bf4f..825988b43077a25ee712f0636dd78021d1405f49 100644
+--- a/shell/src/ctl_mpris.rs
++++ b/shell/src/ctl_mpris.rs
+@@ -197,6 +197,7 @@ fn order(ui: &AppWindow, what: impl Fn(&Player) -> Order) -> bool {
+     }
+     heard(ui, News::Player(soon));
+     tell(p, order);
++    crate::ctl_wl::hurry();
+     true
+ }
+ 
+diff --git a/shell/src/ctl_store.rs b/shell/src/ctl_store.rs
+index a60e51dd5291b45f2c662433a75828ed57b585c8..28811935d226ab67ab96ae59ba85368601da7d3c 100644
+--- a/shell/src/ctl_store.rs
++++ b/shell/src/ctl_store.rs
+@@ -231,7 +231,7 @@ pub fn push(ui: &AppWindow) {
+         // Linux apps: curated, from the system's repositories
+         let ic = ui.global::<crate::Icons>();
+         let glyph_for = |pkg: &str| match pkg {
+-            "amberol" => ic.get_music_f(),
++            "amberol" | "ytm-rs" => ic.get_music_f(),
+             "foliate" => ic.get_doc_f(),
+             "tuba" => ic.get_message_f(),
+             "dialect" => ic.get_language_f(),
+diff --git a/shell/src/ctl_wl.rs b/shell/src/ctl_wl.rs
+index 3f1c95a2e786c02ef2db6e2281d8b6ffee7f2e84..2d6fa97ce389c5bde0df7ad0cd71cdc4f535b598 100644
+--- a/shell/src/ctl_wl.rs
++++ b/shell/src/ctl_wl.rs
+@@ -403,6 +403,12 @@ fn send(m: ToWl) {
+     });
+ }
+ 
++/// An app out of sight was asked for something: its answer is not to wait for
++/// the one frame a second it has there
++pub fn hurry() {
++    send(ToWl::Hurry);
++}
++
+ fn send_shown(f: impl FnOnce(u32) -> ToWl) {
+     let id = WL.with(|w| w.borrow().shown);
+     if let Some(id) = id {
+@@ -429,7 +435,9 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
+                     // in the background is the browser, not the app being
+                     // opened (0.5.6: K-9 Mail showed the browser)
+                     .or_else(|| if lower.is_empty() { PRELOAD.lock().ok().and_then(|mut p| p.take()).map(|a| a.to_string()) } else { None })
+-                    .or_else(|| w.pending.clone().filter(|p| lower.is_empty() || !p.contains('.') || lower.contains(&p.to_lowercase())));
++                    // (a Linux app's window comes with the app's name: one with
++                    // none, as Android's at first, is not the one waited for)
++                    .or_else(|| w.pending.clone().filter(|p| (lower.is_empty() && !p.starts_with("linux.")) || !p.contains('.') || lower.contains(&p.to_lowercase())));
+                 if let Some(app) = app {
+                     // an Android app comes back in a new window after another
+                     // screen of Android covered it: that one from now on
+@@ -636,6 +644,12 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
+             }
+             frame_taken(shown == Some(id) && g.get_app_open());
+         }
++        ToUi::Away { id } => {
++            if WL.with(|w| w.borrow().shown == Some(id)) && g.get_app_open() {
++                g.invoke_close_app();
++                g.set_screen(crate::ScreenId::Home);
++            }
++        }
+         ToUi::Closed { id } => {
+             let mut was_shown = false;
+             WL.with(|w| {
+@@ -930,7 +944,7 @@ fn gpu_pressure_free(free_mb: u64) {
+ }
+ 
+ /// Desktop apps started by the shell: (app, pid)
+-static PIDS: std::sync::Mutex<Vec<(String, u32)>> = std::sync::Mutex::new(Vec::new());
++pub(crate) static PIDS: std::sync::Mutex<Vec<(String, u32)>> = std::sync::Mutex::new(Vec::new());
+ 
+ /// An app has ended. The system gives its process number to another program
+ /// sooner or later, and what the shell went on sending there (pause, go on,
+diff --git a/shell/src/linux_apps.rs b/shell/src/linux_apps.rs
+index 10e939b1842035b4a4c03e43ce9dad1438b1fc3e..6fc51c7e5106459e20774b82d773756b98da3688 100644
+--- a/shell/src/linux_apps.rs
++++ b/shell/src/linux_apps.rs
+@@ -35,6 +35,9 @@ pub const CURATED: &[Curated] = &[
+     Curated { pkg: "dino", name: "Dino", summary: "Chat over XMPP", category: "Social", desktop: "im.dino.Dino", about: "Modern XMPP chat with encryption, group chats and file sharing.", hidden: false },
+     Curated { pkg: "komikku", name: "Komikku", summary: "Read manga and comics", category: "Books", desktop: "info.febvre.Komikku", about: "Reads manga, webtoons and comics from many online sources or from files, made for phones.", hidden: false },
+     Curated { pkg: "solanum", name: "Solanum", summary: "Focus timer", category: "Tools", desktop: "org.gnome.Solanum", about: "Work in short focused sessions with breaks in between, the Pomodoro way.", hidden: false },
++    // YouTube Music. Not in the Alpine repositories: its package comes with the image or is
++    // installed by hand, so the Store does not offer it
++    Curated { pkg: "ytm-rs", name: "Aeri", summary: "YouTube Music, native and light", category: "Music", desktop: "ytm-rs", about: "Plays YouTube Music without a browser: search, your library and playlists, synced lyrics, downloads.", hidden: true },
+     Curated { pkg: "gnome-mines", name: "Mines", summary: "Clear the field, mind the mines", category: "Games", desktop: "org.gnome.Mines", about: "The puzzle of the hidden mines, in small, medium and large fields.", hidden: true },
+ ];
+ 
+diff --git a/shell/src/wl.rs b/shell/src/wl.rs
+index a251977dbf91aacc1eb1bf67587e1792947b5306..d1bb681f8480a3bc6f912eb2bfb94e7667cac5f5 100644
+--- a/shell/src/wl.rs
++++ b/shell/src/wl.rs
+@@ -107,6 +107,8 @@ pub enum ToUi {
+     /// the buffer type the shell's image takes (no copy on the UI side)
+     Frame { id: u32, buf: slint::SharedPixelBuffer<slint::Rgba8Pixel> },
+     Closed { id: u32 },
++    /// The app asks to be put away (minimized)
++    Away { id: u32 },
+     /// The app wants text (a field got focus) or not any more
+     Keyboard(bool),
+     /// A new GPU frame of the window, shown without a copy: the shell makes
+@@ -137,6 +139,9 @@ pub enum ToWl {
+     /// The shell has drawn the last frame it was given: the compositor may
+     /// send the next one and tell the app to draw again (frame callbacks)
+     Presented,
++    /// An app out of sight was asked for something (the next song, from the
++    /// lock screen): for a moment it may draw as soon as it likes
++    Hurry,
+ }
+ 
+ pub struct Handle {
+@@ -274,6 +279,9 @@ struct Win {
+     /// window (shown and touched) until it closes, then the one under it
+     /// comes back (Flare's error dialog took every touch, unseen)
+     under: Vec<ToplevelSurface>,
++    /// the process group of the Linux app it is from, 0 for all other
++    /// windows. Such an app may have more than one (see `stack`)
++    group: i32,
+ }
+ 
+ impl Win {
+@@ -290,6 +298,10 @@ impl Win {
+ /// How long Android may show no window at all before the app in front counts
+ /// as closed (it changes from one screen to another)
+ const ANDROID_CHANGE: Duration = Duration::from_millis(1000);
++/// How often a Linux app that is not on screen may draw (background_frames)
++const BACKGROUND_FRAME: Duration = Duration::from_secs(1);
++/// And for how long after a button of the player card was pressed (ToWl::Hurry), how often
++const HURRY: (Duration, Duration) = (Duration::from_secs(3), Duration::from_millis(50));
+ 
+ struct State {
+     compositor: CompositorState,
+@@ -333,13 +345,20 @@ struct State {
+     android_none: Option<Instant>,
+     /// Android's layers drawn so far (see android_layer)
+     android_layers: u64,
++    /// when the Linux apps out of sight were last told that they may draw
++    background: Instant,
++    /// the last ToWl::Hurry
++    hurry: Option<Instant>,
+ }
+ 
+ #[derive(Default)]
+ struct ClientState {
+     compositor_state: CompositorClientState,
+-    /// the browser (Cheip Web), known from the socket's peer when it connects
+-    browser: bool,
++    /// draws on the GPU (Cheip Web, Aeri), known from the socket's peer when
++    /// it connects
++    on_gpu: bool,
++    /// its process group: the app that started it, or itself
++    group: i32,
+ }
+ impl ClientData for ClientState {
+     fn initialized(&self, _: ClientId) {}
+@@ -542,8 +561,20 @@ impl XdgShellHandler for State {
+                 k.set_focus(self, Some(surface.wl_surface().clone()), SERIAL_COUNTER.next_serial());
+             }
+         }
+-        self.wins.push(Win { id, top: surface, app_id: app_id.clone(), title: String::new(), dirty: true, drawn: 0, under: Vec::new() });
+-        (self.ui)(ToUi::Opened { id, app_id, title: String::new() });
++        // Each app the shell starts leads a process group, and what it starts
++        // itself stays in it: a Linux app is known by its process. Its name
++        // comes only after the window, as Android's do
++        let from = surface.wl_surface().client().and_then(|c| c.get_data::<ClientState>().map(|s| s.group));
++        let app = crate::ctl_wl::app_pids().into_iter().find(|(a, g)| a.starts_with("linux.") && Some(*g as i32) == from);
++        let group = app.as_ref().map_or(0, |(_, g)| *g as i32);
++        // one more window of an app that has one (Aeri's sign-in page): it
++        // goes over that one, and the shell knows the app by the first
++        let further = group != 0 && self.wins.iter().any(|w| w.group == group);
++        self.wins.push(Win { id, top: surface, app_id: app_id.clone(), title: String::new(), dirty: true, drawn: 0, under: Vec::new(), group });
++        if !further {
++            let app_id = app.map_or(app_id, |(a, _)| a);
++            (self.ui)(ToUi::Opened { id, app_id, title: String::new() });
++        }
+     }
+     // Cheip Web with "Faster pages" on: drawn at scale 1, shown twice as big.
+     // A quarter of the pixels for the 1.2 GHz CPU to paint, a softer picture
+@@ -590,8 +621,18 @@ impl XdgShellHandler for State {
+             }
+         }
+         if let Some(i) = self.wins.iter().position(|w| w.top == surface) {
+-            let id = self.wins.remove(i).id;
+-            (self.ui)(ToUi::Closed { id });
++            let gone = self.wins.remove(i);
++            if !self.linux_app_goes_on(&gone) {
++                (self.ui)(ToUi::Closed { id: gone.id });
++            }
++        }
++    }
++    /// Back on the first page of an app: only the app knows that it is there,
++    /// and it asks to be minimized. Here that is the home
++    fn minimize_request(&mut self, surface: ToplevelSurface) {
++        let shown = self.shown.filter(|id| self.stack(*id).into_iter().any(|i| self.wins[i].top == surface));
++        if let Some(id) = shown {
++            (self.ui)(ToUi::Away { id });
+         }
+     }
+     fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
+@@ -942,10 +983,34 @@ impl State {
+     /// a permission is given, its keyboard) is a window of its own that says
+     /// nothing about the app. The shell never showed those: the app under
+     /// them took no touch and looked stuck (Aurora Store). All of Android's
+-    /// windows are drawn and touched as one
++    /// windows are drawn and touched as one. So are those of a Linux app, in
++    /// the order it made them
+     fn stack(&self, id: u32) -> Vec<usize> {
+         let android = self.is_android(id);
+-        (0..self.wins.len()).filter(|i| if android { self.wins[*i].android() } else { self.wins[*i].id == id }).collect()
++        let group = self.wins.iter().find(|w| w.id == id).map_or(0, |w| w.group);
++        (0..self.wins.len())
++            .filter(|i| if android { self.wins[*i].android() } else { self.wins[*i].id == id || (group != 0 && self.wins[*i].group == group) })
++            .collect()
++    }
++
++    /// A window of a Linux app is gone. When the app has another one, that one
++    /// is on top again and the app keeps the number the shell knows: the lowest
++    fn linux_app_goes_on(&mut self, gone: &Win) -> bool {
++        let Some(first) = self.wins.iter_mut().find(|w| gone.group != 0 && w.group == gone.group) else { return false };
++        first.dirty = true;
++        if gone.id < first.id {
++            for p in self.popups.iter_mut().filter(|p| p.1 == first.id) {
++                p.1 = gone.id;
++            }
++            first.id = gone.id;
++        }
++        let top = self.wins.iter().rfind(|w| w.group == gone.group).map(|w| w.top.wl_surface().clone());
++        if let Some(k) = self.seat.get_keyboard() {
++            if k.current_focus().as_ref() == Some(gone.top.wl_surface()) {
++                k.set_focus(self, top, SERIAL_COUNTER.next_serial());
++            }
++        }
++        true
+     }
+ 
+     fn is_android(&self, id: u32) -> bool {
+@@ -1055,6 +1120,34 @@ impl State {
+         }
+     }
+ 
++    /// A Linux app kept awake goes on out of sight, and many do everything
++    /// frame by frame: Aeri starts the next song with one, and a frame comes
++    /// only once the last is answered. Nobody answered there, so the music
++    /// ended a song later. Once a second is enough to go on. An app that is
++    /// paused asks for nothing. Returns when to look again, if one waits
++    fn background_frames(&mut self) -> Option<Duration> {
++        let on_screen = self.shown.map(|id| self.stack(id)).unwrap_or_default();
++        let waiting: Vec<WlSurface> = (0..self.wins.len())
++            .filter(|i| self.wins[*i].group != 0 && !on_screen.contains(i))
++            .map(|i| self.wins[i].top.wl_surface().clone())
++            .filter(wants_frame)
++            .collect();
++        if waiting.is_empty() {
++            return None;
++        }
++        let every = if self.hurry.is_some_and(|at| at.elapsed() < HURRY.0) { HURRY.1 } else { BACKGROUND_FRAME };
++        let left = every.saturating_sub(self.background.elapsed());
++        if !left.is_zero() {
++            return Some(left);
++        }
++        self.background = Instant::now();
++        let t = self.start.elapsed().as_millis() as u32;
++        for surf in &waiting {
++            send_frames(surf, t);
++        }
++        None
++    }
++
+     fn compose(&mut self) {
+         self.frame_done();
+         let Some(id) = self.shown else { return };
+@@ -1342,6 +1435,7 @@ impl State {
+             ToWl::Presented => {
+                 self.taken.store(true, Ordering::Release);
+             }
++            ToWl::Hurry => self.hurry = Some(Instant::now()),
+             ToWl::Release(token) => {
+                 if let Some(b) = self.held.remove(&token) {
+                     b.release();
+@@ -1423,6 +1517,19 @@ impl State {
+     }
+ }
+ 
++/// The app has asked when it may draw its next frame
++fn wants_frame(surface: &WlSurface) -> bool {
++    let mut any = false;
++    with_surface_tree_downward(
++        surface,
++        (),
++        |_, _, _| TraversalAction::DoChildren(()),
++        |_, states, _| any |= !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty(),
++        |_, _, _| true,
++    );
++    any
++}
++
+ fn send_frames(surface: &WlSurface, time: u32) {
+     with_surface_tree_downward(
+         surface,
+@@ -1504,25 +1611,29 @@ fn render_node() -> Option<libc::dev_t> {
+     Some(m.rdev() as libc::dev_t)
+ }
+ 
+-/// The browser (Cheip Web: python3 running cheip-web), decided when it
+-/// connects. Global filters run while the display is locked: asking the
+-/// display for the client's credentials from one (get_credentials) waited
+-/// on that same lock for ever. Every app (the browser, Linux apps, Android)
+-/// hung at its first connection, with the wheel turning (0.6.18 to 0.6.20)
+-fn client_is_browser(c: &Client) -> bool {
+-    c.get_data::<ClientState>().map(|s| s.browser).unwrap_or(false)
++/// Cheip Web or Aeri, decided when it connects. Global filters run while the
++/// display is locked: asking the display for the client's credentials from
++/// one (get_credentials) waited on that same lock for ever. Every app (the
++/// browser, Linux apps, Android) hung at its first connection, with the wheel
++/// turning (0.6.18 to 0.6.20)
++fn client_on_gpu(c: &Client) -> bool {
++    c.get_data::<ClientState>().map(|s| s.on_gpu).unwrap_or(false)
+ }
+ 
+-/// The process at the other end of a Wayland connection is Cheip Web
+-fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
++/// The process at the other end of a Wayland connection, 0 when not known
++fn peer_pid(stream: &std::os::unix::net::UnixStream) -> i32 {
+     use std::os::fd::AsRawFd;
+     let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
+     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+     let r = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut cred as *mut _ as *mut libc::c_void, &mut len) };
+-    if r != 0 || cred.pid <= 0 {
+-        return false;
+-    }
+-    std::fs::read(format!("/proc/{}/cmdline", cred.pid)).map(|c| String::from_utf8_lossy(&c).contains("cheip-web")).unwrap_or(false)
++    if r == 0 { cred.pid.max(0) } else { 0 }
++}
++
++/// Cheip Web (python3 running cheip-web), or Aeri: its whole window is GL,
++/// which is too slow on the CPU
++fn draws_on_gpu(pid: i32) -> bool {
++    let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
++    String::from_utf8_lossy(&cmd).contains("cheip-web") || cmd.starts_with(b"/usr/lib/ytm-rs/")
+ }
+ 
+ /// linux-dmabuf for the apps. Mesa's EGL on Wayland finds the GPU through
+@@ -1530,10 +1641,11 @@ fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
+ /// neither on v3, so GL apps fell back to software GL drawing into wl_shm.
+ /// The browser with "Faster scrolling (GPU)" on gets v4 with the render
+ /// node, so GTK and WebKit draw with the GPU into buffers the shell shows
+-/// without a copy. Every other app (Linux apps, Waydroid, Firefox) keeps v3
+-/// exactly as before: the Adreno has 64 MB of graphics memory in all, and a
+-/// GL app nobody tuned for that could starve the shell's own drawing.
+-/// CHEIP_WL_DMABUF_V4=0 turns v4 off for the browser too
++/// without a copy; so does Aeri. Every other app (Linux apps, Waydroid,
++/// Firefox) keeps v3 exactly as before: the Adreno has 64 MB of graphics
++/// memory in all, and a GL app nobody tuned for that could starve the shell's
++/// own drawing.
++/// CHEIP_WL_DMABUF_V4=0 turns v4 off for these two as well
+ fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf: &mut DmabufState, formats: Vec<Format>) -> DmabufGlobal {
+     let v4_ok = std::env::var("CHEIP_WL_DMABUF_V4").map(|v| v != "0").unwrap_or(true);
+     let feedback = if v4_ok {
+@@ -1544,9 +1656,9 @@ fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf
+     let Some(feedback) = feedback else {
+         return dmabuf.create_global::<State>(dh, formats);
+     };
+-    let v4 = dmabuf.create_global_with_filter_and_default_feedback::<State, _>(dh, &feedback, |c| client_is_browser(c));
++    let v4 = dmabuf.create_global_with_filter_and_default_feedback::<State, _>(dh, &feedback, |c| client_on_gpu(c));
+     // (the handle is only an id: the global stays as long as the display)
+-    let _ = dmabuf.create_global_with_filter::<State, _>(dh, formats, |c| !client_is_browser(c));
++    let _ = dmabuf.create_global_with_filter::<State, _>(dh, formats, |c| !client_on_gpu(c));
+     v4
+ }
+ 
+@@ -1632,6 +1744,8 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+                 android_lost: None,
+                 android_none: None,
+                 android_layers: 0,
++                background: Instant::now(),
++                hurry: None,
+             };
+             let source = match ListeningSocketSource::new_auto() {
+                 Ok(s) => s,
+@@ -1645,8 +1759,9 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+             let lh = event_loop.handle();
+             let mut dh2 = dh.clone();
+             let _ = lh.insert_source(source, move |stream, _, _| {
+-                let browser = peer_is_browser(&stream);
+-                let _ = dh2.insert_client(stream, Arc::new(ClientState { browser, ..Default::default() }));
++                let pid = peer_pid(&stream);
++                let group = if pid > 0 { unsafe { libc::getpgid(pid) } } else { 0 };
++                let _ = dh2.insert_client(stream, Arc::new(ClientState { on_gpu: draws_on_gpu(pid), group, ..Default::default() }));
+             });
+             let _ = lh.insert_source(Generic::new(display, Interest::READ, smithay::reexports::calloop::Mode::Level), |_, d, state| {
+                 unsafe {
+@@ -1660,10 +1775,12 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+                 }
+             });
+             let mut dh3 = dh.clone();
++            // when an app out of sight wants to draw, if one does
++            let mut later = None;
+             loop {
+                 // Sleep until something happens when no app is on screen: a 16 ms
+                 // tick forever kept the CPU awake all night with the screen off
+-                let tick = if state.shown.is_some() || state.android_none.is_some() { Some(Duration::from_millis(16)) } else { None };
++                let tick = if state.shown.is_some() || state.android_none.is_some() { Some(Duration::from_millis(16)) } else { later };
+                 if event_loop.dispatch(tick, &mut state).is_err() {
+                     break;
+                 }
+@@ -1673,6 +1790,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+                 // out right after the shell drew the last one, not at the next
+                 // 16 ms tick)
+                 state.compose();
++                later = state.background_frames();
+                 let _ = dh3.flush_clients();
+             }
+         })
+@@ -1685,6 +1803,10 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+ #[path = "wl_android_test.rs"]
+ mod android_test;
+ 
++#[cfg(test)]
++#[path = "wl_linux_test.rs"]
++mod linux_test;
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/shell/src/wl_linux_test.rs b/shell/src/wl_linux_test.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f94e69db328b27e2f8cc1e084bf6fac70be2923
+--- /dev/null
++++ b/shell/src/wl_linux_test.rs
+@@ -0,0 +1,444 @@
++//! A Linux app with a second window in the compositor: Aeri and its sign-in
++//! page, which is a program of its own. The programs here are stand-ins that
++//! speak just enough Wayland, but every connection is made by a process of its
++//! own, in the process group the shell or the app would start it in
++use super::*;
++use std::io::{Read, Write};
++use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
++use std::os::unix::ffi::OsStrExt;
++use std::os::unix::net::UnixStream;
++use std::os::unix::process::CommandExt;
++use std::process::{Child, Command};
++use std::sync::mpsc::{channel, Receiver};
++
++type Colour = [u8; 4];
++const RED: Colour = [255, 0, 0, 255];
++const GREEN: Colour = [0, 255, 0, 255];
++const BLUE: Colour = [0, 0, 255, 255];
++/// Side of every picture, in pixels
++const SIDE: u32 = 8;
++
++struct Window {
++    surface: u32,
++    xdg: u32,
++    top: u32,
++}
++
++struct Program {
++    process: Child,
++    socket: UnixStream,
++    last_id: u32,
++    out: Vec<u32>,
++    input: Vec<u8>,
++    /// everything received: object, event, arguments
++    events: Vec<(u32, u32, Vec<u32>)>,
++    compositor: u32,
++    wm: u32,
++    keyboard: u32,
++    touch: u32,
++    pictures: Vec<(Colour, u32)>,
++}
++
++impl Drop for Program {
++    fn drop(&mut self) {
++        let _ = self.process.kill();
++        let _ = self.process.wait();
++    }
++}
++
++impl Program {
++    /// A process in the group `group` (0: it leads one) that has connected to
++    /// the compositor. The socket is made here and connected there: who
++    /// connected is what the kernel tells the compositor
++    fn start(name: &str, group: i32) -> Self {
++        let path = std::path::Path::new(&std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join(name);
++        let mut to: libc::sockaddr_un = unsafe { std::mem::zeroed() };
++        to.sun_family = libc::AF_UNIX as _;
++        for (a, b) in to.sun_path.iter_mut().zip(path.as_os_str().as_bytes()) {
++            *a = *b as _;
++        }
++        let socket = unsafe { OwnedFd::from_raw_fd(libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0)) };
++        let fd = socket.as_raw_fd();
++        let mut c = Command::new("sleep");
++        c.arg("60").process_group(group);
++        unsafe {
++            c.pre_exec(move || {
++                let len = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
++                match libc::connect(fd, &to as *const libc::sockaddr_un as *const libc::sockaddr, len) {
++                    0 => Ok(()),
++                    _ => Err(std::io::Error::last_os_error()),
++                }
++            });
++        }
++        let process = c.spawn().unwrap();
++        let socket = UnixStream::from(socket);
++        socket.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
++        let mut p = Program {
++            process,
++            socket,
++            last_id: 1,
++            out: Vec::new(),
++            input: Vec::new(),
++            events: Vec::new(),
++            compositor: 0,
++            wm: 0,
++            keyboard: 0,
++            touch: 0,
++            pictures: Vec::new(),
++        };
++        let registry = p.id();
++        p.ask(1, 1, &[registry]);
++        p.round_trip();
++        p.compositor = p.bind(registry, "wl_compositor", 4);
++        p.wm = p.bind(registry, "xdg_wm_base", 1);
++        let seat = p.bind(registry, "wl_seat", 5);
++        p.keyboard = p.id();
++        p.ask(seat, 1, &[p.keyboard]);
++        p.touch = p.id();
++        p.ask(seat, 2, &[p.touch]);
++        let shm = p.bind(registry, "wl_shm", 1);
++        p.send(None);
++        // the pictures, one after the other in one file (ARGB8888: B G R A)
++        let colours = [RED, GREEN, BLUE];
++        let one = SIDE * SIDE * 4;
++        let file = unsafe { OwnedFd::from_raw_fd(libc::memfd_create(c"pictures".as_ptr(), 0)) };
++        let bytes: Vec<u8> = colours.iter().flat_map(|c| [c[2], c[1], c[0], c[3]].repeat((SIDE * SIDE) as usize)).collect();
++        std::fs::File::from(file.try_clone().unwrap()).write_all(&bytes).unwrap();
++        let pool = p.id();
++        p.ask(shm, 0, &[pool, bytes.len() as u32]);
++        p.send(Some(&file));
++        for (n, c) in colours.iter().enumerate() {
++            let b = p.id();
++            p.ask(pool, 0, &[b, n as u32 * one, SIDE, SIDE, SIDE * 4, 0]);
++            p.pictures.push((*c, b));
++        }
++        p.round_trip();
++        p
++    }
++
++    fn id(&mut self) -> u32 {
++        self.last_id += 1;
++        self.last_id
++    }
++
++    fn ask(&mut self, object: u32, request: u32, args: &[u32]) {
++        self.out.extend([object, ((args.len() as u32 + 2) * 4) << 16 | request]);
++        self.out.extend(args);
++    }
++
++    fn bind(&mut self, registry: u32, interface: &str, version: u32) -> u32 {
++        // a string: its length with the final zero, padded to whole words
++        let mut b = interface.as_bytes().to_vec();
++        b.resize((b.len() / 4 + 1) * 4, 0);
++        let mut words = vec![interface.len() as u32 + 1];
++        words.extend(b.chunks(4).map(|c| u32::from_ne_bytes(c.try_into().unwrap())));
++        let offer = self.events.iter().find(|(o, e, a)| *o == registry && *e == 0 && a[1..].starts_with(&words));
++        let mut args = vec![offer.unwrap_or_else(|| panic!("no {interface}")).2[0]];
++        let id = self.id();
++        args.extend(words);
++        args.extend([version, id]);
++        self.ask(registry, 0, &args);
++        id
++    }
++
++    /// All that was asked, in one go; a file goes along with it
++    fn send(&mut self, file: Option<&OwnedFd>) {
++        let bytes: Vec<u8> = self.out.drain(..).flat_map(|w| w.to_ne_bytes()).collect();
++        let mut iov = libc::iovec { iov_base: bytes.as_ptr() as *mut _, iov_len: bytes.len() };
++        let mut control = [0u64; 8];
++        let sent = unsafe {
++            let mut m: libc::msghdr = std::mem::zeroed();
++            m.msg_iov = &mut iov;
++            m.msg_iovlen = 1;
++            if let Some(f) = file {
++                m.msg_control = control.as_mut_ptr() as *mut _;
++                m.msg_controllen = libc::CMSG_SPACE(4) as _;
++                let c = libc::CMSG_FIRSTHDR(&m);
++                (*c).cmsg_level = libc::SOL_SOCKET;
++                (*c).cmsg_type = libc::SCM_RIGHTS;
++                (*c).cmsg_len = libc::CMSG_LEN(4) as _;
++                (libc::CMSG_DATA(c) as *mut i32).write_unaligned(f.as_raw_fd());
++            }
++            libc::sendmsg(self.socket.as_raw_fd(), &m, 0)
++        };
++        assert_eq!(sent, bytes.len() as isize);
++    }
++
++    /// Wait until the compositor has done all that was asked
++    fn round_trip(&mut self) {
++        let done = self.id();
++        self.ask(1, 0, &[done]);
++        self.send(None);
++        let start = Instant::now();
++        while !self.events.iter().any(|(o, _, _)| *o == done) {
++            assert!(start.elapsed() < Duration::from_secs(10), "no answer from the compositor");
++            self.listen();
++        }
++    }
++
++    /// Take in what the compositor has sent, waiting a moment for it
++    fn listen(&mut self) {
++        let mut b = [0u8; 4096];
++        if let Ok(n) = self.socket.read(&mut b) {
++            assert!(n > 0, "the compositor closed the connection");
++            self.input.extend(&b[..n]);
++        }
++        while self.input.len() >= 8 {
++            let word = |i: usize| u32::from_ne_bytes(self.input[i * 4..i * 4 + 4].try_into().unwrap());
++            let (object, size) = (word(0), (word(1) >> 16) as usize);
++            if self.input.len() < size {
++                break;
++            }
++            let event = (object, word(1) & 0xffff, (2..size / 4).map(word).collect::<Vec<u32>>());
++            assert!(!(object == 1 && event.1 == 0), "protocol error: {:?}", event.2);
++            self.events.push(event);
++            self.input.drain(..size);
++        }
++    }
++
++    /// Hands over a frame and asks when the next one may come: how long until
++    /// the answer. It only listens meanwhile, so nothing else wakes the
++    /// compositor
++    fn next_frame(&mut self, w: &Window, limit: Duration) -> Option<Duration> {
++        let answer = self.id();
++        self.ask(w.surface, 3, &[answer]);
++        self.ask(w.surface, 6, &[]);
++        self.send(None);
++        let start = Instant::now();
++        while start.elapsed() < limit {
++            self.listen();
++            if self.events.iter().any(|(o, _, _)| *o == answer) {
++                return Some(start.elapsed());
++            }
++        }
++        None
++    }
++
++    /// A new window that says nothing about itself, filled with one colour
++    fn window(&mut self, colour: Colour) -> Window {
++        let [surface, xdg, top] = [self.id(), self.id(), self.id()];
++        self.ask(self.compositor, 0, &[surface]);
++        self.ask(self.wm, 2, &[xdg, surface]);
++        self.ask(xdg, 1, &[top]);
++        self.ask(surface, 6, &[]);
++        self.round_trip();
++        let serial = self.events.iter().rfind(|(o, e, _)| *o == xdg && *e == 0).expect("no configure").2[0];
++        self.ask(xdg, 4, &[serial]);
++        let picture = self.pictures.iter().find(|(c, _)| *c == colour).unwrap().1;
++        self.ask(surface, 1, &[picture, 0, 0]);
++        self.ask(surface, 2, &[0, 0, SIDE, SIDE]);
++        self.ask(surface, 6, &[]);
++        self.round_trip();
++        Window { surface, xdg, top }
++    }
++
++    fn close(&mut self, w: Window) {
++        for object in [w.top, w.xdg, w.surface] {
++            self.ask(object, 0, &[]);
++        }
++        self.round_trip();
++    }
++
++    /// The window of this program the keys go to
++    fn focus(&mut self) -> Option<u32> {
++        self.round_trip();
++        let last = self.events.iter().rfind(|(o, e, _)| *o == self.keyboard && (*e == 1 || *e == 2))?;
++        (last.1 == 1).then(|| last.2[1])
++    }
++
++    /// The windows of this program touched since the last time
++    fn touched(&mut self) -> Vec<u32> {
++        self.round_trip();
++        let touch = self.touch;
++        let (downs, rest) = std::mem::take(&mut self.events).into_iter().partition(|(o, e, _)| *o == touch && *e == 0);
++        self.events = rest;
++        Vec::into_iter(downs).map(|(_, _, a)| a[2]).collect()
++    }
++}
++
++/// The shell's side: it draws every frame at once
++struct Screen {
++    wl: Handle,
++    from: Receiver<ToUi>,
++    opened: Vec<(u32, String)>,
++    closed: Vec<u32>,
++    away: Vec<u32>,
++    /// the last frame: its window and the colour on top in the corner
++    seen: Option<(u32, Colour)>,
++}
++
++impl Screen {
++    fn new(gpu: bool) -> Self {
++        if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
++            std::env::set_var("XDG_RUNTIME_DIR", std::env::temp_dir());
++        }
++        let (tx, from) = channel();
++        let wl = start(move |ev| {
++            let _ = tx.send(ev);
++        })
++        .expect("no compositor");
++        wl.tx.send(ToWl::Gpu(gpu)).unwrap();
++        Screen { wl, from, opened: Vec::new(), closed: Vec::new(), away: Vec::new(), seen: None }
++    }
++
++    /// What is on screen once the compositor has been quiet for a while
++    fn sees(&mut self) -> Option<(u32, Colour)> {
++        while let Ok(ev) = self.from.recv_timeout(Duration::from_millis(250)) {
++            self.seen = match ev {
++                ToUi::Opened { id, app_id, .. } => {
++                    self.opened.push((id, app_id));
++                    continue;
++                }
++                ToUi::Closed { id } => {
++                    self.closed.push(id);
++                    continue;
++                }
++                ToUi::Away { id } => {
++                    self.away.push(id);
++                    continue;
++                }
++                ToUi::Frame { id, buf } => {
++                    let p = buf.as_slice()[(4 * buf.width() + 4) as usize];
++                    Some((id, [p.r, p.g, p.b, p.a]))
++                }
++                ToUi::Scene { id, layers } => layers.last().map(|l| {
++                    let LayerContent::Shm { pixels, bgra, .. } = &l.content else { panic!("not in memory") };
++                    let p = pixels.lock().unwrap();
++                    (id, if *bgra { [p[2], p[1], p[0], p[3]] } else { [p[0], p[1], p[2], p[3]] })
++                }),
++                _ => continue,
++            };
++            let _ = self.wl.tx.send(ToWl::Presented);
++        }
++        self.seen
++    }
++
++    fn tap(&mut self, id: u32) {
++        for kind in [0, 2] {
++            self.wl.tx.send(ToWl::Touch { id, kind, slot: 0, x: 2.0, y: 2.0 }).unwrap();
++        }
++        self.sees();
++    }
++}
++
++fn sign_in(gpu: bool) {
++    let mut screen = Screen::new(gpu);
++    let socket = screen.wl.socket.clone();
++    // the app, as spawn_app leaves it: the leader of its process group. Its
++    // window comes with the app's name, though it has said nothing yet
++    let mut app = Program::start(&socket, 0);
++    let group = app.process.id();
++    crate::ctl_wl::PIDS.lock().unwrap().push(("linux.test".into(), group));
++    let main = app.window(RED);
++    screen.sees();
++    assert_eq!(screen.opened.len(), 1);
++    let (id, name) = screen.opened[0].clone();
++    assert_eq!(name, "linux.test");
++    screen.wl.tx.send(ToWl::Show(Some(id))).unwrap();
++    assert_eq!(screen.sees(), Some((id, RED)));
++    assert_eq!(app.focus(), Some(main.surface));
++
++    // a window of something else (Android's have no name at first either) is
++    // announced without one and stays off the app
++    let mut other = Program::start(&socket, 0);
++    let stranger = other.window(GREEN);
++    assert_eq!(screen.sees(), Some((id, RED)));
++    assert_eq!(screen.opened.len(), 2);
++    assert_eq!(screen.opened[1].1, "");
++    screen.tap(id);
++    assert_eq!(app.touched(), vec![main.surface]);
++    assert_eq!(app.focus(), Some(main.surface));
++
++    // the page to sign in, from a second program the app has started: over the
++    // app, and the shell hears nothing of it
++    let mut second = Program::start(&socket, group as i32);
++    let page = second.window(BLUE);
++    assert_eq!(screen.sees(), Some((id, BLUE)));
++    assert_eq!(screen.opened.len(), 2);
++    assert_eq!(second.focus(), Some(page.surface));
++    screen.tap(id);
++    assert_eq!(second.touched(), vec![page.surface]);
++    assert_eq!(app.touched(), Vec::<u32>::new());
++
++    // Back on the app's first page: it asks to be put away, whichever of its
++    // windows does it. Out of sight it has nothing to ask
++    second.ask(page.top, 13, &[]);
++    second.round_trip();
++    screen.sees();
++    assert_eq!(screen.away, vec![id]);
++
++    // home and back: both are still there
++    screen.wl.tx.send(ToWl::Show(None)).unwrap();
++    screen.sees();
++    app.ask(main.top, 13, &[]);
++    app.round_trip();
++    screen.sees();
++    assert_eq!(screen.away, vec![id]);
++    screen.seen = None;
++    screen.wl.tx.send(ToWl::Show(Some(id))).unwrap();
++    assert_eq!(screen.sees(), Some((id, BLUE)));
++
++    // signed in: the app again, with the keys and the touch
++    second.close(page);
++    assert_eq!(screen.sees(), Some((id, RED)));
++    assert_eq!(app.focus(), Some(main.surface));
++    screen.tap(id);
++    assert_eq!(app.touched(), vec![main.surface]);
++    assert_eq!(screen.closed, Vec::<u32>::new());
++
++    // the first window goes and the other one stays: still the same app
++    let page = second.window(BLUE);
++    app.close(main);
++    assert_eq!(screen.sees(), Some((id, BLUE)));
++    screen.tap(id);
++    assert_eq!(second.touched(), vec![page.surface]);
++    assert_eq!(screen.closed, Vec::<u32>::new());
++
++    // the last one goes: now the app is closed
++    second.close(page);
++    screen.sees();
++    assert_eq!(screen.closed, vec![id]);
++    other.close(stranger);
++    screen.sees();
++    assert_eq!(screen.closed.len(), 2);
++}
++
++/// An app kept awake (music) goes on out of sight, with the home or another
++/// app on screen: once a second it may draw. A window of a program that the
++/// shell did not start waits until it is on screen, as before
++#[test]
++fn an_app_out_of_sight_goes_on() {
++    let mut screen = Screen::new(false);
++    let socket = screen.wl.socket.clone();
++    let mut app = Program::start(&socket, 0);
++    crate::ctl_wl::PIDS.lock().unwrap().push(("linux.quiet".into(), app.process.id()));
++    let window = app.window(RED);
++    let mut other = Program::start(&socket, 0);
++    let stranger = other.window(GREEN);
++    screen.sees();
++    let (id, other_id) = (screen.opened[0].0, screen.opened[1].0);
++    let limit = Duration::from_secs(5);
++    for front in [None, Some(other_id)] {
++        screen.wl.tx.send(ToWl::Show(front)).unwrap();
++        screen.sees();
++        app.next_frame(&window, limit).expect("it waits for ever");
++        let wait = app.next_frame(&window, limit).expect("it waits for ever");
++        assert!(wait > Duration::from_millis(500), "the next frame after {wait:?}, too soon for an app nobody sees");
++    }
++    // asked for the next song, from the lock screen: it answers now
++    screen.wl.tx.send(ToWl::Hurry).unwrap();
++    for _ in 0..3 {
++        let wait = app.next_frame(&window, limit).expect("it waits for ever");
++        assert!(wait < Duration::from_millis(500), "the next frame after {wait:?}, the button was just pressed");
++    }
++    screen.wl.tx.send(ToWl::Show(Some(id))).unwrap();
++    screen.sees();
++    assert_eq!(other.next_frame(&stranger, Duration::from_millis(1500)), None);
++}
++
++/// Both ways of drawing, one after the other
++#[test]
++fn a_linux_app_is_one_screen() {
++    sign_in(false);
++    sign_in(true);
++}
+diff --git a/system/cheip-helper b/system/cheip-helper
+index 218be7f513eb1879ce8b0407414f4818fc3e4531..af9e0cc2698351dc9fe1a44a1338e7bf5240a7f9 100755
+--- a/system/cheip-helper
++++ b/system/cheip-helper
+@@ -615,7 +615,7 @@ case "${1:-}" in
+ 		# Linux apps from the Store: only the curated ones (linux_apps.rs),
+ 		# installed from the system's own repositories. Progress for the shell
+ 		case "${3:-}" in
+-			amberol|foliate|tuba|dialect|gnome-text-editor|gnome-console|gnome-chess|loupe|gnome-weather|gnome-sudoku|gnome-mines|warp|flare|dino|komikku|solanum) ;;
++			amberol|foliate|tuba|dialect|gnome-text-editor|gnome-console|gnome-chess|loupe|gnome-weather|gnome-sudoku|gnome-mines|warp|flare|dino|komikku|solanum|ytm-rs) ;;
+ 			*) echo "not a Store app: ${3:-}" >&2; exit 2 ;;
+ 		esac
+ 		P=/run/cheip-linux-$3
