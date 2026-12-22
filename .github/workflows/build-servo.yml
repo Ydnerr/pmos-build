@@ -325,10 +325,7 @@ jobs:
           else:
               raise SystemExit("step 'Kunci cache shell' tidak ketemu, urutan yml berubah")
           PYEOF
-          # step terakhir tadi mengedit file tanpa git, dan -3 hanya mau kalau index-nya sama
-          git add -A shell
-          git apply -3 ../build/patches/shell/servo.patch ../build/patches/shell/browser-look.patch
-          grep -n "pub fn servo" shell/src/ctl_appopts.rs; grep -n "component WebStart" shell/ui/webchrome.slint
+          grep -n "component WebStart" shell/ui/webchrome.slint
           # shell utuh yang disentuh dan difoto, dijalankan di job di-cheip
           cp ../build/tools/servo_in_cheip.rs shell/src/bin/
 

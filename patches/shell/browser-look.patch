@@ -367,7 +367,7 @@ index b4f6805..e3b6bb4 100644
              if Shell.app-id == "files": FilesApp { }
              if Shell.app-id == "store": StoreApp { }
 diff --git a/shell/ui/webchrome.slint b/shell/ui/webchrome.slint
-index 2bf8cd5..4cdb653 100644
+index 2bf8cd5..479e000 100644
 --- a/shell/ui/webchrome.slint
 +++ b/shell/ui/webchrome.slint
 @@ -17,7 +17,30 @@ component BarButton inherits Rectangle {
@@ -464,7 +464,7 @@ index 2bf8cd5..4cdb653 100644
 +export component WebStart inherits Rectangle {
 +    background: Theme.surface;
 +    TouchArea { }
-+    property <length> side: min(parent.width, 520px);
++    property <length> side: min(root.width, 520px);
 +    property <length> cell: (root.side - 32px) / 4;
 +    // two rows of sites, or what a phone on its side has room for
 +    property <int> rows: min(ceil(min(8, WebG.sites.length) / 4), max(0, floor((root.height - 184px) / 100px)));

@@ -19,6 +19,12 @@ depends="
 	wayland-libs-cursor
 	wayland-libs-egl
 	"
+# what it is linked with: abuild finds the packages for it by the libraries
+makedepends="
+	fontconfig-dev
+	freetype-dev
+	zlib-dev
+	"
 options="!check !strip" # tested before it gets here, in the same workflow
 source="cheip-servo"
 

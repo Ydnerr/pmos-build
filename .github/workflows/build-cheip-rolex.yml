@@ -71,6 +71,12 @@ on:
         type: choice
         options: ["true", "false"]
         default: "true"
+      servo:
+        description: "Shell dengan browser baru (beta): tampilannya, dan Servo sebagai pilihan mesin. Paket Servo sendiri tidak masuk image, ambil dari Build Servo (artifact servo-apk)"
+        required: false
+        type: choice
+        options: ["true", "false"]
+        default: "false"
 env:
   PMOS_DEVICE: qcom-msm89x7
   PMOS_PASSWORD: "147147"
@@ -1131,6 +1137,21 @@ jobs:
           ])
           PYEOF
           python3 /tmp/patch_gallery.py .
+
+      - name: Browser baru dan Servo (beta, patches/shell)
+        if: inputs.servo == 'true'
+        run: |
+          # Paling akhir, karena servo.patch dibuat di atas semua patch lain. Step di atas mengedit file
+          # tanpa git, dan "git apply -3" hanya mau kalau index-nya sama dengan file-nya.
+          # servo: mesin halaman Servo sebagai pilihan di opsi browser (packages/cheip-servo).
+          # browser-look: bar, halaman tab baru, kartu tab dan menunya. Berlaku untuk WebKit juga.
+          git add -A shell
+          git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          for x in servo browser-look; do
+            git show "$GITHUB_SHA:patches/shell/$x.patch" > "/tmp/$x.patch"
+            git apply -3 "/tmp/$x.patch"
+          done
+          grep -n "pub fn servo" shell/src/ctl_appopts.rs; grep -n "component WebStart" shell/ui/webchrome.slint
 
       # Cache binary shell jadi: kunci = semua source shell SETELAH patch rolex di atas, script build,
       # fitur, daftar library sysroot (soname) dan versi rustc. Sama = build ~15 menit dilewati.
