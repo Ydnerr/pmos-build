@@ -10,7 +10,9 @@
 //! A step is a time in seconds, and one of: shot NAME, tap X Y, drag X Y X2 Y2,
 //! text WORDS, key CODE, back (as the shell sends it), size W H, hide, show,
 //! opened N, closed N, away N (how often the shell has heard of a window
-//! opening, closing, or asking to be put away: stops when it differs).
+//! opening, closing, or asking to be put away: stops when it differs), and
+//! player (the app is on the session bus as a music player, as the player card
+//! of the shell needs it; what it plays is written down when it says so).
 use super::*;
 
 #[test]
@@ -35,6 +37,21 @@ fn real_app() {
     let app = format!("linux.{}", var("CHEIP_APP"));
     crate::ctl_wl::start_app(&app, &var("CHEIP_APP"), &wl.socket);
     let group = crate::ctl_wl::app_pids().into_iter().find(|(a, _)| *a == app).map(|(_, g)| g as i32).expect("the app does not start");
+
+    // what the player card would hear of it (ctl_mpris)
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    if let Some(bus) = crate::mpris::session_bus() {
+        let heard = heard.clone();
+        std::thread::spawn(move || {
+            let end = crate::mpris::watch(&bus, crate::ctl_mpris::app_of, |n| {
+                if let crate::mpris::News::Player(p) = n {
+                    eprintln!("player: {p:?}");
+                    heard.lock().unwrap().push(p.app);
+                }
+            });
+            eprintln!("player: {end:?}");
+        });
+    }
 
     let began = Instant::now();
     let say = |what: String| eprintln!("{:6.1} s  {what}", began.elapsed().as_secs_f64());
@@ -108,6 +125,7 @@ fn real_app() {
             ["opened", count] => assert_eq!(opened, n(count) as i32, "windows the shell heard of"),
             ["closed", count] => assert_eq!(closed, n(count) as i32, "windows the shell heard closing"),
             ["away", count] => assert_eq!(away, n(count) as i32, "times a window asked to be put away"),
+            ["player"] => assert!(heard.lock().unwrap().contains(&app), "no player of {app} on the bus"),
             other => panic!("no such step: {other:?}"),
         }
     }
