@@ -1,0 +1,118 @@
+A choice of search engine in the browser
+
+What is typed in the address field and is not an address was always looked up with
+DuckDuckGo. It is blocked in Indonesia (the connection is cut), so on a phone there
+every search ended on an error page, with both page engines. Settings > Browser has a
+choice now: DuckDuckGo as before, Google or Bing.
+
+The shell makes the address of the search and gives that to the page engine. With
+DuckDuckGo nothing changes: the engines do it on their own, with the light page when
+Lite is on.
+
+It goes on top of browser-look.patch, and is the same with WebKit and with Servo.
+
+diff --git a/shell/src/ctl_appopts.rs b/shell/src/ctl_appopts.rs
+index 1b04c3b..f8b4ed6 100644
+--- a/shell/src/ctl_appopts.rs
++++ b/shell/src/ctl_appopts.rs
+@@ -61,13 +61,14 @@ fn options(ui: &AppWindow, id: &str) -> Vec<OptRow> {
+         "browser" => {
+             let mut v = vec![
+                 switch("lite", "Lite mode", "No ads or trackers, pages open faster", ui.global::<crate::WebG>().get_lite()),
++                choice("web_search", "Search engine", "For what you type that is not an address", &SEARCH.map(|s| s.0), search() as i32),
+                 switch("web_gpu", "Faster scrolling (GPU)", "Pages drawn by the graphics chip. If pages look wrong, turn it off", web_gpu_file().map(|f| std::fs::read_to_string(f).map(|v| v.trim() != "0").unwrap_or(true)).unwrap_or(true)),
+                 switch("web_lowres", "Faster pages", "Pages drawn at half the resolution: much less work for the processor, softer text", std::fs::read_to_string(web_file("lowres").unwrap_or_default()).map(|v| v.trim() == "1").unwrap_or(false)),
+                 action("clear_history", "Clear history", "Forget every visited page"),
+             ];
+             if servo().is_some() {
+                 // it draws with the graphics chip or not at all
+-                v.remove(1);
++                v.retain(|o| o.key != "web_gpu");
+             }
+             if std::path::Path::new(SERVO).exists() {
+                 v.push(choice("web_engine", "Page engine", "Servo is new: some sites look wrong in it, and videos do not play", &["WebKit", "Servo"], servo().is_some() as i32));
+@@ -260,7 +261,7 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
+                 save("cal_remind", i.to_string());
+                 ui.global::<crate::Cal>().set_default_remind(i);
+             }
+-            "clock_snooze" | "mail_count" | "mail_check" => save(key.as_str(), i.to_string()),
++            "clock_snooze" | "mail_count" | "mail_check" | "web_search" => save(key.as_str(), i.to_string()),
+             "web_engine" => {
+                 if let Some(f) = web_file("engine") {
+                     let _ = std::fs::create_dir_all(f.parent().unwrap_or(std::path::Path::new("/tmp")));
+@@ -373,6 +374,17 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
+     });
+ }
+ 
++/// Where the browser looks up the words typed in its bar: the name and the
++/// address before the words. DuckDuckGo is what both page engines do on their
++/// own, with its light page when Lite is on. It is blocked in some countries
++/// (Indonesia, China), where every search ended on an error page
++pub const SEARCH: [(&str, &str); 3] = [("DuckDuckGo", ""), ("Google", "https://www.google.com/search?q="), ("Bing", "https://www.bing.com/search?q=")];
++
++/// The one that was chosen, by its place in that list
++pub fn search() -> usize {
++    num("web_search", 0) as usize
++}
++
+ /// The browser with Servo in place of WebKit (package cheip-servo)
+ const SERVO: &str = "/usr/lib/cheip-servo/cheip-servo";
+ 
+diff --git a/shell/src/ctl_browser.rs b/shell/src/ctl_browser.rs
+index e8de283..de99259 100644
+--- a/shell/src/ctl_browser.rs
++++ b/shell/src/ctl_browser.rs
+@@ -235,6 +235,35 @@ fn host_of(url: &str) -> String {
+     h.strip_prefix("www.").unwrap_or(h).to_string()
+ }
+ 
++/// What goes to the engine for what was typed: words become a search, an
++/// address stays as it is (the engines tell them apart in the same way)
++fn address(typed: &str, search: usize) -> String {
++    let t = typed.trim();
++    let page = crate::ctl_appopts::SEARCH.get(search).map_or("", |s| s.1);
++    let is_address = t.contains("://") || t.starts_with("about:") || (t.contains('.') && !t.contains(char::is_whitespace));
++    if t.is_empty() || page.is_empty() || is_address {
++        return typed.to_string();
++    }
++    format!("{page}{}", percent_encoding::utf8_percent_encode(t, percent_encoding::NON_ALPHANUMERIC))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::address;
++
++    #[test]
++    fn words_are_looked_up_where_it_was_chosen() {
++        // the engine's own search
++        assert_eq!(address("nasi goreng", 0), "nasi goreng");
++        assert_eq!(address("nasi goreng", 1), "https://www.google.com/search?q=nasi%20goreng");
++        assert_eq!(address(" 1 + 1.5 ", 2), "https://www.bing.com/search?q=1%20%2B%201%2E5");
++        // addresses, and nothing at all
++        for typed in ["servo.org", "https://a.b/c d", "about:blank", ""] {
++            assert_eq!(address(typed, 1), typed);
++        }
++    }
++}
++
+ fn send(v: Value) {
+     let mut g = CONN.lock().unwrap_or_else(|e| e.into_inner());
+     if let Some(c) = g.as_mut() {
+@@ -509,7 +538,7 @@ pub fn wire(ui: &AppWindow) {
+         }
+     }
+     let g = ui.global::<WebG>();
+-    g.on_go(|t| send(json!({ "go": t.as_str() })));
++    g.on_go(|t| send(json!({ "go": address(&t, crate::ctl_appopts::search()) })));
+     g.on_back(|| send(json!({ "back": 1 })));
+     g.on_forward(|| send(json!({ "forward": 1 })));
+     g.on_reload(|| send(json!({ "reload": 1 })));
+@@ -596,7 +625,7 @@ pub fn wire(ui: &AppWindow) {
+             let t = g.get_selection().to_string();
+             g.set_selection("".into());
+             send(serde_json::json!({ "unselect": 1 }));
+-            send(serde_json::json!({ "new_tab": t }));
++            send(serde_json::json!({ "new_tab": address(&t, crate::ctl_appopts::search()) }));
+         }
+     });
+     g.on_choose(|i| {

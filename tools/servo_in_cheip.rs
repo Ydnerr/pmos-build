@@ -566,9 +566,13 @@ fn main() {
     p.until(5.0, |ui| ui.global::<WebG>().get_blank());
     p.shot("9-site-start");
 
-    // ---- which engine ----
+    // ---- where words are looked up, and which engine ----
     ui.global::<AppOpts>().invoke_show("browser".into());
     p.shot("9-options");
+    ui.global::<AppOpts>().invoke_pick("web_search".into(), 1);
+    web.invoke_go("nasi goreng".into());
+    let there = p.until(20.0, |ui| ui.global::<WebG>().get_url().starts_with("https://www.google.com/search?q=nasi%20goreng"));
+    p.check(&format!("words go to the search engine that was chosen: {:?}", web.get_url()), there);
     ui.global::<AppOpts>().invoke_pick("web_engine".into(), 0);
     let chosen = std::fs::read_to_string(data.join("engine")).unwrap_or_default();
     let ended = p.until(8.0, |_| engine().is_none());
