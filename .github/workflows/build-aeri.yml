@@ -1,0 +1,244 @@
+name: Build Aeri (YouTube Music) untuk Cheip OS
+
+# Paket Alpine/musl aarch64 dari Aeri (packages/ytm-rs), dibuild di mesin ARM dalam Alpine edge
+# lalu dijalankan di layar seukuran HP. Hasil: artifact aeri-apk (paket, kunci publiknya, script
+# pasang) dan aeri-shots (screenshot dan log).
+# Di push/manual juga: shell Cheip dengan semua patch dites, dan Aeri dijalankan di dalam
+# compositor Cheip yang asli (artifact aeri-di-cheip).
+# Dipanggil juga oleh build-cheip-rolex.yml (input aeri), waktu itu hanya paketnya yang dibuat.
+on:
+  push:
+    branches: [aeri]
+    paths:
+      - "packages/ytm-rs/**"
+      - "patches/shell/**"
+      - "tools/aeri*"
+      - ".github/workflows/build-aeri.yml"
+      - ".github/workflows/build-cheip-rolex.yml"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      hanya_paket:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Paket
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Paket dari build sebelumnya (resep sama)
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: aeri-out
+          key: aeri-apk-${{ hashFiles('packages/ytm-rs/**') }}
+
+      - name: Paket itu masih cocok dengan Alpine edge hari ini?
+        id: lama
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: |
+          # Edge berubah tiap hari: begitu satu library ganti soname, paket lama tidak bisa
+          # dipasang lagi dan harus dibuild ulang.
+          if docker run --rm -v "$PWD/aeri-out:/a:ro" alpine:edge sh -c 'apk upgrade -q && apk add --simulate --allow-untrusted /a/ytm-rs-[0-9]*.apk'; then
+            echo "pakai=ya" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::paket Aeri lama tidak cocok lagi dengan Alpine edge, dibuild ulang"
+          fi
+
+      - name: Source Aeri (commit di APKBUILD)
+        if: steps.lama.outputs.pakai != 'ya'
+        run: |
+          C=$(sed -n 's/^_commit=//p' packages/ytm-rs/APKBUILD)
+          git init -q aeri-src
+          git -C aeri-src fetch -q --depth=1 https://github.com/Ydnerr/ytm-rs.git "$C"
+          git -C aeri-src log -1 --format='Aeri %H %cd %s' FETCH_HEAD
+          git -C aeri-src archive --prefix="ytm-rs-$C/" -o "$PWD/packages/ytm-rs/ytm-rs-$C.tar.gz" FETCH_HEAD
+
+      - name: Build paket (Alpine edge, Cortex-A53)
+        if: steps.lama.outputs.pakai != 'ya'
+        run: |
+          rm -rf aeri-out; mkdir aeri-out
+          docker run --rm -v "$PWD:/w" alpine:edge sh -euc '
+            apk upgrade -q
+            apk add -q alpine-sdk
+            git config --global --add safe.directory "*"
+            # kunci sekali pakai, bagian privatnya hilang bersama container ini
+            PACKAGER="Aeri CI <aeri@pmos-build>" abuild-keygen -an
+            cp /root/.abuild/*.rsa.pub /etc/apk/keys/
+            cd /w/packages/ytm-rs
+            abuild -F checksum
+            # Redmi 4A = Cortex-A53, sama dengan shell-nya
+            AERI_RUSTFLAGS="-C target-cpu=cortex-a53" REPODEST=/w/aeri-repo abuild -F -r
+            cp /w/aeri-repo/packages/aarch64/ytm-rs-[0-9]*.apk /root/.abuild/*.rsa.pub /w/aeri-out/
+          '
+          sudo chown -R "$USER" aeri-out
+          ls -l aeri-out
+
+      - name: Coba jalan di layar 720x1224 (skala 2, tanpa GPU)
+        run: |
+          mkdir -p aeri-shots
+          docker run --rm -v "$PWD:/w" alpine:edge sh -uc '
+            apk upgrade -q
+            apk add -q --allow-untrusted /w/aeri-out/ytm-rs-[0-9]*.apk || exit 1
+            apk add -q weston weston-shell-kiosk weston-backend-headless mesa-dri-gallium dbus font-dejavu || exit 1
+            export XDG_RUNTIME_DIR=/tmp/run; mkdir -m 700 $XDG_RUNTIME_DIR
+            weston --backend=headless --renderer=pixman --width=720 --height=1224 --scale=2 --shell=kiosk --socket=aeri --idle-time=0 > /w/aeri-shots/weston.log 2>&1 &
+            sleep 3
+            export WAYLAND_DISPLAY=aeri XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1
+            export YTM_MUTE=1 YTM_SCRIPT_DIR=/w/aeri-shots RUST_LOG=info
+            coba() { # nama, lama, lalu VAR=nilai
+              n=$1; t=$2; shift 2
+              env YTM_DATA_DIR=/tmp/$n "$@" timeout "$t" dbus-run-session -- ytm-rs > /w/aeri-shots/$n.log 2>&1
+              echo "$n: keluar $?"
+              find /tmp/$n -name "*.log" -exec sh -c "cat \"\$1\" >> /w/aeri-shots/$n.log" _ {} \;
+            }
+            # empat tab di bawah: Home, Explore, Library, Settings
+            coba tab 90 YTM_SCRIPT="25:s:home;26:c:135,590;40:s:explore;41:c:225,590;45:s:library;46:c:315,590;50:s:settings;52:q"
+            coba cari 60 YTM_SEARCH="tulus" YTM_SCRIPT="25:s:cari;27:q"
+            coba putar 90 YTM_SMOKE="tulus" YTM_NOWPLAYING=1 YTM_SCRIPT="50:s:putar;52:q"
+          '
+          sudo chown -R "$USER" aeri-shots; ls -l aeri-shots
+          # halaman depan saja tidak tergambar: paketnya tidak layak dipasang
+          S=$(stat -c %s aeri-shots/home.png 2>/dev/null || echo 0)
+          [ "$S" -gt 10000 ] || { tail -n 60 aeri-shots/tab.log; echo "::error::Aeri tidak menggambar apa-apa ($S byte)"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aeri-shots
+          path: aeri-shots
+          if-no-files-found: ignore
+
+      - name: Simpan paket untuk build berikutnya
+        if: steps.lama.outputs.pakai != 'ya' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: aeri-out
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Script pasang ikut di artifact
+        run: cp tools/aeri-cheip.sh aeri-out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aeri-apk
+          path: aeri-out
+          if-no-files-found: error
+
+  shell:
+    name: Shell Cheip dengan semua patch
+    if: ${{ !inputs.hanya_paket }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: build
+
+      - uses: actions/checkout@v4
+        with:
+          repository: cheipstudio-cmyk/cheip-os
+          path: cheip
+
+      - name: Source yang sama dengan shell HP
+        working-directory: cheip
+        env:
+          CHEIP_ARCH: aarch64
+          CHEIP_FEATURES: device-skia
+        run: |
+          # Step yang mengedit source di build-cheip-rolex.yml dijalankan dari yml-nya sendiri, jadi
+          # yang dites di sini selalu sama dengan yang dibuild untuk HP.
+          python3 -c 'import yaml' 2>/dev/null || pip3 install --quiet --break-system-packages pyyaml
+          python3 - <<'PYEOF'
+          import os, subprocess, yaml
+          wf = yaml.safe_load(open("../build/.github/workflows/build-cheip-rolex.yml"))
+          steps = wf["jobs"]["shell-aarch64"]["steps"]
+          for s in steps:
+              name = s.get("name", "")
+              if name.startswith("Kunci cache shell"):
+                  break
+              if "run" not in s or name.startswith(("Siapkan paket apt", "Sysroot Alpine")):
+                  continue
+              print("==", name, flush=True)
+              subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", s["run"]], check=True)
+          else:
+              raise SystemExit("step 'Kunci cache shell' tidak ketemu, urutan yml berubah")
+          PYEOF
+          grep -n "linux_app_goes_on" shell/src/wl.rs
+          # Aeri di dalam compositor, dijalankan di job berikutnya
+          cp ../build/tools/aeri_in_cheip.rs shell/src/wl_aeri_test.rs
+          printf '\n#[cfg(test)]\n#[path = "wl_aeri_test.rs"]\nmod aeri_test;\n' >> shell/src/wl.rs
+
+      - name: Tes (Alpine edge, aarch64)
+        run: |
+          mkdir -p tes
+          docker run --rm -v "$PWD:/w" -w /w/cheip/shell alpine:edge sh -euc '
+            apk upgrade -q
+            apk add -q build-base cargo clang pkgconf python3 gstreamer-dev gst-plugins-base-dev fontconfig-dev libxkbcommon-dev eudev-dev libinput-dev mesa-dev libdrm-dev
+            F="--no-default-features --features screens --lib"
+            cargo test $F --no-run --message-format=json > /tmp/build.json
+            python3 -c "
+          import json
+          for l in open(\"/tmp/build.json\"):
+              m = json.loads(l)
+              if m.get(\"reason\") == \"compiler-artifact\" and m[\"profile\"][\"test\"] and m.get(\"executable\"):
+                  print(m[\"executable\"])
+          " | tail -n 1 > /tmp/bin
+            cp "$(cat /tmp/bin)" /w/tes/cheip-shell-test
+            # compositor dulu, ini yang diubah patch android-windows dan aeri
+            /w/tes/cheip-shell-test wl:: --nocapture
+            cargo test $F
+          '
+          sudo chown -R "$USER" tes; ls -l tes
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cheip-shell-test
+          path: tes
+          retention-days: 3
+
+  di-cheip:
+    name: Aeri di dalam compositor Cheip
+    needs: [apk, shell]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aeri-apk
+          path: aeri-out
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cheip-shell-test
+          path: tes
+
+      - name: Buka, pindah tab, login, sembunyikan, tampilkan lagi
+        run: |
+          mkdir -p shots; chmod +x tes/cheip-shell-test
+          docker run --rm -v "$PWD:/w" alpine:edge sh -uc '
+            apk upgrade -q
+            apk add -q --allow-untrusted /w/aeri-out/ytm-rs-[0-9]*.apk || exit 1
+            apk add -q mesa-dri-gallium dbus font-dejavu gstreamer gst-plugins-base fontconfig libxkbcommon eudev-libs libinput-libs mesa-gbm libdrm xkeyboard-config || exit 1
+            export XDG_RUNTIME_DIR=/tmp/run; mkdir -m 700 $XDG_RUNTIME_DIR
+            export LIBGL_ALWAYS_SOFTWARE=1 YTM_MUTE=1 RUST_LOG=info CHEIP_APP=ytm-rs CHEIP_SHOTS=/w/shots
+            CHEIP_STEPS="$(cat /w/tools/aeri-steps.txt | grep -v "^#" | tr "\n" ";")"; export CHEIP_STEPS
+            timeout 300 dbus-run-session -- /w/tes/cheip-shell-test real_app --ignored --nocapture > /w/shots/aeri.log 2>&1
+            r=$?; tail -n 80 /w/shots/aeri.log; exit $r
+          '
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aeri-di-cheip
+          path: shots
+          if-no-files-found: ignore

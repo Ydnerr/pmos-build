@@ -1,0 +1,10 @@
+# Langkah untuk tools/aeri_in_cheip.rs: detik, lalu apa yang dilakukan (titik layar 360x612)
+25 opened 1
+25 shot 1-home
+26 tap 315 590
+30 shot 2-settings
+31 tap 45 590
+34 hide
+38 show
+40 shot 3-balik-lagi
+41 closed 0

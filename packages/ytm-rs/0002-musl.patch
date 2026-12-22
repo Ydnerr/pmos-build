@@ -1,0 +1,57 @@
+musl: the system's yt-dlp, and no Sing
+
+The yt-dlp and the ONNX Runtime the app downloads are built for glibc.
+On Alpine and postmarketOS neither runs. yt-dlp is taken from the PATH
+there (the package depends on the system's, and on Node, which it finds by
+itself). Sing is not offered: its download would only fail at the end.
+
+Base: grapedjuice/ytm-rs 64013465633b47a5571377937e301a7be4128304
+
+diff --git a/src/sing/mod.rs b/src/sing/mod.rs
+index e5e93b512301c6f4ade363e6f69bd81f66313204..995f224972e59cf9d2d0e388c8586b12db27da94 100644
+--- a/src/sing/mod.rs
++++ b/src/sing/mod.rs
+@@ -114,7 +114,8 @@ pub fn dir() -> PathBuf {
+ 
+ /// Whether this platform can run Sing at all.
+ pub fn supported() -> bool {
+-    install::RUNTIME.is_some()
++    // The runtime it downloads is built for glibc: musl (Alpine, postmarketOS) can't load it.
++    install::RUNTIME.is_some() && !cfg!(target_env = "musl")
+ }
+ 
+ /// What the user set, read by every song's `Sing` as it plays.
+diff --git a/src/ytdlp.rs b/src/ytdlp.rs
+index 4d877b6d7b046463aba67a89ccb7f06764fca705..d7f7c7e8d65fd78881e0819c01fe7b1893829c88 100644
+--- a/src/ytdlp.rs
++++ b/src/ytdlp.rs
+@@ -606,6 +606,17 @@ fn has_runtime() -> bool {
+     std::env::split_paths(&path).any(|dir| ["node", "deno"].iter().any(|n| dir.join(exe(n)).is_file()))
+ }
+ 
++/// yt-dlp as the system has it, where the builds on GitHub don't run: they're for glibc,
++/// and Alpine and postmarketOS have musl. Their package is yt-dlp with its own Python, and
++/// the system keeps it up to date.
++fn system_ytdlp() -> Option<PathBuf> {
++    if !cfg!(target_env = "musl") {
++        return None;
++    }
++    let path = std::env::var_os("PATH")?;
++    std::env::split_paths(&path).map(|dir| dir.join(BIN)).find(|bin| bin.is_file())
++}
++
+ /// `work`, on a thread where it may block, with a flag that's set once `cancel` says what
+ /// it's for is moot, or once this is dropped: it's to end soon after.
+ async fn while_wanted<T: Send + 'static>(cancel: Cancel<'_>, work: impl FnOnce(&AtomicBool) -> T + Send + 'static) -> Result<T, tokio::task::JoinError> {
+@@ -654,7 +665,10 @@ async fn with_newer<T, F: Future<Output = (Option<SystemTime>, anyhow::Result<T>
+ /// (`Cancelled`).
+ pub async fn resolve(http: &reqwest::Client, data_dir: &Path, cookie: &str, video_id: &str, format: Format, cancel: Cancel<'_>) -> anyhow::Result<Stream> {
+     let until = Instant::now() + FETCH_WAIT;
+-    let (bin, newer) = ensure(http, data_dir, YTDLP, until, cancel).await?;
++    let (bin, newer) = match system_ytdlp() {
++        Some(bin) => (bin, None),
++        None => ensure(http, data_dir, YTDLP, until, cancel).await?,
++    };
+     // Signed in, yt-dlp can't get at the audio without solving YouTube's challenges: with
+     // Node or Deno installed, or the Node fetched for it. Until that's here, QuickJS, at
+     // about twice the time a song.
