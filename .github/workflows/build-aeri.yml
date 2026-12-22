@@ -71,12 +71,14 @@ jobs:
             git config --global --add safe.directory "*"
             # kunci sekali pakai, bagian privatnya hilang bersama container ini
             PACKAGER="Aeri CI <aeri@pmos-build>" abuild-keygen -an
-            cp /root/.abuild/*.rsa.pub /etc/apk/keys/
+            # abuild lama menyimpannya di ~/.abuild, yang baru di ~/.config/abuild
+            K=$(ls /root/.config/abuild/*.rsa.pub /root/.abuild/*.rsa.pub 2>/dev/null | head -n 1)
+            cp "$K" /etc/apk/keys/
             cd /w/packages/ytm-rs
             abuild -F checksum
             # Redmi 4A = Cortex-A53, sama dengan shell-nya
             AERI_RUSTFLAGS="-C target-cpu=cortex-a53" REPODEST=/w/aeri-repo abuild -F -r
-            cp /w/aeri-repo/packages/aarch64/ytm-rs-[0-9]*.apk /root/.abuild/*.rsa.pub /w/aeri-out/
+            cp /w/aeri-repo/packages/aarch64/ytm-rs-[0-9]*.apk "$K" /w/aeri-out/
           '
           sudo chown -R "$USER" aeri-out
           ls -l aeri-out
