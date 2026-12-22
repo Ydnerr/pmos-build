@@ -1,0 +1,100 @@
+"""Halaman kecil untuk tes browser, dari server di sini supaya tidak perlu internet.
+
+    python3 servo_halaman.py        server saja, di http://127.0.0.1:8000
+
+Dipakai servo-tes-mesin.py (shell tiruan) dan servo_in_cheip.rs (shell Cheip yang asli).
+"""
+import http.server
+import threading
+import urllib.parse
+
+PORT = 8000
+SITUS = f"http://127.0.0.1:{PORT}"
+ZIP = bytes(range(256)) * 12000  # 3 MB
+diminta = []  # (host, path, header) semua permintaan ke server
+
+
+def halaman(judul, isi, kepala=""):
+    return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
+<title>{judul}</title><link rel=icon href=/ikon.png>{kepala}
+<style>body{{font:16px/1.5 sans-serif;margin:16px}} a,button,input,select{{font-size:16px}} p{{margin:16px 0}}</style>
+<h1>{judul}</h1>{isi}"""
+
+
+KALIMAT = "Browser ini memakai mesin Servo. Kalimat berikutnya cukup panjang supaya berpindah baris beberapa kali di layar HP."
+HALAMAN = {
+    "/satu": halaman("Satu", f'<p id=teks>{KALIMAT}</p><p><a id=ke-dua href=/dua>Pergi ke halaman kedua</a></p>'
+                             '<p><a id=baru href=/dua target=_blank>Di tab baru</a></p>'
+                             '<p><a id=zip href=/berkas.zip>Ambil berkas</a></p><p><a id=apk href="/ambil?id=1">Ambil aplikasi</a></p>'),
+    "/dua": halaman("Dua", "<p>Halaman kedua.</p>"),
+    "/halaman.zip": halaman("Bukan berkas", "<p>Alamatnya .zip, isinya halaman.</p>"),
+    "/kue": halaman("Kue", "<p>Kue disimpan.</p>"),
+    "/iklan": halaman("Iklan", '<p>Ada iklan di sini.</p><div class=adsbygoogle style="height:90px;background:red"></div>'
+                               f'<script src="http://ads.doubleclick.net:{PORT}/iklan.js"></script>'),
+    "/isian": halaman("Isian", """<p><input id=kolom placeholder=Ketik></p><p><input id=berkas type=file></p>
+<p><select id=pilih><option>Satu<option>Dua<optgroup label=Lain><option>Tiga<option disabled>Empat</optgroup></select></p>
+<p><button id=penuh onclick="document.documentElement.requestFullscreen()">Layar penuh</button></p>"""),
+    "/nakal": halaman("Nakal", "<p>Membuka jendela sendiri.</p><script>window.open('/dua')</script>"),
+    "/gelap": halaman("Gelap", "<p>Halaman yang bisa gelap: teksnya terang, jadi kanvasnya harus gelap.</p>",
+                      "<style>:root{color-scheme:light dark}</style>"),
+    "/panjang": halaman("Panjang", "".join(f"<p>{i}. {KALIMAT}</p>" for i in range(1, 31))
+                        + '<p><input id=bawah placeholder="Kolom paling bawah"></p>'),
+}
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        diminta.append((self.headers.get("Host", "").split(":")[0], self.path, dict(self.headers)))
+        kepala, kode = {}, 200
+        if url.path in HALAMAN:
+            isi, jenis = HALAMAN[url.path].encode(), "text/html; charset=utf-8"
+            if url.path == "/kue":
+                kepala["Set-Cookie"] = "kue=enak; Max-Age=99999"
+        elif url.path == "/alih":
+            isi, jenis, kode = b"", "text/plain", 302
+            kepala["Location"] = "/berkas.zip"
+        elif url.path == "/berkas.zip":
+            isi, jenis = ZIP, "application/zip"
+        elif url.path == "/ambil":
+            isi, jenis = ZIP[:100000], "application/vnd.android.package-archive"
+        elif url.path == "/iklan.js":
+            isi, jenis = b"window.iklan = 1", "text/javascript"
+        elif url.path == "/ikon.png":
+            isi, jenis = IKON, "image/png"
+        else:
+            isi, jenis, kode = b"tidak ada", "text/plain", 404
+        self.send_response(kode)
+        for nama, nilai in {"Content-Type": jenis, "Content-Length": len(isi), **kepala}.items():
+            self.send_header(nama, str(nilai))
+        self.end_headers()
+        self.wfile.write(isi)
+
+
+def png(lebar, warna):
+    import struct
+    import zlib
+
+    def bagian(nama, isi):
+        return struct.pack(">I", len(isi)) + nama + isi + struct.pack(">I", zlib.crc32(nama + isi))
+    baris = b"".join(b"\0" + bytes(warna) * lebar for _ in range(lebar))
+    kepala = struct.pack(">IIBBBBB", lebar, lebar, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + bagian(b"IHDR", kepala) + bagian(b"IDAT", zlib.compress(baris)) + bagian(b"IEND", b"")
+
+
+IKON = png(32, (0, 106, 106))
+
+
+def mulai():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+if __name__ == "__main__":
+    http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Server).serve_forever()

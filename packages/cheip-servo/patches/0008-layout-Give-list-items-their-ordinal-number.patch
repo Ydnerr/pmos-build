@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: richarddd <richard.davison1@gmail.com>
 Date: Wed, 23 Dec 2026 03:15:43 +0700
-Subject: [PATCH 8/9] layout: Give list items their ordinal number.
+Subject: [PATCH] layout: Give list items their ordinal number.
 
 From servo/servo pull request 48194, not merged yet, put on 0.9.0.
 ---
@@ -13,7 +13,7 @@ From servo/servo pull request 48194, not merged yet, put on 0.9.0.
  5 files changed, 395 insertions(+), 65 deletions(-)
 
 diff --git a/components/layout/dom_traversal.rs b/components/layout/dom_traversal.rs
-index b83cd7ae..beddfcf6 100644
+index b83cd7ae8..beddfcf63 100644
 --- a/components/layout/dom_traversal.rs
 +++ b/components/layout/dom_traversal.rs
 @@ -421,7 +421,7 @@ pub(crate) fn generate_pseudo_element_content(
@@ -26,7 +26,7 @@ index b83cd7ae..beddfcf6 100644
                          },
                          ContentItem::NoOpenQuote | ContentItem::NoCloseQuote => None,
 diff --git a/components/layout/flow/construct.rs b/components/layout/flow/construct.rs
-index e0bcf1d3..881e67ac 100644
+index e0bcf1d35..881e67acf 100644
 --- a/components/layout/flow/construct.rs
 +++ b/components/layout/flow/construct.rs
 @@ -31,6 +31,7 @@ use crate::formatting_contexts::{
@@ -94,7 +94,7 @@ index e0bcf1d3..881e67ac 100644
              info,
              display_inside,
 diff --git a/components/layout/lib.rs b/components/layout/lib.rs
-index 22111d16..83f6e5d2 100644
+index 22111d166..83f6e5d29 100644
 --- a/components/layout/lib.rs
 +++ b/components/layout/lib.rs
 @@ -60,12 +60,16 @@ pub(crate) type SharedStyle = ArcRefCell<ServoArc<ComputedValues>>;
@@ -130,7 +130,7 @@ index 22111d16..83f6e5d2 100644
      }
  }
 diff --git a/components/layout/lists.rs b/components/layout/lists.rs
-index 3eaf55e1..d7e31058 100644
+index 3eaf55e12..d7e31058b 100644
 --- a/components/layout/lists.rs
 +++ b/components/layout/lists.rs
 @@ -2,11 +2,16 @@
@@ -603,7 +603,7 @@ index 3eaf55e1..d7e31058 100644
 +    }
 +}
 diff --git a/components/layout/style_ext.rs b/components/layout/style_ext.rs
-index c55b84de..8b9e3847 100644
+index c55b84de1..8b9e38476 100644
 --- a/components/layout/style_ext.rs
 +++ b/components/layout/style_ext.rs
 @@ -138,6 +138,15 @@ pub(crate) enum DisplayInside {

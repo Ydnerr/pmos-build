@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Tim van der Lippe <TimvdLippe@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 03:15:07 +0700
-Subject: [PATCH 7/9] script: Fix several issues with input content handling
+Subject: [PATCH] script: Fix several issues with input content handling
  (#50292)
 
 From servo/servo 8a2a9a3fa4e36f682822391bb13c4630bfc1b644.
@@ -12,7 +12,7 @@ From servo/servo 8a2a9a3fa4e36f682822391bb13c4630bfc1b644.
  3 files changed, 53 insertions(+), 12 deletions(-)
 
 diff --git a/components/script/dom/html/form_controls/htmlinputelement.rs b/components/script/dom/html/form_controls/htmlinputelement.rs
-index cf707750..46027eaf 100644
+index cf7077500..46027eaf5 100644
 --- a/components/script/dom/html/form_controls/htmlinputelement.rs
 +++ b/components/script/dom/html/form_controls/htmlinputelement.rs
 @@ -859,7 +859,7 @@ impl HTMLInputElement {
@@ -90,7 +90,7 @@ index cf707750..46027eaf 100644
              .input_type()
              .as_specific()
 diff --git a/components/script/dom/html/form_controls/input_type/email_input_type.rs b/components/script/dom/html/form_controls/input_type/email_input_type.rs
-index fb6ddae3..0fe7d15c 100644
+index fb6ddae3f..0fe7d15c2 100644
 --- a/components/script/dom/html/form_controls/input_type/email_input_type.rs
 +++ b/components/script/dom/html/form_controls/input_type/email_input_type.rs
 @@ -2,13 +2,16 @@
@@ -153,7 +153,7 @@ index fb6ddae3..0fe7d15c 100644
 +    }
  }
 diff --git a/components/script/event_loop/webdriver_handlers.rs b/components/script/event_loop/webdriver_handlers.rs
-index 99fbdfe1..4a1ff60a 100644
+index 99fbdfe19..4a1ff60ad 100644
 --- a/components/script/event_loop/webdriver_handlers.rs
 +++ b/components/script/event_loop/webdriver_handlers.rs
 @@ -96,6 +96,7 @@ use crate::dom::html::htmloptgroupelement::HTMLOptGroupElement;

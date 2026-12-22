@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Narfinger <Narfinger@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 03:15:06 +0700
-Subject: [PATCH 6/9] net: Fix cookiestore with large maxAge (#50855)
+Subject: [PATCH] net: Fix cookiestore with large maxAge (#50855)
 
 From servo/servo af5bd9656b7051eca08e1d8aee97e3f9ed7cbd2b.
 ---
@@ -9,7 +9,7 @@ From servo/servo af5bd9656b7051eca08e1d8aee97e3f9ed7cbd2b.
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/components/net/cookie.rs b/components/net/cookie.rs
-index 06561abb..2d490216 100644
+index 06561abb7..2d490216f 100644
 --- a/components/net/cookie.rs
 +++ b/components/net/cookie.rs
 @@ -87,7 +87,10 @@ impl ServoCookie {

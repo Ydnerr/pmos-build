@@ -97,22 +97,24 @@ impl ApplicationHandler<Wake> for App {
     }
 }
 
-/// The one browser there is at a time: whoever holds this file
-fn only_one(socket: &Path) -> std::io::Result<Option<File>> {
+/// There is one browser at a time, whoever holds the lock file. None: another
+/// one is open, and has the address now
+fn only_one(socket: &Path, address: Option<&str>) -> Result<Option<File>, Box<dyn Error>> {
     let file = File::create(socket.with_extension("lock"))?;
-    Ok(file.try_lock().is_ok().then_some(file))
-}
-
-/// Another one is open, or on its way: it gets the address
-fn hand_over(socket: &Path, address: Option<&str>) -> Result<(), Box<dyn Error>> {
     let began = Instant::now();
-    while !shell::hand_over(socket, address) {
+    loop {
+        if file.try_lock().is_ok() {
+            return Ok(Some(file));
+        }
+        if shell::hand_over(socket, address) {
+            return Ok(None);
+        }
+        // it is still on its way, or about to end: then it is our turn
         if began.elapsed() > Duration::from_secs(20) {
             return Err("the browser that is open does not answer".into());
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(50));
     }
-    Ok(())
 }
 
 /// SIGTERM is how the shell closes us. A thread takes it: Servo writes the
@@ -121,6 +123,10 @@ fn when_told_to_end(then: impl Fn() + Send + 'static) {
     // SAFETY: a set of our own. There is no other thread yet, so that all of
     // them leave these signals to the one below
     let signals = unsafe {
+        // The shell's signal reaches bubblewrap, around us, as well. It is gone
+        // first, and has asked the system to kill us at once when it goes
+        // (--die-with-parent): we want to be told instead
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
         let mut set: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut set);
         for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
@@ -142,8 +148,8 @@ fn when_told_to_end(then: impl Fn() + Send + 'static) {
 fn main() -> Result<(), Box<dyn Error>> {
     let address = std::env::args().skip(1).find(|a| !a.starts_with('-'));
     let socket = shell::path();
-    let Some(_only_one) = only_one(&socket)? else {
-        return hand_over(&socket, address.as_deref());
+    let Some(_only_one) = only_one(&socket, address.as_deref())? else {
+        return Ok(());
     };
     // Servo takes desktop GL 3.2 unless told otherwise. The Adreno 308 has no
     // such thing, and GLES 3.0 is all Servo needs
@@ -153,8 +159,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let event_loop = EventLoop::<Wake>::with_user_event().build()?;
     let proxy = event_loop.create_proxy();
-    let told = proxy.clone();
+    let (told, name) = (proxy.clone(), socket.clone());
     when_told_to_end(move || {
+        // whoever looks for a browser from now on wants the next one
+        let _ = std::fs::remove_file(&name);
         let _ = told.send_event(Wake::Quit);
     });
 

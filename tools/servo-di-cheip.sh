@@ -1,0 +1,30 @@
+#!/bin/sh
+# Shell Cheip utuh dengan Servo sebagai browsernya, tanpa HP: servo_in_cheip.rs menyentuh layarnya dan
+# memeriksa yang terjadi. Dijalankan di container alpine:edge oleh build-servo.yml, dengan repo ini di
+# /w: Servo di servo-hasil/, program tesnya di tes/. Foto dan log ke /w/servo-foto.
+set -eu
+if [ "$(id -u)" = 0 ]; then
+	apk upgrade -q
+	apk add -q bubblewrap mesa-dri-gallium mesa-egl mesa-gles dbus font-dejavu gstreamer gst-plugins-base fontconfig freetype \
+		libxkbcommon eudev-libs libinput-libs mesa-gbm libdrm xkeyboard-config libstdc++ ca-certificates python3 \
+		wayland-libs-client wayland-libs-cursor wayland-libs-egl
+	# tempatnya sama dengan di paket: dari situ shell mengenalinya
+	install -D -m 755 /w/servo-hasil/cheip-servo /usr/lib/cheip-servo/cheip-servo
+	# di rolex /dev/media itu folder, dan bubblewrap harus tahan itu
+	mkdir -p /dev/media/folder
+	# seperti shell di HP: user biasa
+	adduser -D -u 10000 cheip
+	install -d -m 700 -o cheip -g cheip /run/user /run/user/10000
+	chown cheip /w/servo-foto
+	exec su cheip -s /bin/sh -c "sh $0"
+fi
+export HOME=/home/cheip XDG_RUNTIME_DIR=/run/user/10000 LIBGL_ALWAYS_SOFTWARE=1 CHEIP_SERVO_TEST=1
+python3 /w/tools/servo_halaman.py &
+r=0
+timeout 400 dbus-run-session -- /w/tes/servo_in_cheip /w/servo-foto > /w/servo-foto/cheip.txt 2> /w/servo-foto/cheip.log || r=$?
+cp $XDG_RUNTIME_DIR/cheip-app-browser.log /w/servo-foto/cheip-servo.log || true
+cat /w/servo-foto/cheip.txt
+[ $r = 0 ] || { echo "== log shell"; tail -n 60 /w/servo-foto/cheip.log; echo "== log Servo"; tail -n 40 /w/servo-foto/cheip-servo.log || true; }
+# tanpa sandbox, tes ini tidak membuktikan apa-apa untuk HP
+grep -q "hidden from the browser" /w/servo-foto/cheip.log || { echo "::error::sandbox shell tidak jalan di mesin ini"; exit 1; }
+exit $r

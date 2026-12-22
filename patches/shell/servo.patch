@@ -1,0 +1,459 @@
+Servo as the page engine of the browser
+
+The package cheip-servo (packages/cheip-servo here) puts a program in
+/usr/lib/cheip-servo that does what Cheip Web does: it shows the page, takes
+what the bar says over cheip-web.sock and keeps the same tabs.json. WebKit
+stays the engine until "Page engine" in the browser's options says Servo, and
+the choice is there only where the package is.
+
+- The options of the browser: which engine, in the file "engine" beside "gpu"
+  and "lowres". "Faster scrolling (GPU)" goes with Servo, which has no other
+  way to draw.
+- Servo draws with GL alone, so its window gets linux-dmabuf v4 as Cheip Web's
+  does. On the CPU it would take seconds for a picture.
+- An address from another app: Cheip Web is started a second time with it, and
+  hands it over. The first of the two was not the shell's own then: out of the
+  sandbox, and never paused or closed. Servo gets the address over its line, and
+  the shell starts it as it starts every app.
+- Servo has no window of its own for the list of a <select> and for the questions
+  of a page (alert, confirm, prompt): it asks the shell, which says that it
+  can ("can"). Two sheets in webchrome.slint. WebKit draws both itself, and is
+  not told.
+
+diff --git a/shell/src/ctl_appopts.rs b/shell/src/ctl_appopts.rs
+index 5c21b53..1b04c3b 100644
+--- a/shell/src/ctl_appopts.rs
++++ b/shell/src/ctl_appopts.rs
+@@ -58,12 +58,22 @@ fn options(ui: &AppWindow, id: &str) -> Vec<OptRow> {
+             switch("notif", "Missed call notifications", "", notif_on("phone")),
+         ],
+         "messages" => vec![switch("notif", "Notifications", "New messages in the shade and on the lock screen", notif_on("messages"))],
+-        "browser" => vec![
+-            switch("lite", "Lite mode", "No ads or trackers, pages open faster", ui.global::<crate::WebG>().get_lite()),
+-            switch("web_gpu", "Faster scrolling (GPU)", "Pages drawn by the graphics chip. If pages look wrong, turn it off", web_gpu_file().map(|f| std::fs::read_to_string(f).map(|v| v.trim() != "0").unwrap_or(true)).unwrap_or(true)),
+-            switch("web_lowres", "Faster pages", "Pages drawn at half the resolution: much less work for the processor, softer text", std::fs::read_to_string(web_file("lowres").unwrap_or_default()).map(|v| v.trim() == "1").unwrap_or(false)),
+-            action("clear_history", "Clear history", "Forget every visited page"),
+-        ],
++        "browser" => {
++            let mut v = vec![
++                switch("lite", "Lite mode", "No ads or trackers, pages open faster", ui.global::<crate::WebG>().get_lite()),
++                switch("web_gpu", "Faster scrolling (GPU)", "Pages drawn by the graphics chip. If pages look wrong, turn it off", web_gpu_file().map(|f| std::fs::read_to_string(f).map(|v| v.trim() != "0").unwrap_or(true)).unwrap_or(true)),
++                switch("web_lowres", "Faster pages", "Pages drawn at half the resolution: much less work for the processor, softer text", std::fs::read_to_string(web_file("lowres").unwrap_or_default()).map(|v| v.trim() == "1").unwrap_or(false)),
++                action("clear_history", "Clear history", "Forget every visited page"),
++            ];
++            if servo().is_some() {
++                // it draws with the graphics chip or not at all
++                v.remove(1);
++            }
++            if std::path::Path::new(SERVO).exists() {
++                v.push(choice("web_engine", "Page engine", "Servo is new: some sites look wrong in it, and videos do not play", &["WebKit", "Servo"], servo().is_some() as i32));
++            }
++            v
++        }
+         "files" => vec![switch("files_hidden", "Show hidden files", "System files, to look at only: they can't be deleted or changed", pref("files_hidden").as_deref() == Some("1"))],
+         "store" => vec![
+             switch("notif", "Update notifications", "Tell me when apps can be updated", notif_on("store")),
+@@ -251,6 +261,15 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
+                 ui.global::<crate::Cal>().set_default_remind(i);
+             }
+             "clock_snooze" | "mail_count" | "mail_check" => save(key.as_str(), i.to_string()),
++            "web_engine" => {
++                if let Some(f) = web_file("engine") {
++                    let _ = std::fs::create_dir_all(f.parent().unwrap_or(std::path::Path::new("/tmp")));
++                    let _ = std::fs::write(&f, if i == 1 { "servo" } else { "webkit" });
++                }
++                #[cfg(feature = "native")]
++                crate::ctl_wl::kill_app("browser");
++                controller::toast(&ui, "Applied the next time the browser opens");
++            }
+             "notes_sort" => {
+                 save("notes_sort", i.to_string());
+                 crate::controller::notes_resort(&ui);
+@@ -354,7 +373,16 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
+     });
+ }
+ 
+-/// Cheip Web's option files (gpu, lowres) in its data folder
++/// The browser with Servo in place of WebKit (package cheip-servo)
++const SERVO: &str = "/usr/lib/cheip-servo/cheip-servo";
++
++/// The program of that engine, where it is installed and chosen
++pub fn servo() -> Option<&'static str> {
++    let chosen = std::fs::read_to_string(web_file("engine")?).is_ok_and(|v| v.trim() == "servo");
++    (chosen && std::path::Path::new(SERVO).exists()).then_some(SERVO)
++}
++
++/// Cheip Web's option files (gpu, lowres, engine) in its data folder
+ fn web_file(name: &str) -> Option<std::path::PathBuf> {
+     web_gpu_file().map(|f| f.with_file_name(name))
+ }
+diff --git a/shell/src/ctl_browser.rs b/shell/src/ctl_browser.rs
+index 5bf5731..bae0095 100644
+--- a/shell/src/ctl_browser.rs
++++ b/shell/src/ctl_browser.rs
+@@ -7,15 +7,19 @@ use std::os::unix::net::UnixStream;
+ use std::sync::Mutex;
+ 
+ use serde_json::{json, Value};
+-use slint::{ComponentHandle, ModelRc, VecModel};
++use slint::{ComponentHandle, Model, ModelRc, VecModel};
+ 
+-use crate::{controller, AppWindow, WebG, WebTab};
++use crate::{controller, AppWindow, WebChoice, WebG, WebTab};
+ 
+ static CONN: Mutex<Option<UnixStream>> = Mutex::new(None);
+ static CONNECTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ static HISTORY: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+ /// a command given before the engine was up (the first address typed)
+ static QUEUED: Mutex<Vec<Value>> = Mutex::new(Vec::new());
++/// what the page is waiting for: the engine's numbers for the open list and
++/// for the question
++static CHOICE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
++static QUESTION: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+ 
+ fn sock() -> String {
+     format!("{}/cheip-web.sock", std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into()))
+@@ -122,6 +126,11 @@ pub fn wake() {
+     send(serde_json::json!({ "wake": 1 }));
+ }
+ 
++/// A page in a new tab, also when the engine is still starting
++pub fn open(url: &str) {
++    send(json!({ "new_tab": url }));
++}
++
+ pub fn connect() {
+     if CONN.lock().map(|c| c.is_some()).unwrap_or(false) || CONNECTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+         return;
+@@ -143,6 +152,10 @@ pub fn connect() {
+         {
+             let mut w = s.try_clone().ok();
+             if let Some(w) = w.as_mut() {
++                // lists and questions of a page: only Servo asks for them
++                if crate::ctl_appopts::servo().is_some() {
++                    let _ = w.write_all(format!("{}\n", json!({ "can": ["choose", "dialog"] })).as_bytes());
++                }
+                 for v in QUEUED.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+                     let _ = w.write_all(format!("{v}\n").as_bytes());
+                 }
+@@ -166,6 +179,24 @@ pub fn connect() {
+                     }
+                 });
+             }
++            if let Some(c) = v.get("choose").cloned() {
++                let _ = slint::invoke_from_event_loop(move || {
++                    if let Some(ui) = controller::ui_handle() {
++                        show_choices(&ui, &c);
++                    }
++                });
++            }
++            if let Some(d) = v.get("dialog").cloned() {
++                let _ = slint::invoke_from_event_loop(move || {
++                    let Some(ui) = controller::ui_handle() else { return };
++                    QUESTION.store(d["id"].as_i64().unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
++                    let g = ui.global::<WebG>();
++                    g.set_ask_site(field(&d, "site").into());
++                    g.set_ask_text(field(&d, "text").into());
++                    g.set_ask_value(field(&d, "value").into());
++                    g.set_ask(field(&d, "kind").into());
++                });
++            }
+             // a site wants files (upload): the Cheip OS picker, the answer
+             // goes back to the page
+             if let Some(pk) = v.get("pick").cloned() {
+@@ -222,9 +253,45 @@ pub fn connect() {
+             }
+         }
+         *CONN.lock().unwrap_or_else(|e| e.into_inner()) = None;
++        // the engine is gone, and what its page was waiting for with it
++        let _ = slint::invoke_from_event_loop(|| {
++            if let Some(ui) = controller::ui_handle() {
++                let g = ui.global::<WebG>();
++                g.set_choosing(false);
++                g.set_ask("".into());
++            }
++        });
+     });
+ }
+ 
++/// The list of a <select>, or the word that the page has taken it away
++fn show_choices(ui: &AppWindow, c: &Value) {
++    let id = c["id"].as_i64().unwrap_or(0);
++    let g = ui.global::<WebG>();
++    if c.get("gone").is_some() {
++        if CHOICE.load(std::sync::atomic::Ordering::Relaxed) == id {
++            g.set_choosing(false);
++        }
++        return;
++    }
++    CHOICE.store(id, std::sync::atomic::Ordering::Relaxed);
++    let is = |o: &Value, k: &str| o.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
++    let rows: Vec<WebChoice> = c["options"]
++        .as_array()
++        .map(|a| a.iter().map(|o| WebChoice { label: field(o, "label").into(), group: field(o, "group").into(), on: is(o, "on"), off: is(o, "off") }).collect())
++        .unwrap_or_default();
++    g.set_choices(ModelRc::new(VecModel::from(rows)));
++    g.set_choices_many(is(c, "multiple"));
++    g.set_choosing(true);
++}
++
++/// What was chosen, by its place in the list. None: nothing changes
++fn chosen(ui: &AppWindow, options: Option<Vec<usize>>) {
++    ui.global::<WebG>().set_choosing(false);
++    let id = CHOICE.load(std::sync::atomic::Ordering::Relaxed);
++    send(json!({ "chosen": { "id": id, "options": options } }));
++}
++
+ fn apply(ui: &AppWindow, st: &Value) {
+     let g = ui.global::<WebG>();
+     let s = |k: &str| st.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+@@ -387,6 +454,31 @@ pub fn wire(ui: &AppWindow) {
+             send(serde_json::json!({ "new_tab": t }));
+         }
+     });
++    g.on_choose(|i| {
++        let Some(ui) = controller::ui_handle() else { return };
++        let g = ui.global::<WebG>();
++        if !g.get_choices_many() {
++            return chosen(&ui, Some(vec![i as usize]));
++        }
++        let list = g.get_choices();
++        if let Some(mut c) = list.row_data(i as usize) {
++            c.on = !c.on;
++            list.set_row_data(i as usize, c);
++        }
++    });
++    g.on_choices_done(|yes| {
++        let Some(ui) = controller::ui_handle() else { return };
++        let list = ui.global::<WebG>().get_choices();
++        let on = list.iter().enumerate().filter(|(_, c)| c.on).map(|(i, _)| i).collect();
++        chosen(&ui, yes.then_some(on));
++    });
++    g.on_answer(|yes, value| {
++        if let Some(ui) = controller::ui_handle() {
++            ui.global::<WebG>().set_ask("".into());
++        }
++        let id = QUESTION.load(std::sync::atomic::Ordering::Relaxed);
++        send(json!({ "answered": { "id": id, "ok": yes, "value": value.as_str() } }));
++    });
+     g.on_sel_clear(|| {
+         send(serde_json::json!({ "unselect": 1 }));
+         if let Some(ui) = controller::ui_handle() {
+diff --git a/shell/src/ctl_wl.rs b/shell/src/ctl_wl.rs
+index 2d6fa97..02bb09c 100644
+--- a/shell/src/ctl_wl.rs
++++ b/shell/src/ctl_wl.rs
+@@ -102,6 +102,11 @@ fn presented() {
+ }
+ 
+ fn program(app: &str) -> Option<&'static str> {
++    if app == "browser" {
++        if let Some(servo) = crate::ctl_appopts::servo() {
++            return Some(servo);
++        }
++    }
+     if packaged(app) && (!packaged_on() || FAILED.lock().map(|f| f.iter().any(|x| x == app)).unwrap_or(true)) {
+         return None;
+     }
+@@ -205,6 +210,12 @@ static ANDROID_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
+ /// Open a web page in the browser: Cheip Web is one instance, a second
+ /// start hands the address to the open window
+ pub fn open_url(ui: &AppWindow, url: &str) {
++    // Servo: started by the shell as every app is, in its sandbox, and the
++    // address goes over its line
++    if crate::ctl_appopts::servo().is_some() {
++        crate::ctl_browser::open(url);
++        return show_browser(ui);
++    }
+     let Some(prog) = program("browser") else { return };
+     let socket = WL.with(|w| w.borrow().handle.as_ref().map(|h| h.socket.clone()));
+     let Some(socket) = socket else { return };
+@@ -224,6 +235,10 @@ pub fn open_url(ui: &AppWindow, url: &str) {
+         WL.with(|w| w.borrow_mut().pending = Some("browser".into()));
+     }
+     crate::ctl_browser::connect();
++    show_browser(ui);
++}
++
++fn show_browser(ui: &AppWindow) {
+     let g = ui.global::<Shell>();
+     let w = ui.window().size().to_logical(ui.window().scale_factor());
+     g.invoke_open_app("browser".into(), w.width / 2.0 - 28.0, 60.0, 56.0);
+diff --git a/shell/src/wl.rs b/shell/src/wl.rs
+index d1bb681..4fc1d79 100644
+--- a/shell/src/wl.rs
++++ b/shell/src/wl.rs
+@@ -1629,11 +1629,11 @@ fn peer_pid(stream: &std::os::unix::net::UnixStream) -> i32 {
+     if r == 0 { cred.pid.max(0) } else { 0 }
+ }
+ 
+-/// Cheip Web (python3 running cheip-web), or Aeri: its whole window is GL,
+-/// which is too slow on the CPU
++/// Cheip Web (python3 running cheip-web, or Servo), or Aeri: its whole window is
++/// GL, which is too slow on the CPU
+ fn draws_on_gpu(pid: i32) -> bool {
+     let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+-    String::from_utf8_lossy(&cmd).contains("cheip-web") || cmd.starts_with(b"/usr/lib/ytm-rs/")
++    String::from_utf8_lossy(&cmd).contains("cheip-web") || cmd.starts_with(b"/usr/lib/cheip-servo/") || cmd.starts_with(b"/usr/lib/ytm-rs/")
+ }
+ 
+ /// linux-dmabuf for the apps. Mesa's EGL on Wayland finds the GPU through
+diff --git a/shell/ui/data.slint b/shell/ui/data.slint
+index bd048ca..e59c9a9 100644
+--- a/shell/ui/data.slint
++++ b/shell/ui/data.slint
+@@ -828,6 +828,8 @@ export global Radio {
+ }
+ 
+ export struct WebTab { title: string, url: string, host: string }
++// one line of a list on a page: `off` cannot be chosen
++export struct WebChoice { label: string, group: string, on: bool, off: bool }
+ // Cheip Web: the native bar, tabs and menu over the page engine
+ export global WebG {
+     // a page (a video) asked for the whole screen: no bars
+@@ -872,6 +874,19 @@ export global WebG {
+     callback sel-all();
+     callback sel-search();
+     callback sel-clear();
++    // Servo has no windows of its own for these two (WebKit draws them itself):
++    // the list of a <select>
++    in-out property <bool> choosing: false;
++    in property <[WebChoice]> choices;
++    in property <bool> choices-many: false;
++    callback choose(int);
++    callback choices-done(bool);
++    // and a question of the page: "alert", "confirm" or "prompt"
++    in-out property <string> ask: "";
++    in property <string> ask-site: "";
++    in property <string> ask-text: "";
++    in property <string> ask-value: "";
++    callback answer(bool, string);
+ }
+ 
+ export global Web {
+diff --git a/shell/ui/main.slint b/shell/ui/main.slint
+index 6c26bb5..2ba5548 100644
+--- a/shell/ui/main.slint
++++ b/shell/ui/main.slint
+@@ -9,7 +9,7 @@ import { FilesApp } from "files.slint";
+ import { StoreApp } from "store.slint";
+ import { AppOptsPage } from "appopts.slint";
+ import { DetoxApp, DetoxHome } from "detox.slint";
+-import { WebBar, WebTop, WebAddress, WebTabs, WebMenu, WebHomeSheet, WebSelBar } from "webchrome.slint";
++import { WebBar, WebTop, WebAddress, WebTabs, WebMenu, WebHomeSheet, WebSelBar, WebChoose, WebAsk } from "webchrome.slint";
+ import { TwentyApp, TowerApp } from "games.slint";
+ import { WeatherApp } from "weather.slint";
+ import { MailApp } from "mail.slint";
+@@ -349,6 +349,8 @@ export component AppWindow inherits Window {
+             if Shell.app-id == "browser" && WebG.editing: WebAddress { width: parent.width; height: parent.height; }
+             if Shell.app-id == "browser" && WebG.menu-open: WebMenu { width: parent.width; height: parent.height; }
+             if Shell.app-id == "browser" && WebG.home-sheet: WebHomeSheet { width: parent.width; height: parent.height; }
++            if Shell.app-id == "browser" && WebG.choosing: WebChoose { width: parent.width; height: parent.height; }
++            if Shell.app-id == "browser" && WebG.ask != "": WebAsk { width: parent.width; height: parent.height; }
+             if Shell.app-id == "files": FilesApp { }
+             if Shell.app-id == "store": StoreApp { }
+             if Shell.app-id == "detox": DetoxApp { }
+@@ -453,6 +455,8 @@ export component AppWindow inherits Window {
+                 if (Files.view == "folder" && Files.can-up) { Files.up(); return; }
+                 if (Files.view != "home") { Files.open-home(); return; }
+             }
++            if (Shell.app-id == "browser" && WebG.ask != "") { WebG.answer(false, ""); return; }
++            if (Shell.app-id == "browser" && WebG.choosing) { WebG.choices-done(false); return; }
+             if (Shell.app-id == "browser" && WebG.can-back && !(WebG.editing || WebG.tabs-open || WebG.menu-open)) { WebG.back(); return; }
+             if (Shell.app-id == "messages" && (Msg.sel-threads > 0 || Msg.sel-msgs > 0)) { Msg.clear-selection(); return; }
+             if (Shell.app-id == "messages" && Msg.open-number != "") { Msg.close-thread(); return; }
+diff --git a/shell/ui/webchrome.slint b/shell/ui/webchrome.slint
+index 64d183a..2bf8cd5 100644
+--- a/shell/ui/webchrome.slint
++++ b/shell/ui/webchrome.slint
+@@ -3,6 +3,7 @@
+ // shell's own: the bar at the bottom (one thumb away), the address field
+ // with the shell keyboard and suggestions, the tabs, the menu
+ import { Theme } from "theme.slint";
++import { ListView } from "std-widgets.slint";
+ import { WebG, WebTab, Shell, AppOpts, ShareG } from "data.slint";
+ import { Icon, Icons, Field, Switch, BottomSheet } from "components.slint";
+ 
+@@ -321,6 +322,82 @@ export component WebHomeSheet inherits Rectangle {
+     }
+ }
+ 
++// The list of a <select>: a sheet from the bottom, as Chrome's on a phone. One
++// choice closes it, several wait for Done
++export component WebChoose inherits Rectangle {
++    sheet := BottomSheet {
++        width: root.width; height: root.height;
++        open: true;
++        sheet-height: min(root.height * 0.75, WebG.choices.length * 52px + 32px + (WebG.choices-many ? 68px : 12px));
++        closed => { WebG.choices-done(false); }
++        ListView {
++            y: 24px; width: root.width; height: sheet.panel-h - 32px - (WebG.choices-many ? 68px : 0px);
++            for c[i] in WebG.choices: Rectangle {
++                height: 52px;
++                background: ta.pressed && !c.off ? Theme.state-pressed : transparent;
++                Text {
++                    x: 24px; y: c.group != "" ? 6px : 0px; width: parent.width - 88px; height: c.group != "" ? 24px : parent.height;
++                    text: c.label;
++                    color: c.off ? Theme.on-surface.with-alpha(0.38) : (c.on ? Theme.primary : Theme.on-surface);
++                    font-family: Theme.body; font-size: 16px; font-weight: c.on ? 600 : 400; vertical-alignment: center; overflow: elide;
++                }
++                if c.group != "": Text {
++                    x: 24px; y: 28px; width: parent.width - 88px;
++                    text: c.group; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide;
++                }
++                if c.on: Icon { x: parent.width - 48px; d: Icons.check; size: 22px; tint: Theme.primary; }
++                ta := TouchArea { enabled: !c.off; clicked => { WebG.choose(i); } }
++            }
++        }
++        if WebG.choices-many: Rectangle {
++            x: root.width - 120px; y: sheet.panel-h - 60px; width: 96px; height: 44px; border-radius: 22px;
++            background: dn.pressed ? Theme.primary.darker(0.1) : Theme.primary;
++            Text { text: @tr("Done"); color: Theme.on-primary; font-family: Theme.body; font-size: 15px; font-weight: 600; }
++            dn := TouchArea { clicked => { WebG.choices-done(true); } }
++        }
++    }
++}
++
++// A question of a page. The site is named first: nobody else writes the text
++export component WebAsk inherits Rectangle {
++    property <bool> typed: WebG.ask == "prompt";
++    background: Theme.scrim.with-alpha(0.45);
++    // no way past it with a tap outside: the page waits for an answer
++    TouchArea { }
++    card := Rectangle {
++        x: 24px; width: root.width - 48px;
++        height: min(root.height - 80px, words.preferred-height + (root.typed ? 206px : 142px));
++        y: max(40px, (root.height - self.height) / 2 - (root.typed ? 90px : 20px));
++        border-radius: 28px; background: Theme.container-high;
++        Text { x: 24px; y: 22px; width: parent.width - 48px; text: WebG.ask-site != "" ? WebG.ask-site : @tr("This page"); color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 500; overflow: elide; }
++        Flickable {
++            x: 24px; y: 56px; width: parent.width - 48px; height: parent.height - (root.typed ? 206px : 142px);
++            viewport-height: words.preferred-height;
++            words := Text { width: parent.width; text: WebG.ask-text; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap; }
++        }
++        if root.typed: Field {
++            x: 20px; y: parent.height - 134px; width: parent.width - 40px;
++            init => { self.text = WebG.ask-value; self.focus-it(); }
++            edited(t) => { root.value = t; }
++            accepted(t) => { WebG.answer(true, t); }
++        }
++        HorizontalLayout {
++            x: 20px; y: parent.height - 64px; width: parent.width - 40px; height: 44px; spacing: 8px; alignment: end;
++            if WebG.ask != "alert": Rectangle {
++                width: 100px; border-radius: 22px; background: no.pressed ? Theme.state-pressed : transparent;
++                Text { text: @tr("Cancel"); color: Theme.primary; font-family: Theme.body; font-size: 15px; font-weight: 600; }
++                no := TouchArea { clicked => { WebG.answer(false, ""); } }
++            }
++            Rectangle {
++                width: 100px; border-radius: 22px; background: yes.pressed ? Theme.primary.darker(0.15) : Theme.primary;
++                Text { text: @tr("OK"); color: Theme.on-primary; font-family: Theme.body; font-size: 15px; font-weight: 600; }
++                yes := TouchArea { clicked => { WebG.answer(true, root.value); } }
++            }
++        }
++    }
++    property <string> value: WebG.ask-value;
++}
++
+ // Over the page while text is selected: as Android's floating bar
+ export component WebSelBar inherits Rectangle {
+     width: row.preferred-width + 16px; height: 48px; border-radius: 24px;

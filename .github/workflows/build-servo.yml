@@ -1,10 +1,12 @@
 name: Build Servo (mesin browser) untuk Cheip OS
 
 # Aturan dan urutan kerjanya di claude/port-servo.md (bagian 7 dan 8).
-# js    = SpiderMonkey (mesin JavaScript) untuk musl, dibuild sekali lalu disimpan (puluhan MB)
-# servo = Servo (rilis di packages/cheip-servo/versi + packages/cheip-servo/patches) dan program kita
-#         packages/cheip-servo, lalu dibuka di layar seukuran HP
-# Yang dicari sekarang: bisa dibuild atau tidak, berapa lama, berapa besar, berapa memorinya.
+# js       = SpiderMonkey (mesin JavaScript) untuk musl, dibuild sekali lalu disimpan (puluhan MB)
+# servo    = Servo (rilis di packages/cheip-servo/versi, plus patches dan patches-stylo di situ) dan
+#            program kita, packages/cheip-servo (tools/servo-build.sh)
+# tes      = program itu disetir shell tiruan, lalu memorinya di beberapa situs, juga punya WebKit
+# shell    = shell Cheip dengan semua patch dan patches/shell/servo.patch
+# di-cheip = shell itu, utuh, dengan Servo sebagai browsernya: disentuh dan difoto
 # Folder target tidak disimpan di cache: beberapa GB, dan jatah cache (10 GB) dipakai bersama. Ia
 # disimpan sebagai artifact servo-kerja-<versi>-<patch> (3 hari), yang tidak memakan jatah itu: run
 # berikutnya melanjutkan dari situ dan hanya membuild cheip-servo (menit, bukan seperempat jam).
@@ -88,7 +90,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # versi Servo + patch-nya: salah satunya berubah = build penuh
-          N="servo-kerja-$(cat packages/cheip-servo/versi)-$(cat packages/cheip-servo/patches/*.patch | sha256sum | cut -c1-8)"
+          N="servo-kerja-$(cat packages/cheip-servo/versi)-$(cat packages/cheip-servo/patches*/*.patch | sha256sum | cut -c1-8)"
           echo "nama=$N" >> "$GITHUB_OUTPUT"
           R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$N&per_page=10" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
           [ -n "$R" ] || { echo "$N belum ada, build penuh"; exit 0; }
@@ -136,27 +138,7 @@ jobs:
         id: build
         run: |
           mkdir -p servo-hasil target cargo
-          docker run --rm -v "$PWD:/w" -w /w/servo-src alpine:edge sh -euc '
-            apk upgrade -q
-            apk add -q build-base cargo clang clang-dev llvm lld cmake python3 perl m4 bash linux-headers zlib-dev pkgconf curl fontconfig-dev freetype-dev libxkbcommon-dev wayland-dev mesa-dev
-            export CC=clang CXX=clang++ CARGO_TARGET_DIR=/w/target CARGO_HOME=/w/cargo
-            export CFLAGS="-O2 -mcpu=cortex-a53" CXXFLAGS="-O2 -mcpu=cortex-a53"
-            export RUSTFLAGS="-C target-cpu=cortex-a53 -C link-arg=-fuse-ld=lld"
-            export MOZJS_ARCHIVE="$(ls /w/servo-js/libmozjs-*.tar.gz)"
-            T=$(date +%s)
-            # --keep-going: kalau ada yang gagal, semua kegagalannya kelihatan dalam satu run
-            cargo build --release --keep-going -p cheip-servo
-            D=$(( $(date +%s) - T )); echo "$D" > /w/servo-hasil/detik
-            echo "lama build: $((D / 60)) menit $((D % 60)) detik" | tee /w/servo-hasil/hasil.txt
-            cp /w/target/release/cheip-servo /w/servo-hasil/
-            ls -l /w/servo-hasil/cheip-servo | awk "{print \"biner: \" int(\$5/1048576) \" MB\"}" | tee -a /w/servo-hasil/hasil.txt
-            strip /w/servo-hasil/cheip-servo
-            ls -l /w/servo-hasil/cheip-servo | awk "{print \"biner tanpa simbol: \" int(\$5/1048576) \" MB\"}" | tee -a /w/servo-hasil/hasil.txt
-            scanelf --needed --nobanner --format "%n#p" /w/servo-hasil/cheip-servo | tee /w/servo-hasil/library.txt
-            cp Cargo.lock /w/servo-hasil/
-            cargo test --release -p cheip-servo 2>&1 | tee /w/servo-hasil/tes-unit.txt
-            grep -q "^test result: ok" /w/servo-hasil/tes-unit.txt
-          '
+          docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/servo-build.sh
           sudo chown -R "$USER" servo-hasil
           sudo du -sh target cargo servo-src | tee -a servo-hasil/hasil.txt
           df -h / | tail -n 1
@@ -167,7 +149,7 @@ jobs:
         if: steps.build.outputs.simpan == 'ya'
         run: |
           mkdir -p kerja
-          sudo env ZSTD_CLEVEL=3 ZSTD_NBTHREADS=0 tar --zstd -cpf kerja/servo-kerja.tar.zst --exclude=cargo/registry/cache target cargo servo-src
+          sudo env ZSTD_CLEVEL=3 ZSTD_NBTHREADS=0 tar --zstd -cpf kerja/servo-kerja.tar.zst --exclude=cargo/registry/cache target cargo servo-src stylo
           sudo chown -R "$USER" kerja; ls -l kerja
 
       - uses: actions/upload-artifact@v4
@@ -178,6 +160,31 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+      - name: Ringkasan
+        if: always()
+        run: |
+          { echo "### Servo"; echo '```'; cat servo-hasil/hasil.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: servo-biner
+          path: servo-hasil
+          retention-days: 7
+          if-no-files-found: error
+
+  tes:
+    name: Dengan shell tiruan, dan memorinya
+    needs: servo
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: servo-biner
+          path: servo-hasil
+
       - uses: actions/checkout@v4
         with:
           repository: cheipstudio-cmyk/cheip-os
@@ -186,17 +193,16 @@ jobs:
 
       - name: Tes (tools/servo-ukur.sh)
         run: |
-          mkdir -p servo-foto
+          mkdir -p servo-foto; chmod +x servo-hasil/cheip-servo
           # --privileged: WebKit menjalankan tiap halaman di sandbox-nya sendiri (bubblewrap)
-          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-ukur.sh
+          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-ukur.sh || r=$?
           sudo chown -R "$USER" servo-foto; ls -l servo-foto
-          S=$(stat -c %s servo-foto/tes.png 2>/dev/null || echo 0)
-          [ "$S" -gt 10000 ] || { echo "::error::halaman tes tidak tergambar ($S byte)"; exit 1; }
+          exit ${r:-0}
 
       - name: Ringkasan
         if: always()
         run: |
-          { echo "### Servo"; echo '```'; cat servo-hasil/hasil.txt servo-foto/angka.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          { echo "### Tes"; echo '```'; cat servo-foto/tes.txt servo-foto/angka.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -205,10 +211,134 @@ jobs:
           path: servo-foto
           if-no-files-found: ignore
 
+  shell:
+    name: Shell Cheip dengan Servo
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: build
+
+      - uses: actions/checkout@v4
+        with:
+          repository: cheipstudio-cmyk/cheip-os
+          ref: 41e52278a6a44c67e54a0a2155ab263276c2b843
+          path: cheip
+
+      - name: Source yang sama dengan shell HP, ditambah Servo
+        working-directory: cheip
+        env:
+          CHEIP_ARCH: aarch64
+          CHEIP_FEATURES: device-skia
+        run: |
+          # Step yang mengedit source di build-cheip-rolex.yml dijalankan dari yml-nya sendiri, jadi
+          # yang dites di sini selalu sama dengan yang dibuild untuk HP (sama dengan build-aeri.yml).
+          python3 -c 'import yaml' 2>/dev/null || pip3 install --quiet --break-system-packages pyyaml
+          python3 - <<'PYEOF'
+          import subprocess, yaml
+          wf = yaml.safe_load(open("../build/.github/workflows/build-cheip-rolex.yml"))
+          for s in wf["jobs"]["shell-aarch64"]["steps"]:
+              name = s.get("name", "")
+              if name.startswith("Kunci cache shell"):
+                  break
+              if "run" not in s or name.startswith(("Siapkan paket apt", "Sysroot Alpine")):
+                  continue
+              print("==", name, flush=True)
+              subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", s["run"]], check=True)
+          else:
+              raise SystemExit("step 'Kunci cache shell' tidak ketemu, urutan yml berubah")
+          PYEOF
+          git apply -3 ../build/patches/shell/servo.patch
+          grep -n "pub fn servo" shell/src/ctl_appopts.rs
+          # shell utuh yang disentuh dan difoto, dijalankan di job di-cheip
+          cp ../build/tools/servo_in_cheip.rs shell/src/bin/
+
+      - name: Hasil kerja run sebelumnya (crate yang sama)
+        id: kerja
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N="servo-shell-kerja-$(sha256sum cheip/shell/Cargo.lock | cut -c1-8)"
+          echo "nama=$N" >> "$GITHUB_OUTPUT"
+          R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$N&per_page=10" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
+          [ -n "$R" ] || { echo "$N belum ada"; exit 0; }
+          if gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D kerja; then
+            sudo tar --zstd -xpf kerja/shell-kerja.tar.zst && rm -rf kerja
+            echo "ada=ya" >> "$GITHUB_OUTPUT"
+            echo "melanjutkan dari run $R"
+          fi
+
+      - name: Build (Alpine edge, aarch64)
+        run: |
+          mkdir -p tes shell-target shell-cargo
+          docker run --rm -v "$PWD:/w" -w /w/cheip/shell alpine:edge sh -euc '
+            apk upgrade -q
+            apk add -q build-base cargo clang lld pkgconf python3 gstreamer-dev gst-plugins-base-dev fontconfig-dev libxkbcommon-dev eudev-dev libinput-dev mesa-dev libdrm-dev
+            export CARGO_TARGET_DIR=/w/shell-target CARGO_HOME=/w/shell-cargo
+            # yang menggambar (Slint) cepat, shell-nya sendiri secepatnya jadi
+            cargo build --config "profile.dev.debug=0" --config "profile.dev.package.\"*\".opt-level=2" \
+              --no-default-features --features screens --bin servo_in_cheip
+            cp /w/shell-target/debug/servo_in_cheip /w/tes/
+          '
+          sudo chown -R "$USER" tes; ls -l tes; sudo du -sh shell-target shell-cargo
+
       - uses: actions/upload-artifact@v4
-        if: always()
+        with:
+          name: servo-shell-tes
+          path: tes
+          retention-days: 3
+
+      - name: Bungkus hasil kerja untuk run berikutnya
+        if: steps.kerja.outputs.ada != 'ya'
+        run: |
+          mkdir -p kerja
+          sudo env ZSTD_CLEVEL=3 ZSTD_NBTHREADS=0 tar --zstd -cpf kerja/shell-kerja.tar.zst --exclude=shell-cargo/registry/cache --exclude='shell-target/debug/incremental' shell-target shell-cargo
+          sudo chown -R "$USER" kerja; ls -l kerja
+
+      - uses: actions/upload-artifact@v4
+        if: steps.kerja.outputs.ada != 'ya'
+        with:
+          name: ${{ steps.kerja.outputs.nama }}
+          path: kerja
+          compression-level: 0
+          retention-days: 3
+
+  di-cheip:
+    name: Di dalam shell Cheip
+    needs: [servo, shell]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
         with:
           name: servo-biner
           path: servo-hasil
-          retention-days: 7
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: servo-shell-tes
+          path: tes
+
+      - name: Shell utuh dengan Servo sebagai browsernya (tools/servo-di-cheip.sh)
+        run: |
+          mkdir -p servo-foto; chmod +x tes/servo_in_cheip
+          # bubblewrap (sandbox shell) butuh user namespace tanpa root, seperti di kernel HP
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-di-cheip.sh || r=$?
+          sudo chown -R "$USER" servo-foto; ls -l servo-foto
+          exit ${r:-0}
+
+      - name: Ringkasan
+        if: always()
+        run: |
+          { echo "### Di dalam shell Cheip"; echo '```'; cat servo-foto/cheip.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: servo-di-cheip
+          path: servo-foto
           if-no-files-found: ignore

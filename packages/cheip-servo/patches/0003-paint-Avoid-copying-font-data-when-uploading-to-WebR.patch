@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Narfinger <Narfinger@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 03:15:04 +0700
-Subject: [PATCH 3/9] paint: Avoid copying font data when uploading to
- WebRender in single process mode (#50452)
+Subject: [PATCH] paint: Avoid copying font data when uploading to WebRender in
+ single process mode (#50452)
 
 From servo/servo ce3c63e878f348dc43a2824e5da88f0a37c73639.
 ---
@@ -10,7 +10,7 @@ From servo/servo ce3c63e878f348dc43a2824e5da88f0a37c73639.
  1 file changed, 8 insertions(+), 3 deletions(-)
 
 diff --git a/components/paint/painter.rs b/components/paint/painter.rs
-index 4a4ba114..622e6dd5 100644
+index 4a4ba1141..622e6dd53 100644
 --- a/components/paint/painter.rs
 +++ b/components/paint/painter.rs
 @@ -41,8 +41,8 @@ use servo_geometry::DeviceIndependentPixel;

@@ -506,10 +506,13 @@ impl Engine {
         let view = self.prepare(WebViewBuilder::new(&servo, self.context.clone()).url(url)).build();
         view.notify_theme_change(Theme::Dark);
         let mut tabs = self.tabs.borrow_mut();
-        tabs.current_mut().view = Some(view.clone());
+        let tab = tabs.current_mut();
+        tab.view = Some(view.clone());
+        tab.ask();
         let old = tabs.let_go(self.live);
         drop(tabs);
         drop(old);
+        self.wake_after(SITE, Alarm::NoAnswer);
         view
     }
 

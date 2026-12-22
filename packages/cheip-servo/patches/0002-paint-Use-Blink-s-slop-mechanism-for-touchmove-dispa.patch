@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Euclid Ye <yezhizhenjiakang@gmail.com>
 Date: Wed, 23 Dec 2026 03:15:04 +0700
-Subject: [PATCH 2/9] paint: Use Blink's slop mechanism for touchmove dispatch
+Subject: [PATCH] paint: Use Blink's slop mechanism for touchmove dispatch
  (#50557)
 
 From servo/servo 70d181a98ecbac4f3b3e7f31f6d60b4e877b489c.
@@ -16,7 +16,7 @@ From servo/servo 70d181a98ecbac4f3b3e7f31f6d60b4e877b489c.
  create mode 100644 components/servo/tests/touch.rs
 
 diff --git a/components/paint/touch.rs b/components/paint/touch.rs
-index 7026dbc9..646c5b50 100644
+index 7026dbc92..646c5b505 100644
 --- a/components/paint/touch.rs
 +++ b/components/paint/touch.rs
 @@ -5,7 +5,9 @@
@@ -103,7 +103,7 @@ index 7026dbc9..646c5b50 100644
                      let _span = profile_traits::info_span!(
                          "TouchHandler::ScrollBegin",
 diff --git a/components/paint/webview_renderer.rs b/components/paint/webview_renderer.rs
-index dec67be8..06d7cd17 100644
+index dec67be85..06d7cd174 100644
 --- a/components/paint/webview_renderer.rs
 +++ b/components/paint/webview_renderer.rs
 @@ -40,8 +40,8 @@ use crate::pinch_zoom::PinchZoom;
@@ -159,7 +159,7 @@ index dec67be8..06d7cd17 100644
                      self.touch_handler.current_sequence_id,
                      event.touch_id,
 diff --git a/components/script/dom/document/document_event_handler.rs b/components/script/dom/document/document_event_handler.rs
-index fcc97a41..65226c27 100644
+index fcc97a410..65226c279 100644
 --- a/components/script/dom/document/document_event_handler.rs
 +++ b/components/script/dom/document/document_event_handler.rs
 @@ -249,6 +249,9 @@ pub(crate) struct DocumentEventHandler {
@@ -226,7 +226,7 @@ index fcc97a41..65226c27 100644
  
          // Generate the compatibility mouse events synchronously as part of
 diff --git a/components/servo/tests/common/mod.rs b/components/servo/tests/common/mod.rs
-index 596aeb68..8081ccbb 100644
+index 596aeb685..8081ccbbe 100644
 --- a/components/servo/tests/common/mod.rs
 +++ b/components/servo/tests/common/mod.rs
 @@ -99,6 +99,7 @@ pub(crate) struct WebViewDelegateImpl {
@@ -256,7 +256,7 @@ index 596aeb68..8081ccbb 100644
  
 diff --git a/components/servo/tests/touch.rs b/components/servo/tests/touch.rs
 new file mode 100644
-index 00000000..f2b85fd6
+index 000000000..f2b85fd68
 --- /dev/null
 +++ b/components/servo/tests/touch.rs
 @@ -0,0 +1,85 @@
@@ -346,7 +346,7 @@ index 00000000..f2b85fd6
 +    assert_drag_events(true, "touchstart,pointermove,touchmove,touchend");
 +}
 diff --git a/components/shared/embedder/input_events.rs b/components/shared/embedder/input_events.rs
-index 4d6611dc..a22a0de0 100644
+index 4d6611dc0..a22a0de02 100644
 --- a/components/shared/embedder/input_events.rs
 +++ b/components/shared/embedder/input_events.rs
 @@ -344,8 +344,15 @@ pub struct TouchEvent {

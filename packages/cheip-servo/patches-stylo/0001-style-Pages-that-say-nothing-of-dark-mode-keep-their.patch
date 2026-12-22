@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 03:44:24 +0700
+Subject: [PATCH] style: Pages that say nothing of dark mode keep their light
+ colors in Servo
+
+With a user who prefers dark, `CanvasText`, `LinkText`, the form controls and all
+that is built on them were dark-mode colors on every page, also on those without
+`color-scheme`: light gray text on the white that such a page expects. `normal`
+means that the page is not aware of color schemes and gets the default one, which
+is light in every browser (Gecko: LookAndFeel::ColorSchemeForStyle).
+
+https://github.com/servo/servo/issues/48630
+
+Written for the browser of Cheip OS, on top of Stylo 0.25.0.
+---
+ device/servo.rs | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/device/servo.rs b/device/servo.rs
+index 11c4029..995df03 100644
+--- a/device/servo.rs
++++ b/device/servo.rs
+@@ -429,12 +429,14 @@ impl Device {
+         let supports_light_mode = color_scheme_flags.contains(ColorSchemeFlags::LIGHT);
+ 
+         // If only one is supported, then use dark mode if it was the supported one.
+-        if supports_dark_mode != supports_light_mode {
++        // If none is (`normal`), the page knows nothing of dark mode: it gets the colors
++        // that pages have always had, whatever the user prefers.
++        if !supports_dark_mode || !supports_light_mode {
+             return supports_dark_mode;
+         }
+ 
+-        // If either both or none are supported, then use the preferred color scheme
+-        // to determine whether the user wants dark mode.
++        // If both are supported, then use the preferred color scheme to determine
++        // whether the user wants dark mode.
+         return self.color_scheme() == PrefersColorScheme::Dark;
+     }
+ 

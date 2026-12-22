@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 03:17:35 +0700
-Subject: [PATCH 9/9] layout: Paint icons made with `mask-image`
+Subject: [PATCH] layout: Paint icons made with `mask-image`
 
 Many sites draw an icon as a box with a background color and the icon's shape
 as its mask, so that the icon has the color of the text. Servo knows the mask
@@ -25,7 +25,7 @@ Co-authored-by: Claude <noreply@anthropic.com>
  2 files changed, 187 insertions(+), 9 deletions(-)
 
 diff --git a/components/layout/display_list/background.rs b/components/layout/display_list/background.rs
-index 1cd6b26a..e5d617ee 100644
+index 1cd6b26ae..e5d617ee1 100644
 --- a/components/layout/display_list/background.rs
 +++ b/components/layout/display_list/background.rs
 @@ -166,6 +166,15 @@ impl<'a> BackgroundPainter<'a> {
@@ -150,7 +150,7 @@ index 1cd6b26a..e5d617ee 100644
          common,
          bounds,
 diff --git a/components/layout/display_list/mod.rs b/components/layout/display_list/mod.rs
-index 2a4a5361..1c9fe918 100644
+index 2a4a53615..1c9fe9187 100644
 --- a/components/layout/display_list/mod.rs
 +++ b/components/layout/display_list/mod.rs
 @@ -34,7 +34,7 @@ use style::properties::longhands::visibility::computed_value::T as Visibility;

@@ -2,110 +2,36 @@
 
     python3 servo-tes-mesin.py /jalur/cheip-servo FOLDER_FOTO
 
-Halamannya dari server kecil di sini, jadi tidak perlu internet. Sentuhan dan ketikan lewat perintah
+Halamannya dari servo_halaman.py, jadi tidak perlu internet. Sentuhan dan ketikan lewat perintah
 khusus tes (CHEIP_SERVO_TEST=1), karena weston di CI tidak punya layar sentuh; jari dan keyboard yang
 sebenarnya dites di dalam compositor Cheip (servo-di-cheip.sh). Keluar 1 kalau ada yang gagal.
 """
-import http.server
+import atexit
 import json
 import os
 import signal
 import socket
 import subprocess
 import sys
-import threading
 import time
-import urllib.parse
+
+import servo_halaman
+from servo_halaman import KALIMAT, SITUS, ZIP, diminta
 
 PROGRAM, FOTO = sys.argv[1:3]
 RUMAH = "/tmp/rumah-mesin"
 DATA = f"{RUMAH}/.local/share/cheip-web"
 SOCK = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
-PORT = 8000
-SITUS = f"http://127.0.0.1:{PORT}"
-ZIP = bytes(range(256)) * 12000  # 3 MB
-diminta = []  # (host, path, header) semua permintaan ke server
-
-
-def halaman(judul, isi, kepala=""):
-    return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
-<title>{judul}</title><link rel=icon href=/ikon.png>{kepala}
-<style>body{{font:16px/1.5 sans-serif;margin:16px}} a,button,input,select{{font-size:16px}} p{{margin:16px 0}}</style>
-<h1>{judul}</h1>{isi}"""
-
-
-KALIMAT = "Browser ini memakai mesin Servo. Kalimat berikutnya cukup panjang supaya berpindah baris beberapa kali di layar HP."
-HALAMAN = {
-    "/satu": halaman("Satu", f'<p id=teks>{KALIMAT}</p><p><a id=ke-dua href=/dua>Pergi ke halaman kedua</a></p>'
-                             '<p><a id=baru href=/dua target=_blank>Di tab baru</a></p>'
-                             '<p><a id=zip href=/berkas.zip>Ambil berkas</a></p><p><a id=apk href="/ambil?id=1">Ambil aplikasi</a></p>'),
-    "/dua": halaman("Dua", "<p>Halaman kedua.</p>"),
-    "/halaman.zip": halaman("Bukan berkas", "<p>Alamatnya .zip, isinya halaman.</p>"),
-    "/kue": halaman("Kue", "<p>Kue disimpan.</p>"),
-    "/iklan": halaman("Iklan", '<p>Ada iklan di sini.</p><div class=adsbygoogle style="height:90px;background:red"></div>'
-                               f'<script src="http://ads.doubleclick.net:{PORT}/iklan.js"></script>'),
-    "/isian": halaman("Isian", """<p><input id=kolom placeholder=Ketik></p><p><input id=berkas type=file></p>
-<p><select id=pilih><option>Satu<option>Dua<optgroup label=Lain><option>Tiga<option disabled>Empat</optgroup></select></p>
-<p><button id=penuh onclick="document.documentElement.requestFullscreen()">Layar penuh</button></p>"""),
-    "/nakal": halaman("Nakal", "<p>Membuka jendela sendiri.</p><script>window.open('/dua')</script>"),
-}
-
-
-class Server(http.server.BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
-
-    def log_message(self, *_):
-        pass
-
-    def do_GET(self):
-        url = urllib.parse.urlsplit(self.path)
-        diminta.append((self.headers.get("Host", "").split(":")[0], self.path, dict(self.headers)))
-        kepala, kode = {}, 200
-        if url.path in HALAMAN:
-            isi, jenis = HALAMAN[url.path].encode(), "text/html; charset=utf-8"
-            if url.path == "/kue":
-                kepala["Set-Cookie"] = "kue=enak; Max-Age=99999"
-        elif url.path == "/alih":
-            isi, jenis, kode = b"", "text/plain", 302
-            kepala["Location"] = "/berkas.zip"
-        elif url.path == "/berkas.zip":
-            isi, jenis = ZIP, "application/zip"
-        elif url.path == "/ambil":
-            isi, jenis = ZIP[:100000], "application/vnd.android.package-archive"
-        elif url.path == "/iklan.js":
-            isi, jenis = b"window.iklan = 1", "text/javascript"
-        elif url.path == "/ikon.png":
-            isi, jenis = IKON, "image/png"
-        else:
-            isi, jenis, kode = b"tidak ada", "text/plain", 404
-        self.send_response(kode)
-        for nama, nilai in {"Content-Type": jenis, "Content-Length": len(isi), **kepala}.items():
-            self.send_header(nama, str(nilai))
-        self.end_headers()
-        self.wfile.write(isi)
-
-
-def png(lebar, warna):
-    import struct
-    import zlib
-
-    def bagian(nama, isi):
-        return struct.pack(">I", len(isi)) + nama + isi + struct.pack(">I", zlib.crc32(nama + isi))
-    baris = b"".join(b"\0" + bytes(warna) * lebar for _ in range(lebar))
-    kepala = struct.pack(">IIBBBBB", lebar, lebar, 8, 2, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + bagian(b"IHDR", kepala) + bagian(b"IDAT", zlib.compress(baris)) + bagian(b"IEND", b"")
-
-
-IKON = png(32, (0, 106, 106))
 
 
 class Mesin:
     """Satu cheip-servo yang jalan, dan shell yang tersambung ke situ"""
 
-    def __init__(self, *alamat, tunggu_layar=True, **env):
+    def __init__(self, *alamat, **env):
         self.log = open(f"{FOTO}/mesin.log", "a")
         self.proses = subprocess.Popen([PROGRAM, *alamat], stdout=self.log, stderr=self.log,
                                        env={**os.environ, "HOME": RUMAH, "CHEIP_SERVO_TEST": "1", "HOST_FILE": "/tmp/hosts", **env})
+        atexit.register(self.proses.kill)  # jangan sampai tertinggal: browser berikutnya menyerahkan alamat ke situ
         self.pesan, self.keadaan, self.sisa = [], {}, b""
         mulai = time.time()
         while True:
@@ -222,7 +148,7 @@ def minta(path):
 
 with open("/tmp/hosts", "w") as f:
     f.write("127.0.0.1 ads.doubleclick.net\n")
-threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Server).serve_forever, daemon=True).start()
+servo_halaman.mulai()
 os.makedirs(f"{RUMAH}/Downloads", exist_ok=True)
 os.makedirs(f"{RUMAH}/Dokumen", exist_ok=True)
 with open(f"{RUMAH}/Dokumen/surat.txt", "w") as f:
@@ -231,9 +157,17 @@ simpan_tab("/satu")
 
 m = Mesin()
 cek("tab terakhir kebuka lagi", m.sampai(title="Satu", url=f"{SITUS}/satu", cur=0), m.keadaan)
+cek("shell gelap, halaman biasa: teksnya tetap hitam", m.js("getComputedStyle(document.body).color + matchMedia('(prefers-color-scheme: dark)').matches")
+    == "rgb(0, 0, 0)true", m.js("getComputedStyle(document.body).color"))
 cek("nama browsernya HP", "Mobile" in (minta("/satu") or [{}])[0].get("User-Agent", ""), diminta[:1])
 m.foto("satu")
 
+m.suruh(go=f"{SITUS}/gelap")
+m.sampai(title="Gelap")
+cek("halaman yang bisa gelap: teksnya terang", m.js("getComputedStyle(document.body).color") == "rgb(232, 232, 232)", m.js("getComputedStyle(document.body).color"))
+m.foto("gelap")
+m.suruh(back=1)
+m.sampai(title="Satu")
 m.suruh(go=f"{SITUS}/dua")
 cek("alamat yang diketik", m.sampai(title="Dua", can_back=True), m.keadaan)
 m.suruh(back=1)
@@ -403,6 +337,10 @@ diminta.clear()
 m = Mesin()
 cek("tabnya masih ada", m.sampai(title="Kue", cur=1) and len(m.keadaan["tabs"]) == 2, m.keadaan)
 cek("kuenya juga", "kue=enak" in (minta("/kue") or [{}])[0].get("Cookie", ""), minta("/kue"))
+lama = m
+lama.proses.send_signal(signal.SIGTERM)
+m = Mesin()
+cek("ditutup dan langsung dibuka lagi: yang baru nunggu yang lama", m.sampai(title="Kue") and lama.proses.wait(5) == 0, m.keadaan)
 m.tutup()
 simpan_tab("/satu")
 diminta.clear()

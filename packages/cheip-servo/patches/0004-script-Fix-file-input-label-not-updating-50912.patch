@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Luke Warlow <lwarlow@igalia.com>
 Date: Wed, 23 Dec 2026 03:15:05 +0700
-Subject: [PATCH 4/9] script: Fix file input label not updating (#50912)
+Subject: [PATCH] script: Fix file input label not updating (#50912)
 
 From servo/servo 859a21e02890b88ed44e2db0d7ae7ad1ac55619c.
 ---
@@ -10,7 +10,7 @@ From servo/servo 859a21e02890b88ed44e2db0d7ae7ad1ac55619c.
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/components/script/dom/html/form_controls/htmlinputelement.rs b/components/script/dom/html/form_controls/htmlinputelement.rs
-index fb89f112..cf707750 100644
+index fb89f1125..cf7077500 100644
 --- a/components/script/dom/html/form_controls/htmlinputelement.rs
 +++ b/components/script/dom/html/form_controls/htmlinputelement.rs
 @@ -2379,7 +2379,7 @@ impl HTMLInputElement {
@@ -23,7 +23,7 @@ index fb89f112..cf707750 100644
              .set(changed_by_user && self.upcast::<Element>().focus_state());
          self.maybe_update_shared_selection();
 diff --git a/components/script/dom/html/form_controls/input_type/file_input_type.rs b/components/script/dom/html/form_controls/input_type/file_input_type.rs
-index 0c984aab..8be2071c 100644
+index 0c984aabd..8be2071cf 100644
 --- a/components/script/dom/html/form_controls/input_type/file_input_type.rs
 +++ b/components/script/dom/html/form_controls/input_type/file_input_type.rs
 @@ -104,6 +104,7 @@ impl FileInputType {
