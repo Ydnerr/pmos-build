@@ -32,7 +32,9 @@ jobs:
       - name: tools/servo-ukur.sh situs
         run: |
           mkdir -p servo-foto
-          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-ukur.sh situs || r=$?
+          # baris pertama tools/servo-situs.txt boleh memilih yang lain: "# mode: geser"
+          M=$(sed -n '1s/^# mode: //p' tools/servo-situs.txt)
+          docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-ukur.sh "${M:-situs}" || r=$?
           sudo chown -R "$USER" servo-foto
           exit ${r:-0}
 

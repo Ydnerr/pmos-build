@@ -66,12 +66,25 @@ pub struct Frames {
     show: Duration,
     longest: Duration,
     last: Option<Instant>,
+    /// What all threads had worked before the first of them
+    worked: Duration,
+}
+
+/// The time of the processor that this process has had, on all of its threads
+fn worked() -> Duration {
+    let text = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    // the name before it can hold anything, a bracket too
+    let after = text.rsplit(')').next().unwrap_or_default();
+    let ticks: u64 = after.split_whitespace().skip(11).take(2).filter_map(|n| n.parse::<u64>().ok()).sum();
+    // hundredths of a second, on every Linux there is
+    Duration::from_millis(ticks * 10)
 }
 
 impl Default for Frames {
     fn default() -> Self {
         let none = Duration::ZERO;
-        Self { count: 0, gaps: (0, none), paint: none, show: none, longest: none, last: None }
+        let worked = worked();
+        Self { count: 0, gaps: (0, none), paint: none, show: none, longest: none, last: None, worked }
     }
 }
 
@@ -101,6 +114,8 @@ impl Frames {
             "rate": (f64::from(gaps) / time.as_secs_f64().max(0.001) * 10.0).round() / 10.0,
             "paint_ms": ms(self.paint, self.count),
             "show_ms": ms(self.show, self.count),
+            // on all threads together, painting among them
+            "work_ms": ms(worked().saturating_sub(self.worked), self.count),
             "longest_ms": ms(self.longest, 1),
         })
     }

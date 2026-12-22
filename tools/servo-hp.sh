@@ -29,7 +29,7 @@ frame() {
 		    for b in isi.split(b"\n")[:-1]:
 		        f = json.loads(b).get("frames")
 		        if f:
-		            print(f"frame: {f['rate']} per detik selagi bergerak ({f['count']} frame), menggambar {f['paint_ms']} ms, menyerahkan {f['show_ms']} ms, jeda terlama {f['longest_ms']} ms")
+		            print(f"frame: {f['rate']} per detik selagi bergerak ({f['count']} frame), menggambar {f['paint_ms']} ms, menyerahkan {f['show_ms']} ms, kerja CPU {f.get('work_ms', '?')} ms per frame, jeda terlama {f['longest_ms']} ms")
 		            raise SystemExit
 	EOF
 }
