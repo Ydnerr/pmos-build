@@ -1,0 +1,137 @@
+# The postmarketOS kernel of the Redmi 4A with one patch, for its Wi-Fi chip
+# (WCN3620): patches/linux. Without it most incoming packets are lost. The same
+# kernel otherwise: the recipe is the one in pmaports on the day of the build.
+#
+# "Build rolex (pure)" runs it when its input "wifi_fix" is on. The first build
+# takes about an hour; as long as the recipe stays the same, the next ones use
+# what it made.
+name: Build kernel (Wi-Fi fix)
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  PMDEV: qcom-msm89x7
+  KPKG: linux-postmarketos-qcom-msm89x7
+
+jobs:
+  kernel:
+    name: Kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Room on the disk
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost || true
+
+      - name: pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap" ||
+            git clone --depth 1 https://gitlab.nura.eco/nura/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          sudo modprobe loop || true
+          yes "" | pmbootstrap init || true
+          pmbootstrap config device "$PMDEV"
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+
+      - name: The patch in the kernel's recipe
+        id: recipe
+        run: |
+          K=$(find "$APORTS" -type f -path "*/$KPKG/APKBUILD" | head -1)
+          [ -n "$K" ] || { echo "::error::no $KPKG in pmaports"; exit 1; }
+          D=$(dirname "$K")
+          cp patches/linux/*.patch "$D/"
+          python3 - "$K" patches/linux <<'PYEOF'
+          import os, re, sys
+          p, d = sys.argv[1:3]
+          s = open(p).read()
+          names = sorted(f for f in os.listdir(d) if f.endswith(".patch"))
+          s, a = re.subn(r'^source="', 'source="' + "".join(f"\n\t{n}" for n in names) + "\n\t", s, count=1, flags=re.M)
+          # one more than the package in the repository, so that this one wins
+          s, b = re.subn(r"^pkgrel=(\d+)", lambda m: f"pkgrel={int(m[1]) + 1}", s, count=1, flags=re.M)
+          if (a, b) != (1, 1):
+              sys.exit("the recipe of the kernel looks different now: no source= or no pkgrel=")
+          open(p, "w").write(s)
+          PYEOF
+          sed -n '/^pkgver=/p; /^pkgrel=/p; /^source="/,/^"/p' "$K"
+          echo "dir=$D" >> "$GITHUB_OUTPUT"
+          echo "key=kernel-$(cat "$K" "$D"/config-* "$D"/*.patch | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+
+      - name: Kernel of an earlier run (same recipe)
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: out-kernel
+          key: ${{ steps.recipe.outputs.key }}
+
+      - name: Source of the kernel
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          D: ${{ steps.recipe.outputs.dir }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GitHub often answers the download of the archive with "429 Too Many
+          # Requests". A shallow clone goes another way: it is packed here as that
+          # archive would be, where abuild looks for it before it downloads.
+          DIST="$WORK/cache_distfiles"; sudo mkdir -p "$DIST"
+          SRCS=$(cd "$D" && bash -c 'CARCH=aarch64; srcdir=/tmp; startdir=$PWD; . ./APKBUILD > /dev/null 2>&1; echo "$source"')
+          for src in $SRCS; do
+            case "$src" in
+              *https://github.com/*/archive/*.tar.gz) ;;
+              *) continue ;;
+            esac
+            url=${src#*::}; name=${src%%::*}; [ "$name" != "$src" ] || name=${src##*/}
+            repo=$(echo "$url" | sed -E 's#https://github.com/([^/]+/[^/]+)/archive/.*#\1#')
+            ref=$(echo "$url" | sed -E 's#.*/archive/(refs/(tags|heads)/)?##; s#\.tar\.gz$##')
+            T=$(mktemp -d)
+            for wait in 0 60 180; do
+              sleep "$wait"; rm -rf "$T/src"
+              if git -c http.extraHeader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+                   clone -q --depth 1 --branch "$ref" "https://github.com/$repo.git" "$T/src"; then
+                git -C "$T/src" archive --format=tar --prefix="${repo#*/}-${ref#v}/" HEAD | gzip -n > "$T/$name"
+                sudo mv "$T/$name" "$DIST/$name"; sudo chmod a+r "$DIST/$name"
+                echo "$name: from $repo, $ref ($(du -h "$DIST/$name" | cut -f1))"
+                break
+              fi
+            done
+            rm -rf "$T"
+          done
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pmbootstrap checksum "$KPKG" || { tail -n 60 "$WORK/log.txt"; exit 1; }
+          pmbootstrap build --arch aarch64 --force "$KPKG" || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          for f in $(sed -n 's#^+++ b/##p' patches/linux/*.patch); do
+            sudo grep -a -q "patching file $f" "$WORK/log.txt" && echo "OK: patched $f" || { echo "::error::$f was not patched"; exit 1; }
+          done
+          mkdir -p out-kernel
+          sudo cp "$WORK"/packages/edge/aarch64/"$KPKG"-[0-9]*.apk out-kernel/
+          sudo cp "$WORK"/config_abuild/*.rsa.pub out-kernel/
+          sudo chown -R "$USER" out-kernel; ls -l out-kernel
+
+      - name: Keep the kernel for the next run
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: out-kernel
+          key: ${{ steps.recipe.outputs.key }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-wifi-fix
+          path: out-kernel
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
