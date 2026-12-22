@@ -11,6 +11,9 @@
 //!   cheip-servo URL
 //!   CHEIP_SERVO_SHOT=page.png cheip-servo URL   a picture of the page once it
 //!                                               is complete, and then it ends
+//!   CHEIP_SERVO_WAIT=10     seconds between complete and the picture
+//!   CHEIP_SERVO_REPORT=1    what the memory is used for, before the picture
+//!   CHEIP_SERVO_PREFS="layout_threads=1|user_agent=..."   Servo's settings
 use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::path::PathBuf;
@@ -19,13 +22,15 @@ use std::time::Instant;
 
 use euclid::Scale;
 use gleam::gl;
+use servo::profile_traits::mem::{MemoryReportResult, ReportKind};
 use servo::{
-    ConsoleLogLevel, DevicePoint, EventLoopWaker, InputEvent, LoadStatus, RenderingContext, Servo,
-    ServoBuilder, TouchEvent, TouchEventType, TouchId, TouchPointerType, WebView, WebViewBuilder,
-    WebViewDelegate, WindowRenderingContext,
+    ConsoleLogLevel, DevicePoint, EventLoopWaker, InputEvent, LoadStatus, PrefValue, Preferences,
+    RenderingContext, Servo, ServoBuilder, TouchEvent, TouchEventType, TouchId, TouchPointerType,
+    UserAgentPlatform, WebView, WebViewBuilder, WebViewDelegate, WindowRenderingContext,
 };
 // jemalloc: musl's own allocator is slow with as many threads as Servo has
 use servo_allocator as _;
+use servo_base::generic_channel::GenericCallback;
 use url::Url;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -35,9 +40,15 @@ use winit::platform::wayland::WindowAttributesExtWayland;
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::{Window, WindowId};
 
-/// Servo has something to do on this thread
 #[derive(Debug)]
-struct Wake;
+enum Wake {
+    /// Servo has something to do on this thread
+    Servo,
+    /// the page has had its time after it was complete
+    Waited,
+    /// the memory report is there
+    Reported,
+}
 
 #[derive(Clone)]
 struct Waker(EventLoopProxy<Wake>);
@@ -49,7 +60,7 @@ impl EventLoopWaker for Waker {
 
     fn wake(&self) {
         // the window is closing when nobody listens any more
-        let _ = self.0.send_event(Wake);
+        let _ = self.0.send_event(Wake::Servo);
     }
 }
 
@@ -60,6 +71,7 @@ struct Page {
     view: RefCell<Option<WebView>>,
     began: Instant,
     frames: Cell<u32>,
+    waker: Waker,
     shot: Option<PathBuf>,
     /// the picture was asked for
     asked: Cell<bool>,
@@ -99,6 +111,7 @@ impl Page {
         );
 
         let servo = ServoBuilder::default()
+            .preferences(settings())
             .event_loop_waker(Box::new(waker.clone()))
             .build();
         servo.setup_logging();
@@ -112,6 +125,7 @@ impl Page {
             view: RefCell::new(None),
             began,
             frames: Cell::new(0),
+            waker: waker.clone(),
             shot: std::env::var_os("CHEIP_SERVO_SHOT").map(PathBuf::from),
             asked: Cell::new(false),
             ended: Rc::new(Cell::new(None)),
@@ -156,13 +170,70 @@ impl WebViewDelegate for Page {
         self.say(&format!("title: {}", title.unwrap_or_default()));
     }
 
-    fn notify_load_status_changed(&self, view: WebView, status: LoadStatus) {
-        self.say(&format!("{status:?}, {} frames, {}", self.frames.get(), memory()));
-        if !matches!(status, LoadStatus::Complete) || self.asked.get() {
+    fn notify_load_status_changed(&self, _: WebView, status: LoadStatus) {
+        self.say(&format!(
+            "{status:?}, {} frames, {}",
+            self.frames.get(),
+            memory()
+        ));
+        if !matches!(status, LoadStatus::Complete)
+            || self.shot.is_none()
+            || self.asked.replace(true)
+        {
             return;
         }
-        let Some(path) = self.shot.clone() else { return };
-        self.asked.set(true);
+        let wait = std::env::var("CHEIP_SERVO_WAIT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        let waker = self.waker.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+            let _ = waker.0.send_event(Wake::Waited);
+        });
+    }
+
+    fn notify_crashed(&self, _: WebView, reason: String, _: Option<String>) {
+        self.say(&format!("the page crashed: {reason}"));
+        self.ended.set(Some(false));
+    }
+
+    fn show_console_message(&self, _: WebView, level: ConsoleLogLevel, message: String) {
+        self.say(&format!("console {level:?}: {message}"));
+    }
+}
+
+impl Page {
+    /// The picture of the page, and what it costs
+    fn finish(&self) {
+        self.say(&format!(
+            "waited, {} frames, {}",
+            self.frames.get(),
+            memory()
+        ));
+        if std::env::var_os("CHEIP_SERVO_REPORT").is_none() {
+            return self.picture();
+        }
+        let waker = self.waker.clone();
+        let print = move |report| {
+            if let Ok(report) = report {
+                print_report(&report);
+            }
+            let _ = waker.0.send_event(Wake::Reported);
+        };
+        match GenericCallback::new(print) {
+            Ok(callback) => self.servo.create_memory_report(callback),
+            Err(_) => self.picture(),
+        }
+    }
+
+    fn picture(&self) {
+        let Some(view) = self.view.borrow().clone() else {
+            return;
+        };
+        let Some(path) = self.shot.clone() else {
+            return;
+        };
         let ended = self.ended.clone();
         view.take_screenshot(None, move |picture| {
             let saved = match picture {
@@ -174,15 +245,6 @@ impl WebViewDelegate for Page {
             }
             ended.set(Some(saved.is_ok()));
         });
-    }
-
-    fn notify_crashed(&self, _: WebView, reason: String, _: Option<String>) {
-        self.say(&format!("the page crashed: {reason}"));
-        self.ended.set(Some(false));
-    }
-
-    fn show_console_message(&self, _: WebView, level: ConsoleLogLevel, message: String) {
-        self.say(&format!("console {level:?}: {message}"));
     }
 }
 
@@ -222,13 +284,22 @@ impl ApplicationHandler<Wake> for App {
         }
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, _: Wake) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, wake: Wake) {
+        match (wake, &self.page) {
+            (Wake::Waited, Some(page)) => page.finish(),
+            (Wake::Reported, Some(page)) => page.picture(),
+            _ => {}
+        }
         self.step(event_loop);
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        let Some(page) = self.page.clone() else { return };
-        let Some(view) = page.view.borrow().clone() else { return };
+        let Some(page) = self.page.clone() else {
+            return;
+        };
+        let Some(view) = page.view.borrow().clone() else {
+            return;
+        };
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::RedrawRequested => {
@@ -254,15 +325,64 @@ fn say(began: Instant, what: &str) {
     eprintln!("{:6.2} s  {what}", began.elapsed().as_secs_f64());
 }
 
-/// What this process holds in memory, now and at its highest
+/// What this process holds in memory, now and at its highest. "Its own" is what
+/// the system cannot take back without swap: the rest is the program's file
 fn memory() -> String {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let mb = |name: &str| {
-        let line = status.lines().find_map(|l| l.strip_prefix(name));
-        let kb = line.and_then(|l| l.split_whitespace().next()?.parse::<u64>().ok());
-        kb.unwrap_or(0) / 1024
+    let kb = |file: &str, name: &str| {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        let line = text
+            .lines()
+            .find_map(|l| l.strip_prefix(name).map(str::to_owned));
+        line.and_then(|l| l.split_whitespace().next()?.parse::<u64>().ok())
+            .unwrap_or(0)
     };
-    format!("{} MB (highest {} MB)", mb("VmRSS:"), mb("VmHWM:"))
+    let (status, smaps) = ("/proc/self/status", "/proc/self/smaps_rollup");
+    format!(
+        "{} MB, its own {} MB (highest {} MB)",
+        kb(status, "VmRSS:") / 1024,
+        (kb(smaps, "Pss_Anon:") + kb(smaps, "Pss_Shmem:")) / 1024,
+        kb(status, "VmHWM:") / 1024
+    )
+}
+
+/// The memory report by its first two names, the biggest first
+fn print_report(result: &MemoryReportResult) {
+    let mut sums = std::collections::BTreeMap::<String, usize>::new();
+    for r in result.results.iter().flat_map(|p| &p.reports) {
+        let whole = matches!(r.kind, ReportKind::NonExplicitSize);
+        let names = if whole {
+            r.path.len()
+        } else {
+            r.path.len().min(3)
+        };
+        let name = r.path[..names].join(" / ");
+        *sums
+            .entry(if whole { format!("= {name}") } else { name })
+            .or_default() += r.size;
+    }
+    let mut sums: Vec<_> = sums
+        .into_iter()
+        .filter(|(_, size)| *size > 1 << 20)
+        .collect();
+    sums.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
+    for (name, size) in sums.iter().take(40) {
+        eprintln!("  memory {:5} MB  {name}", size >> 20);
+    }
+}
+
+/// Servo's settings, with those in CHEIP_SERVO_PREFS over them
+fn settings() -> Preferences {
+    let mut prefs = Preferences::default();
+    // a phone: sites send their small pages for this name, and say in them how
+    // wide they want to be
+    prefs.user_agent = UserAgentPlatform::Android.to_user_agent_string();
+    prefs.viewport_meta_enabled = true;
+    let given = std::env::var("CHEIP_SERVO_PREFS").unwrap_or_default();
+    for pair in given.split('|').filter(|p| !p.is_empty()) {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, "true"));
+        prefs.set_value(name, PrefValue::from_booleanish_str(value));
+    }
+    prefs
 }
 
 fn main() -> Result<(), Box<dyn Error>> {

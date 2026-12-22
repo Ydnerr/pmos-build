@@ -17,5 +17,6 @@ gleam = { workspace = true }
 # Bluetooth, developer tools or media yet
 servo = { workspace = true, features = ["aws-lc-rs", "baked-in-resources", "bundled_freetype", "harfrust", "js_jit"] }
 servo-allocator = { workspace = true, features = ["use-jemalloc"] }
+servo-base = { workspace = true }
 url = { workspace = true }
 winit = { workspace = true }
