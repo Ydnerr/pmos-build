@@ -2,7 +2,7 @@ Aeri (YouTube Music) as an app of the phone
 
 The package ytm-rs (packages/ytm-rs here) installs and starts, but the shell
 has no icon for it: the home shows only the Linux apps it has a list of.
-With the app in the list, four things are still in the way:
+With the app in the list, five things are still in the way:
 
 - The app would draw on the CPU. Mesa finds the GPU through linux-dmabuf v4
   feedback, which the compositor gives only to Cheip Web; other GL apps fall
@@ -28,6 +28,9 @@ With the app in the list, four things are still in the way:
   is answered, which the compositor did for the app on screen alone. A Linux
   app out of sight is answered once a second now. One that is paused asks
   for nothing, and then nothing wakes the compositor either.
+- Back on the app's first page did nothing: only the app knows that it is
+  there. It asks to be minimized then, and the shell goes to the home. The
+  same holds for any Linux app that asks for it.
 
 And one that could go wrong for every Linux app: a window without a name was
 taken for the app being opened. Android's windows have none at first, so one
@@ -45,6 +48,18 @@ that one changes, check that this one still applies and run the tests
 Base: cheipstudio-cmyk/cheip-os 41e5227 + nav-keys, qs-smooth,
 android-windows, android-home, linux-sandbox, dead-app-picture, kept-awake
 
+diff --git a/shell/src/bin/wltest.rs b/shell/src/bin/wltest.rs
+index 41dcbc344540195dd3a0ead2bd4043f84b098c8f..67f06309d9b6c973cab405eda70b0db006394269 100644
+--- a/shell/src/bin/wltest.rs
++++ b/shell/src/bin/wltest.rs
+@@ -89,6 +89,7 @@ fn main() {
+                 h.tx.send(ToWl::Presented).ok();
+             }
+             ToUi::Closed { id } => eprintln!("closed {id}"),
++            ToUi::Away { id } => eprintln!("put away {id}"),
+             ToUi::Keyboard(on) => eprintln!("keyboard {on}"),
+             ToUi::Scene { id, layers } => {
+                 frames += 1;
 diff --git a/shell/src/controller.rs b/shell/src/controller.rs
 index 01580c318272b24a8aacf19c3c74429121495335..eb60deecfebcf4f48cf7b71ab470e51572fe6bd3 100644
 --- a/shell/src/controller.rs
@@ -83,7 +98,7 @@ index a60e51dd5291b45f2c662433a75828ed57b585c8..28811935d226ab67ab96ae59ba853686
              "tuba" => ic.get_message_f(),
              "dialect" => ic.get_language_f(),
 diff --git a/shell/src/ctl_wl.rs b/shell/src/ctl_wl.rs
-index 33d6763ab15b3e97cfc0ea561b9bb87bc323e8c9..3fa583a53d7528d9c89d5cc71cffda86193bef8a 100644
+index 33d6763ab15b3e97cfc0ea561b9bb87bc323e8c9..28bd56fc0cef184d95c5a49ae3a34d74b2405b49 100644
 --- a/shell/src/ctl_wl.rs
 +++ b/shell/src/ctl_wl.rs
 @@ -429,7 +429,9 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
@@ -97,7 +112,20 @@ index 33d6763ab15b3e97cfc0ea561b9bb87bc323e8c9..3fa583a53d7528d9c89d5cc71cffda86
                  if let Some(app) = app {
                      // an Android app comes back in a new window after another
                      // screen of Android covered it: that one from now on
-@@ -930,7 +932,7 @@ fn gpu_pressure_free(free_mb: u64) {
+@@ -636,6 +638,12 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
+             }
+             frame_taken(shown == Some(id) && g.get_app_open());
+         }
++        ToUi::Away { id } => {
++            if WL.with(|w| w.borrow().shown == Some(id)) && g.get_app_open() {
++                g.invoke_close_app();
++                g.set_screen(crate::ScreenId::Home);
++            }
++        }
+         ToUi::Closed { id } => {
+             let mut was_shown = false;
+             WL.with(|w| {
+@@ -930,7 +938,7 @@ fn gpu_pressure_free(free_mb: u64) {
  }
  
  /// Desktop apps started by the shell: (app, pid)
@@ -121,10 +149,19 @@ index 10e939b1842035b4a4c03e43ce9dad1438b1fc3e..6fc51c7e5106459e20774b82d773756b
  ];
  
 diff --git a/shell/src/wl.rs b/shell/src/wl.rs
-index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28251d280a 100644
+index a251977dbf91aacc1eb1bf67587e1792947b5306..968eb966fded46bcea813bd1caaf0f8942487eb0 100644
 --- a/shell/src/wl.rs
 +++ b/shell/src/wl.rs
-@@ -274,6 +274,9 @@ struct Win {
+@@ -107,6 +107,8 @@ pub enum ToUi {
+     /// the buffer type the shell's image takes (no copy on the UI side)
+     Frame { id: u32, buf: slint::SharedPixelBuffer<slint::Rgba8Pixel> },
+     Closed { id: u32 },
++    /// The app asks to be put away (minimized)
++    Away { id: u32 },
+     /// The app wants text (a field got focus) or not any more
+     Keyboard(bool),
+     /// A new GPU frame of the window, shown without a copy: the shell makes
+@@ -274,6 +276,9 @@ struct Win {
      /// window (shown and touched) until it closes, then the one under it
      /// comes back (Flare's error dialog took every touch, unseen)
      under: Vec<ToplevelSurface>,
@@ -134,7 +171,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
  }
  
  impl Win {
-@@ -290,6 +293,8 @@ impl Win {
+@@ -290,6 +295,8 @@ impl Win {
  /// How long Android may show no window at all before the app in front counts
  /// as closed (it changes from one screen to another)
  const ANDROID_CHANGE: Duration = Duration::from_millis(1000);
@@ -143,7 +180,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
  
  struct State {
      compositor: CompositorState,
-@@ -333,13 +338,18 @@ struct State {
+@@ -333,13 +340,18 @@ struct State {
      android_none: Option<Instant>,
      /// Android's layers drawn so far (see android_layer)
      android_layers: u64,
@@ -164,7 +201,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
  }
  impl ClientData for ClientState {
      fn initialized(&self, _: ClientId) {}
-@@ -542,8 +552,20 @@ impl XdgShellHandler for State {
+@@ -542,8 +554,20 @@ impl XdgShellHandler for State {
                  k.set_focus(self, Some(surface.wl_surface().clone()), SERIAL_COUNTER.next_serial());
              }
          }
@@ -187,7 +224,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
      }
      // Cheip Web with "Faster pages" on: drawn at scale 1, shown twice as big.
      // A quarter of the pixels for the 1.2 GHz CPU to paint, a softer picture
-@@ -590,8 +612,10 @@ impl XdgShellHandler for State {
+@@ -590,8 +614,18 @@ impl XdgShellHandler for State {
              }
          }
          if let Some(i) = self.wins.iter().position(|w| w.top == surface) {
@@ -197,10 +234,18 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
 +            if !self.linux_app_goes_on(&gone) {
 +                (self.ui)(ToUi::Closed { id: gone.id });
 +            }
++        }
++    }
++    /// Back on the first page of an app: only the app knows that it is there,
++    /// and it asks to be minimized. Here that is the home
++    fn minimize_request(&mut self, surface: ToplevelSurface) {
++        let shown = self.shown.filter(|id| self.stack(*id).into_iter().any(|i| self.wins[i].top == surface));
++        if let Some(id) = shown {
++            (self.ui)(ToUi::Away { id });
          }
      }
      fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
-@@ -942,10 +966,34 @@ impl State {
+@@ -942,10 +976,34 @@ impl State {
      /// a permission is given, its keyboard) is a window of its own that says
      /// nothing about the app. The shell never showed those: the app under
      /// them took no touch and looked stuck (Aurora Store). All of Android's
@@ -237,7 +282,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
      }
  
      fn is_android(&self, id: u32) -> bool {
-@@ -1055,6 +1103,33 @@ impl State {
+@@ -1055,6 +1113,33 @@ impl State {
          }
      }
  
@@ -271,7 +316,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
      fn compose(&mut self) {
          self.frame_done();
          let Some(id) = self.shown else { return };
-@@ -1423,6 +1498,19 @@ impl State {
+@@ -1423,6 +1508,19 @@ impl State {
      }
  }
  
@@ -291,7 +336,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
  fn send_frames(surface: &WlSurface, time: u32) {
      with_surface_tree_downward(
          surface,
-@@ -1504,25 +1592,29 @@ fn render_node() -> Option<libc::dev_t> {
+@@ -1504,25 +1602,29 @@ fn render_node() -> Option<libc::dev_t> {
      Some(m.rdev() as libc::dev_t)
  }
  
@@ -334,7 +379,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
  }
  
  /// linux-dmabuf for the apps. Mesa's EGL on Wayland finds the GPU through
-@@ -1530,10 +1622,11 @@ fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
+@@ -1530,10 +1632,11 @@ fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
  /// neither on v3, so GL apps fell back to software GL drawing into wl_shm.
  /// The browser with "Faster scrolling (GPU)" on gets v4 with the render
  /// node, so GTK and WebKit draw with the GPU into buffers the shell shows
@@ -350,7 +395,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
  fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf: &mut DmabufState, formats: Vec<Format>) -> DmabufGlobal {
      let v4_ok = std::env::var("CHEIP_WL_DMABUF_V4").map(|v| v != "0").unwrap_or(true);
      let feedback = if v4_ok {
-@@ -1544,9 +1637,9 @@ fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf
+@@ -1544,9 +1647,9 @@ fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf
      let Some(feedback) = feedback else {
          return dmabuf.create_global::<State>(dh, formats);
      };
@@ -362,7 +407,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
      v4
  }
  
-@@ -1632,6 +1725,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+@@ -1632,6 +1735,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
                  android_lost: None,
                  android_none: None,
                  android_layers: 0,
@@ -370,7 +415,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
              };
              let source = match ListeningSocketSource::new_auto() {
                  Ok(s) => s,
-@@ -1645,8 +1739,9 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+@@ -1645,8 +1749,9 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
              let lh = event_loop.handle();
              let mut dh2 = dh.clone();
              let _ = lh.insert_source(source, move |stream, _, _| {
@@ -382,7 +427,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
              });
              let _ = lh.insert_source(Generic::new(display, Interest::READ, smithay::reexports::calloop::Mode::Level), |_, d, state| {
                  unsafe {
-@@ -1660,10 +1755,12 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+@@ -1660,10 +1765,12 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
                  }
              });
              let mut dh3 = dh.clone();
@@ -396,7 +441,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
                  if event_loop.dispatch(tick, &mut state).is_err() {
                      break;
                  }
-@@ -1673,6 +1770,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+@@ -1673,6 +1780,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
                  // out right after the shell drew the last one, not at the next
                  // 16 ms tick)
                  state.compose();
@@ -404,7 +449,7 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
                  let _ = dh3.flush_clients();
              }
          })
-@@ -1685,6 +1783,10 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+@@ -1685,6 +1793,10 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
  #[path = "wl_android_test.rs"]
  mod android_test;
  
@@ -417,10 +462,10 @@ index a251977dbf91aacc1eb1bf67587e1792947b5306..c4427007b3adf0380ccefe3994752c28
      use super::*;
 diff --git a/shell/src/wl_linux_test.rs b/shell/src/wl_linux_test.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..83003510542617ce76f3d25eff7a48d06cbed25b
+index 0000000000000000000000000000000000000000..9898b4f627999930f6aabf8a4fcb7166e817a1ec
 --- /dev/null
 +++ b/shell/src/wl_linux_test.rs
-@@ -0,0 +1,422 @@
+@@ -0,0 +1,438 @@
 +//! A Linux app with a second window in the compositor: Aeri and its sign-in
 +//! page, which is a program of its own. The programs here are stand-ins that
 +//! speak just enough Wayland, but every connection is made by a process of its
@@ -685,6 +730,7 @@ index 0000000000000000000000000000000000000000..83003510542617ce76f3d25eff7a48d0
 +    from: Receiver<ToUi>,
 +    opened: Vec<(u32, String)>,
 +    closed: Vec<u32>,
++    away: Vec<u32>,
 +    /// the last frame: its window and the colour on top in the corner
 +    seen: Option<(u32, Colour)>,
 +}
@@ -700,7 +746,7 @@ index 0000000000000000000000000000000000000000..83003510542617ce76f3d25eff7a48d0
 +        })
 +        .expect("no compositor");
 +        wl.tx.send(ToWl::Gpu(gpu)).unwrap();
-+        Screen { wl, from, opened: Vec::new(), closed: Vec::new(), seen: None }
++        Screen { wl, from, opened: Vec::new(), closed: Vec::new(), away: Vec::new(), seen: None }
 +    }
 +
 +    /// What is on screen once the compositor has been quiet for a while
@@ -713,6 +759,10 @@ index 0000000000000000000000000000000000000000..83003510542617ce76f3d25eff7a48d0
 +                }
 +                ToUi::Closed { id } => {
 +                    self.closed.push(id);
++                    continue;
++                }
++                ToUi::Away { id } => {
++                    self.away.push(id);
 +                    continue;
 +                }
 +                ToUi::Frame { id, buf } => {
@@ -778,9 +828,20 @@ index 0000000000000000000000000000000000000000..83003510542617ce76f3d25eff7a48d0
 +    assert_eq!(second.touched(), vec![page.surface]);
 +    assert_eq!(app.touched(), Vec::<u32>::new());
 +
++    // Back on the app's first page: it asks to be put away, whichever of its
++    // windows does it. Out of sight it has nothing to ask
++    second.ask(page.top, 13, &[]);
++    second.round_trip();
++    screen.sees();
++    assert_eq!(screen.away, vec![id]);
++
 +    // home and back: both are still there
 +    screen.wl.tx.send(ToWl::Show(None)).unwrap();
 +    screen.sees();
++    app.ask(main.top, 13, &[]);
++    app.round_trip();
++    screen.sees();
++    assert_eq!(screen.away, vec![id]);
 +    screen.seen = None;
 +    screen.wl.tx.send(ToWl::Show(Some(id))).unwrap();
 +    assert_eq!(screen.sees(), Some((id, BLUE)));

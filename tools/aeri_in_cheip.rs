@@ -8,8 +8,9 @@
 //!   cargo test --lib real_app -- --ignored --nocapture
 //!
 //! A step is a time in seconds, and one of: shot NAME, tap X Y, drag X Y X2 Y2,
-//! text WORDS, key CODE, size W H, hide, show, opened N, closed N (how many
-//! windows the shell has heard of opening and closing: stops when it differs).
+//! text WORDS, key CODE, back (as the shell sends it), size W H, hide, show,
+//! opened N, closed N, away N (how often the shell has heard of a window
+//! opening, closing, or asking to be put away: stops when it differs).
 use super::*;
 
 #[test]
@@ -38,7 +39,7 @@ fn real_app() {
     let began = Instant::now();
     let say = |what: String| eprintln!("{:6.1} s  {what}", began.elapsed().as_secs_f64());
     let send = |m: ToWl| wl.tx.send(m).unwrap();
-    let (mut shown, mut opened, mut closed, mut frames) = (None, 0, 0, 0);
+    let (mut shown, mut opened, mut closed, mut away, mut frames) = (None, 0, 0, 0, 0);
     let mut picture: Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>> = None;
     for (at, step) in steps {
         loop {
@@ -58,6 +59,10 @@ fn real_app() {
                 Ok(ToUi::Closed { id }) => {
                     say(format!("window {id} closed"));
                     closed += 1;
+                }
+                Ok(ToUi::Away { id }) => {
+                    say(format!("window {id} asks to be put away"));
+                    away += 1;
                 }
                 Ok(ToUi::Title { id, title }) => say(format!("window {id} is called {title:?}")),
                 Ok(ToUi::Keyboard(on)) => say(format!("keyboard {}", if on { "wanted" } else { "not wanted" })),
@@ -96,11 +101,13 @@ fn real_app() {
             }
             ["text", words @ ..] => send(ToWl::Text(words.join(" "))),
             ["key", code] => send(ToWl::Key(n(code) as u32)),
+            ["back"] => send(ToWl::Chord(vec![56], 105)),
             ["size", w, h] => send(ToWl::Size { w: n(w) as i32, h: n(h) as i32 }),
             ["hide"] => send(ToWl::Show(None)),
             ["show"] => send(ToWl::Show(shown)),
             ["opened", count] => assert_eq!(opened, n(count) as i32, "windows the shell heard of"),
             ["closed", count] => assert_eq!(closed, n(count) as i32, "windows the shell heard closing"),
+            ["away", count] => assert_eq!(away, n(count) as i32, "times a window asked to be put away"),
             other => panic!("no such step: {other:?}"),
         }
     }

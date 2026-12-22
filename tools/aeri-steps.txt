@@ -3,8 +3,13 @@
 25 shot 1-home
 26 tap 315 590
 30 shot 2-settings
-31 tap 45 590
-34 hide
-38 show
-40 shot 3-balik-lagi
-41 closed 0
+# Back: tutup Settings dulu, baru dari halaman pertama minta disimpan (shell pulang ke home)
+31 back
+34 shot 3-back
+34 away 0
+35 back
+38 away 1
+39 hide
+43 show
+45 shot 4-balik-lagi
+46 closed 0
