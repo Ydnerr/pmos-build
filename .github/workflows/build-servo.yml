@@ -154,6 +154,8 @@ jobs:
             ls -l /w/servo-hasil/cheip-servo | awk "{print \"biner tanpa simbol: \" int(\$5/1048576) \" MB\"}" | tee -a /w/servo-hasil/hasil.txt
             scanelf --needed --nobanner --format "%n#p" /w/servo-hasil/cheip-servo | tee /w/servo-hasil/library.txt
             cp Cargo.lock /w/servo-hasil/
+            cargo test --release -p cheip-servo 2>&1 | tee /w/servo-hasil/tes-unit.txt
+            grep -q "^test result: ok" /w/servo-hasil/tes-unit.txt
           '
           sudo chown -R "$USER" servo-hasil
           sudo du -sh target cargo servo-src | tee -a servo-hasil/hasil.txt

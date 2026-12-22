@@ -1,7 +1,8 @@
 #!/bin/sh
-# Memori Servo di beberapa halaman, dan Cheip Web (WebKit) di halaman yang sama. Dijalankan di
-# container alpine:edge oleh build-servo.yml: /w = repo, /w/servo-hasil/cheip-servo = programnya,
-# /w/cheip = source Cheip OS. Hasil (gambar, log, angka.txt) di /w/servo-foto.
+# Tes cheip-servo dengan shell tiruan, lalu memorinya di beberapa situs, disandingkan dengan Cheip Web
+# (WebKit). Dijalankan di container alpine:edge oleh build-servo.yml: /w = repo,
+# /w/servo-hasil/cheip-servo = programnya, /w/cheip = source Cheip OS. Hasilnya (gambar, log, tes.txt,
+# angka.txt) di /w/servo-foto.
 set -u
 F=/w/servo-foto; mkdir -p $F
 apk upgrade -q
@@ -12,29 +13,16 @@ weston --backend=headless --renderer=pixman --width=360 --height=612 --scale=2 -
 sleep 3
 export WAYLAND_DISPLAY=servo XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1
 
-ukur() { # nama, alamat, [setelan Servo], [setelan jemalloc]
-	export HOME=/tmp/rumah-$1; mkdir -p $HOME
-	env CHEIP_SERVO_PREFS="${3:-}" _RJEM_MALLOC_CONF="${4:-}" CHEIP_SERVO_WAIT=8 CHEIP_SERVO_REPORT=1 \
-		CHEIP_SERVO_SHOT=$F/$1.png timeout 150 /w/servo-hasil/cheip-servo "$2" > $F/$1.log 2>&1
-	k=$?
-	printf '%-22s %s, keluar %s, %s\n' "$1" "$(grep -m1 ' s  Complete' $F/$1.log | cut -c1-9)" "$k" "$(grep ' s  waited' $F/$1.log | sed 's/.*frames, //')" | tee -a $F/angka.txt
-}
+echo "=== tes"
+python3 /w/tools/servo-tes-mesin.py /w/servo-hasil/cheip-servo $F > $F/tes.txt 2>&1; k=$?
+cat $F/tes.txt; [ $k = 0 ] || tail -n 40 $F/mesin.log
 
-W=https://id.m.wikipedia.org/wiki/Indonesia
-ukur tes file:///w/tools/servo-tes.html
-ukur wiki "$W"
-ukur wiki-boros "$W" "" 'narenas:16,dirty_decay_ms:10000,muzzy_decay_ms:0'
-ukur cari 'https://html.duckduckgo.com/html/?q=cheip+os'
-ukur berita https://www.bbc.com/indonesia
-ukur detik https://www.detik.com/
-ukur github https://github.com/servo/servo
-ukur servo-org https://servo.org/
-
-echo "--- WebKit (Cheip Web), semua prosesnya dijumlah" | tee -a $F/angka.txt
+echo "=== memori"
+B=https://www.bbc.com/indonesia; D=https://www.detik.com/; W=https://id.m.wikipedia.org/wiki/Indonesia
+python3 /w/tools/servo-banding.py servo $F tes=file:///w/tools/servo-tes.html wiki=$W berita=$B detik=$D \
+	'cari=https://html.duckduckgo.com/html/?q=cheip+os' github=https://github.com/servo/servo servo-org=https://servo.org/ \
+	-- /w/servo-hasil/cheip-servo | tee $F/angka.txt
 apk add -q webkit2gtk-6.0 gtk4.0 py3-gobject3 adwaita-icon-theme bubblewrap xdg-dbus-proxy || echo "WebKit tidak bisa dipasang" | tee -a $F/angka.txt
-for x in "tes file:///w/tools/servo-tes.html" "wiki $W" "berita https://www.bbc.com/indonesia" "detik https://www.detik.com/"; do
-	set -- $x
-	export HOME=/tmp/rumah-webkit-$1; mkdir -p $HOME
-	dbus-run-session -- python3 /w/tools/servo-banding.py webkit-$1 "$2" -- python3 /w/cheip/system/cheip-web/cheip-web 2> $F/webkit-$1.log | tee -a $F/angka.txt
-done
-echo; cat $F/angka.txt
+dbus-run-session -- python3 /w/tools/servo-banding.py webkit $F tes=file:///w/tools/servo-tes.html wiki=$W berita=$B detik=$D \
+	-- python3 /w/cheip/system/cheip-web/cheip-web | tee -a $F/angka.txt
+exit $k

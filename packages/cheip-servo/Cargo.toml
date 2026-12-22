@@ -3,7 +3,7 @@
 # the version Servo was released with.
 [package]
 name = "cheip-servo"
-description = "Web pages by Servo, for Cheip OS"
+description = "The page engine of Cheip OS' browser, with Servo"
 version = "0.1.0"
 license = "MPL-2.0"
 edition.workspace = true
@@ -13,11 +13,21 @@ publish = false
 [dependencies]
 euclid = { workspace = true }
 gleam = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true }
+image = { workspace = true }
+libc = { workspace = true }
+mime_guess = { workspace = true }
+net = { workspace = true }
+serde_json = { workspace = true }
 # What Servo's C API is built with, and nothing more: no WebGPU, WebXR,
 # Bluetooth, developer tools or media yet
 servo = { workspace = true, features = ["aws-lc-rs", "baked-in-resources", "bundled_freetype", "harfrust", "js_jit"] }
 servo-allocator = { workspace = true, features = ["use-jemalloc"] }
 servo-base = { workspace = true }
+smithay-clipboard = "0.7"
 stylo_static_prefs = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
 url = { workspace = true }
 winit = { workspace = true }

@@ -1,8 +1,10 @@
-"""Buka satu alamat di sebuah mesin browser Cheip (lewat cheip-web.sock) dan hitung memorinya.
+"""Buka beberapa alamat di sebuah mesin browser Cheip (lewat cheip-web.sock) dan hitung memorinya.
 
-    python3 servo-banding.py NAMA ALAMAT -- perintah mesin...
+    python3 servo-banding.py MESIN FOLDER_FOTO nama=alamat ... -- perintah mesin...
 
-Memori = PSS semua proses yang dimulai mesin itu, dan yang benar-benar miliknya (anonim + shmem).
+Tiap alamat dibuka di mesin yang baru dinyalakan. Memori = PSS semua proses yang dimulai mesin itu,
+dan yang benar-benar miliknya (anonim + shmem): bagian yang tidak bisa diambil balik oleh sistem
+tanpa swap. Foto dan rincian memori hanya dari cheip-servo.
 """
 import json
 import os
@@ -12,8 +14,10 @@ import subprocess
 import sys
 import time
 
-nama, alamat = sys.argv[1:3]
-perintah = sys.argv[sys.argv.index("--") + 1:]
+batas = sys.argv.index("--")
+mesin, foto, *alamat = sys.argv[1:batas]
+perintah = sys.argv[batas + 1:]
+servo = "servo" in perintah[0]
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
 
 
@@ -45,43 +49,70 @@ def memori(akar):
     return jumlah.get("Pss:", 0) // 1024, (jumlah.get("Pss_Anon:", 0) + jumlah.get("Pss_Shmem:", 0)) // 1024
 
 
-mesin = subprocess.Popen(perintah, start_new_session=True, stdout=sys.stderr)
-mulai = time.time()
-s = None
-while time.time() - mulai < 40 and s is None and mesin.poll() is None:
+def buka(nama, url):
+    rumah = f"/tmp/rumah-{mesin}-{nama}"
+    data = f"{rumah}/.local/share/cheip-web"
+    os.makedirs(data, exist_ok=True)
+    with open(f"{data}/tabs.json", "w") as f:
+        json.dump({"tabs": [{"title": "", "url": "about:blank"}], "cur": 0}, f)
+    log = open(f"{foto}/{mesin}-{nama}.log", "w")
+    env = {**os.environ, "HOME": rumah, "CHEIP_SERVO_TEST": "1"}
+    jalan = subprocess.Popen(perintah, start_new_session=True, stdout=log, stderr=log, env=env)
     try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.connect(sock)
-    except OSError:
-        s = None
-        time.sleep(0.2)
-if s is None:
-    print(f"{nama:22} mesinnya tidak bisa dihubungi")
-    sys.exit(1)
-s.sendall((json.dumps({"go": alamat}) + "\n").encode())
-s.settimeout(1)
-kirim, selesai, sisa, judul = time.time(), None, b"", ""
-sibuk = False
-while time.time() - kirim < 100 and (selesai is None or time.time() - selesai < 8):
-    try:
-        d = s.recv(65536)
-        if not d:
-            break
-        sisa += d
-    except TimeoutError:
-        pass
-    *baris, sisa = sisa.split(b"\n")
-    for b in baris:
-        st = json.loads(b).get("state")
-        if not st:
-            continue
-        judul = st["title"]
-        sibuk = sibuk or st["loading"]
-        if st["loading"]:
-            selesai = None
-        elif sibuk and selesai is None:
-            selesai = time.time()
-pss, milik = memori(mesin.pid)
-lama = f"{selesai - kirim:6.2f} s" if selesai else "tidak selesai"
-print(f"{nama:22} {lama}, {pss} MB, its own {milik} MB  ({judul[:40]})", flush=True)
-os.killpg(mesin.pid, signal.SIGKILL)
+        coba(nama, url, jalan)
+    finally:
+        try:
+            os.killpg(jalan.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        jalan.wait()
+
+
+def coba(nama, url, jalan):
+    mulai, s = time.time(), None
+    while s is None:
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.connect(sock)
+        except OSError:
+            s = None
+            if time.time() - mulai > 40 or jalan.poll() is not None:
+                return print(f"{mesin:7} {nama:10} tidak bisa dihubungi", flush=True)
+            time.sleep(0.2)
+    s.settimeout(1)
+    sisa = b""
+
+    def baca():
+        nonlocal sisa
+        try:
+            sisa += s.recv(1 << 20)
+        except TimeoutError:
+            return []
+        *baris, sisa = sisa.split(b"\n")
+        return [json.loads(b) for b in baris]
+
+    time.sleep(2)
+    baca()
+    kosong = memori(jalan.pid)
+    s.sendall((json.dumps({"go": url}) + "\n").encode())
+    kirim, selesai, judul, puncak = time.time(), None, "", 0
+    while time.time() - kirim < 100 and (selesai is None or time.time() - selesai < 8):
+        for m in baca():
+            st = m.get("state")
+            if st and st["url"] != "about:blank":
+                judul = st["title"]
+                selesai = None if st["loading"] or not judul else selesai or time.time()
+        puncak = max(puncak, memori(jalan.pid)[1])
+    pss, milik = memori(jalan.pid)
+    lama = f"{selesai - kirim:5.1f} s" if selesai else "   ? s"
+    print(f"{mesin:7} {nama:10} {lama}  {pss:5} MB, miliknya {milik:4} MB (puncak {puncak}, kosong {kosong[1]})  {judul[:36]}", flush=True)
+    if servo:
+        for apa in ({"shot": f"{foto}/{nama}.png"}, {"measure": 1}):
+            s.sendall((json.dumps(apa) + "\n").encode())
+            batas = time.time() + 20
+            while time.time() < batas and not any("shot" in m or "measured" in m for m in baca()):
+                pass
+
+
+for a in alamat:
+    buka(*a.split("=", 1))
