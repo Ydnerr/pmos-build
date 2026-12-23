@@ -72,12 +72,35 @@ for a in alamat:
     beda(k, kerja(), n, "per geser (3 detik)")
     t = json.loads(js("JSON.stringify(__t)"))
     for nama, (x, d, m) in sorted(t.items(), key=lambda v: -v[1][1]): print(f"   {nama}: {x / n:.1f} kali per geser, {d / n:.1f} ms per geser, terlama {m:.0f} ms")
-    if os.environ.get("PERF"):
-        g = subprocess.Popen(["perf", "record", "-F", "499", "-g", "-p", str(p.pid), "-o", "/tmp/perf.data", "--", "sleep", "20"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if os.environ.get("KERJA") == "perf":
+        import bisect, collections, gzip
+        utas = max((sum(map(int, open(f"/proc/{p.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[11:13])), t) for t in os.listdir(f"/proc/{p.pid}/task") if open(f"/proc/{p.pid}/task/{t}/comm").read().startswith("Script"))[1]
+        awal = next(int(b.split("-")[0], 16) for b in open(f"/proc/{p.pid}/maps") if "/cheip-servo" in b)
+        g = subprocess.Popen(["perf", "record", "-F", "999", "--call-graph", "dwarf,16384", "-t", utas, "-o", "/tmp/perf.data", "--", "sleep", "19"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         for i in range(6):
             y = 470; jari("down", 180, y)
             for _ in range(10): time.sleep(1 / 60); y -= 30; jari("move", 180, y)
-            jari("up", 180, y); time.sleep(3)
-        g.wait()
+            jari("up", 180, y); time.sleep(2.9)
+        print(g.communicate()[1].decode()[-200:])
+        peta = [b.rstrip("\n").split(" ", 2) for b in gzip.open("/w/servo-hasil/simbol.gz", "rt") if b[0] == "0"]; alamat_ = [int(x[0], 16) for x in peta]
+
+        def bersih(n):
+            n = re.sub(r"::h[0-9a-f]{16}$|\\.llvm\\.\\d+|\\{shim:[^}]*\\}", "", n)
+            while k := re.search(r"<([^<>]*)>", n): n = n[:k.start()] + (k[1].split(" as ")[0] if k.start() == 0 or n[k.start() - 1] in " (<&" else "") + n[k.end():]
+            return n[:140]
+        diri, ikut, jumlah, tumpuk = collections.Counter(), collections.Counter(), 0, []
+
+        def tutup():
+            global jumlah
+            if tumpuk: jumlah += 1; diri[tumpuk[0]] += 1; ikut.update(set(tumpuk)); tumpuk.clear()
+        for b in subprocess.Popen(["perf", "script", "-i", "/tmp/perf.data", "-F", "time,ip,sym,dso"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout:
+            m = re.match(r"\s+([0-9a-f]+) (.*) \((.*)\)$", b)
+            if not m: tutup(); continue
+            if "cheip-servo" in m[3]: tumpuk.append(bersih(peta[bisect.bisect_right(alamat_, int(m[1], 16) - awal) - 1][2]))
+            else: tumpuk.append("JIT" if "anon" in m[3] or m[3] == "[unknown]" else m[2].split("+")[0] + " (" + m[3].split("/")[-1] + ")")
+        tutup(); print(f"== perf: {jumlah} contoh, 1 ms per contoh, 6 geser")
+        for judul, c, k in (("sendiri", diri, 45), ("termasuk yang dipanggilnya", ikut, 170)):
+            print("--", judul)
+            for n, x in c.most_common(k): print(f"  {x / 6:6.1f} ms/geser  {n}")
     tanya({"shot": f"{foto}/kerja.png"}, "shot")
 os.killpg(p.pid, signal.SIGKILL)

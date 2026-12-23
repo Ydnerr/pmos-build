@@ -49,6 +49,7 @@ if [ "$1" = shorts ]; then
 	printf 'pcm.!default {\n type pulse\n}\nctl.!default {\n type pulse\n}\n' > /etc/asound.conf
 	aplay -D default -d 1 /dev/zero 2>&1 | head -3
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
+	if [ "${KERJA:-}" = perf ]; then apk add -q perf; echo -1 > /proc/sys/kernel/perf_event_paranoid; fi
 	if [ "${KERJA:-}" ]; then python3 /w/tools/servo-kerja.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/kerja.txt; exit; fi
 	python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/shorts.txt
 	exit
