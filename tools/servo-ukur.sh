@@ -49,10 +49,14 @@ if [ "$1" = chromium ]; then
 	unset force_gl_renderer
 	apk add -q chromium py3-websocket-client git webkit2gtk-6.0 gtk4.0 py3-gobject3 adwaita-icon-theme bubblewrap xdg-dbus-proxy || exit 1
 	git clone -q --depth 1 https://github.com/cheipstudio-cmyk/cheip-os /tmp/cheip
+	layar() {
+		pkill weston; sleep 1; rm -f $XDG_RUNTIME_DIR/servo*
+		weston --backend=headless --renderer=pixman --width=360 --height=612 --scale=2 --shell=kiosk --socket=servo --idle-time=0 >> $F/weston.log 2>&1 &
+		sleep 3
+	}
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
-	apk info -s chromium webkit2gtk-6.0 2>/dev/null | grep -v "^$"
-	for a in "$@"; do dbus-run-session -- python3 /w/tools/servo-banding.py webkit $F "$a" -- python3 /tmp/cheip/system/cheip-web/cheip-web 2>&1 | tail -n 1 | tee -a $F/angka.txt; done
-	dbus-run-session -- python3 /w/tools/servo-chromium.py $F "$@" | tee -a $F/angka.txt
+	for a in "$@"; do layar; python3 /w/tools/servo-chromium.py $F "$a" 2>&1 | tail -n 4 | cut -c1-900; done
+	for a in "$@"; do layar; dbus-run-session -- python3 /w/tools/servo-banding.py webkit $F "$a" -- python3 /tmp/cheip/system/cheip-web/cheip-web 2>&1 | tail -n 1; done
 	exit
 fi
 

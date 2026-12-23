@@ -14,7 +14,7 @@ for gaya, tambah in (("chromium", []), ("hemat", HEMAT)):
         for _ in range(80):
             try: tab = [t for t in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json")) if t["type"] == "page"][0]; break
             except Exception: time.sleep(0.5)
-        else: print(gaya, nama, "tidak mau jalan", p.poll(), open(f"{foto}/{gaya}-{nama}.log").read()[-900:], flush=True); os.killpg(p.pid, signal.SIGKILL); continue
+        else: print(gaya, nama, "tidak mau jalan", p.poll(), open(f"{foto}/{gaya}-{nama}.log").read()[-900:], flush=True); continue
         w, n = websocket.create_connection(tab["webSocketDebuggerUrl"], timeout=60), [0]
 
         def cdp(m, **a):
