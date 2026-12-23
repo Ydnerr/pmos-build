@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:45:27 +0700
+Subject: [PATCH] script: Answer a touch at once
+
+`Paint` does not scroll before script has said that it does not want the
+`touchmove` for itself. That answer was queued as a task, behind all that was
+queued already: a page that was still loading did not move for a second or
+more on a slow phone, although it had handled the touch long before.
+
+Touches are answered as soon as they are handled now. The mouse events that
+come of a tap are already done by then.
+
+Made for Cheip OS.
+---
+ .../dom/document/document_event_handler.rs     | 18 ++++++++++++++++--
+ 1 file changed, 16 insertions(+), 2 deletions(-)
+
+diff --git a/components/script/dom/document/document_event_handler.rs b/components/script/dom/document/document_event_handler.rs
+index 65226c279..c2463b061 100644
+--- a/components/script/dom/document/document_event_handler.rs
++++ b/components/script/dom/document/document_event_handler.rs
+@@ -453,7 +453,19 @@ impl DocumentEventHandler {
+                     self.handle_mouse_left_viewport_event(cx, &event, &mouse_leave_event);
+                     InputEventResult::default()
+                 },
+-                InputEvent::Touch(touch_event) => self.handle_touch_event(cx, touch_event, &event),
++                InputEvent::Touch(touch_event) => {
++                    // `Paint` does not scroll before it knows, so this does not wait for the tasks
++                    // that are queued already.
++                    let result = self.handle_touch_event(cx, touch_event, &event);
++                    self.window.send_to_embedder(EmbedderMsg::InputEventsHandled(
++                        self.window.webview_id(),
++                        vec![InputEventOutcome {
++                            id: event.event.id,
++                            result,
++                        }],
++                    ));
++                    continue;
++                },
+                 InputEvent::Wheel(wheel_event) => {
+                     let result = self.handle_wheel_event(cx, wheel_event, &event);
+                     input_event_outcomes.extend(
+@@ -489,7 +501,9 @@ impl DocumentEventHandler {
+             });
+         }
+ 
+-        self.notify_embedder_that_events_were_handled(input_event_outcomes);
++        if !input_event_outcomes.is_empty() {
++            self.notify_embedder_that_events_were_handled(input_event_outcomes);
++        }
+     }
+ 
+     fn notify_embedder_that_events_were_handled(

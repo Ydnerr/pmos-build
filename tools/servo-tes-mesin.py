@@ -279,10 +279,15 @@ baris = int(m.tengah("#laci")[1] * 2)
 m.ketuk("#laci")
 
 
-def laci():
-    """Tepi kirinya di layar weston: mesinnya sendiri baru memotret kalau skripnya sempat"""
+def layar():
+    """Layar weston: mesinnya sendiri baru memotret kalau skripnya sempat"""
     subprocess.run(["weston-screenshooter"], cwd="/tmp", check=True)
-    g = Image.open(max(glob.glob("/tmp/wayland-screenshot-*"), key=os.path.getmtime)).convert("RGB")
+    return Image.open(max(glob.glob("/tmp/wayland-screenshot-*"), key=os.path.getmtime)).convert("RGB")
+
+
+def laci():
+    """Tepi kirinya di layar"""
+    g = layar()
     return next((x // 2 for x in range(g.width) if g.getpixel((x, baris)) == (0, 160, 0)), -1)
 
 
@@ -305,6 +310,17 @@ time.sleep(2.2)  # skripnya: 0,7 detik, lalu 1,2 detik di touchend, lalu 2 detik
 tempat = laci()
 cek("usapan waktu skripnya sibuk: sampai ujung, bukan ditahan", m.js("hasil.join()") == "220", m.js("hasil.join()"))
 cek(f"dan hasilnya langsung bergeser di layar (di {tempat})", 16 < tempat < 216, tempat)
+m.suruh(go=f"{SITUS}/antre")
+m.sampai(title="Antre")
+x, y = (int(v * 2) for v in m.tengah("#kotak"))
+m.jari("down", 180, 500)
+for i in range(1, 9):
+    time.sleep(1 / 60)
+    m.jari("move", 180, 500 - i * 15)
+time.sleep(0.5)
+warna = layar().getpixel((x, y + 40))
+m.jari("up", 180, 380)
+cek("digulir walaupun tugas skripnya masih antre 2 detik", warna != (0, 160, 0), warna)
 nama = {}
 for t in os.listdir(f"/proc/{m.proses.pid}/task"):
     nama[open(f"/proc/{m.proses.pid}/task/{t}/comm").read().strip()] = open(f"/proc/{m.proses.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[16]

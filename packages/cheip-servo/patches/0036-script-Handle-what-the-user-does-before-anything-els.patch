@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
-Date: Thu, 24 Dec 2026 00:15:28 +0700
+Date: Thu, 24 Dec 2026 00:45:29 +0700
 Subject: [PATCH] script: Handle what the user does before anything else, and
  show it
 
@@ -14,19 +14,38 @@ What the page did with the input had to wait even longer. The handler for the
 end of a swipe was done after 60 ms, but the timers and the answers from the
 network behind it took another half a second before the page was drawn again.
 
-Input overtakes everything else now, also what is already waiting, and the
-page is drawn right after it. So is what the page changes in the tasks of the
-next half a second. A finger that keeps moving leaves half of the time to the
-others.
+Input overtakes everything else now, also what is already waiting. If the
+page has changed with it, it is drawn right after, and so is what it changes
+in the tasks of the next half a second. A finger that keeps moving leaves
+half of the time to the others. A page that does nothing with the input, such
+as one that is only scrolled, has nothing more to draw than before.
 
 Made for Cheip OS.
 ---
- components/script/event_loop/script_thread.rs | 101 +++++++++++++++---
- components/script/messaging.rs                |  33 +++++-
- 2 files changed, 119 insertions(+), 15 deletions(-)
+ components/script/dom/document/document.rs    |   6 +
+ components/script/event_loop/script_thread.rs | 115 +++++++++++++++---
+ components/script/messaging.rs                |  33 ++++-
+ 3 files changed, 139 insertions(+), 15 deletions(-)
 
+diff --git a/components/script/dom/document/document.rs b/components/script/dom/document/document.rs
+index a977d7ff4..7962017e2 100644
+--- a/components/script/dom/document/document.rs
++++ b/components/script/dom/document/document.rs
+@@ -2036,6 +2036,12 @@ impl Document {
+         !self.animation_frame_list.borrow().is_empty()
+     }
+ 
++    /// Goes up with every change to the page, and with every animation frame that it asks for.
++    pub(crate) fn activity(&self) -> u64 {
++        self.upcast::<Node>().inclusive_descendants_version() +
++            u64::from(self.animation_frame_ident.get())
++    }
++
+     /// <https://html.spec.whatwg.org/multipage/#dom-window-requestanimationframe>
+     pub(crate) fn request_animation_frame(&self, callback: AnimationFrameCallback) -> u32 {
+         let ident = self.animation_frame_ident.get() + 1;
 diff --git a/components/script/event_loop/script_thread.rs b/components/script/event_loop/script_thread.rs
-index b4d0eac2d..d7e3ef8d9 100644
+index b4d0eac2d..474665692 100644
 --- a/components/script/event_loop/script_thread.rs
 +++ b/components/script/event_loop/script_thread.rs
 @@ -43,9 +43,9 @@ use devtools_traits::{
@@ -41,17 +60,20 @@ index b4d0eac2d..d7e3ef8d9 100644
  };
  use encoding_rs::Encoding;
  use fonts::{FontContext, SystemFontServiceProxy, WebFontLoadEvent};
-@@ -289,6 +289,9 @@ pub struct ScriptThread {
+@@ -289,6 +289,12 @@ pub struct ScriptThread {
      /// How long the last "update the rendering" took.
      last_rendering_update_duration: Cell<Duration>,
  
-+    /// When script was done with the last input.
++    /// When the page last changed with the input.
 +    last_input_time: Cell<Option<Instant>>,
++
++    /// Whether the last input was a move.
++    is_finger_moving: Cell<bool>,
 +
      /// State that is common to `WebView`s to be shared with all of their `Pipeline`s. Each
      /// is stored as a `Weak` and pruned lazily so that there does not need to be any
      /// management when `WebView`s are closed.
-@@ -912,6 +915,7 @@ impl ScriptThread {
+@@ -912,6 +918,7 @@ impl ScriptThread {
  
          let receivers = ScriptThreadReceivers {
              constellation_receiver,
@@ -59,15 +81,16 @@ index b4d0eac2d..d7e3ef8d9 100644
              image_cache_receiver,
              #[cfg(feature = "devtools")]
              devtools_server_receiver,
-@@ -983,6 +987,7 @@ impl ScriptThread {
+@@ -983,6 +990,8 @@ impl ScriptThread {
                      documents: DomRefCell::new(DocumentCollection::default()),
                      last_render_opportunity_time: Default::default(),
                      last_rendering_update_duration: Default::default(),
 +                    last_input_time: Default::default(),
++                    is_finger_moving: Default::default(),
                      window_proxies: Default::default(),
                      incomplete_loads: DomRefCell::new(vec![]),
                      incomplete_parser_contexts: IncompleteParserContexts(RefCell::new(vec![])),
-@@ -1084,6 +1089,55 @@ impl ScriptThread {
+@@ -1084,6 +1093,68 @@ impl ScriptThread {
          document.event_handler().handle_pending_input_events(cx);
      }
  
@@ -92,8 +115,21 @@ index b4d0eac2d..d7e3ef8d9 100644
 +            .map(|(pipeline_id, _)| pipeline_id)
 +            .collect();
 +        for pipeline_id in waiting {
++            let activity = || {
++                self.documents
++                    .borrow()
++                    .find_document(pipeline_id)
++                    .map(|document| document.activity())
++            };
++            let activity_before = activity();
 +            self.process_pending_input_events(cx, pipeline_id);
++            if activity() == activity_before {
++                continue; // Nothing to show. `Paint` scrolls by itself.
++            }
 +            self.last_input_time.set(Some(Instant::now()));
++            if !self.is_finger_moving.get() {
++                self.last_render_opportunity_time.set(None);
++            }
 +        }
 +
 +        // Some pages need a few more tasks for their answer.
@@ -106,8 +142,8 @@ index b4d0eac2d..d7e3ef8d9 100644
 +                    .iter()
 +                    .any(|(_, document)| document.needs_rendering_update(cx.no_gc()))
 +        };
-+        let pause = (self.last_rendering_update_duration.get() * 2)
-+            .clamp(Duration::from_millis(16), Duration::from_millis(200));
++        // A finger that keeps moving leaves half of the time to the others.
++        let pause = (self.last_rendering_update_duration.get() * 2).max(Duration::from_millis(16));
 +        self.last_render_opportunity_time
 +            .get()
 +            .is_none_or(|time| time.elapsed() >= pause) &&
@@ -115,7 +151,7 @@ index b4d0eac2d..d7e3ef8d9 100644
 +            self.update_the_rendering(cx)
 +    }
 +
-+    /// Whether script has handled input since the last rendering update.
++    /// Whether the page has changed with the input since the last rendering update.
 +    fn has_input_to_show(&self) -> bool {
 +        self.last_input_time.get() > self.last_render_opportunity_time.get()
 +    }
@@ -123,7 +159,7 @@ index b4d0eac2d..d7e3ef8d9 100644
      fn cancel_scheduled_update_the_rendering(&self) {
          if let Some(timer_id) = self.scheduled_update_the_rendering.borrow_mut().take() {
              self.timer_scheduler.borrow_mut().cancel_timer(timer_id);
-@@ -1114,7 +1168,8 @@ impl ScriptThread {
+@@ -1114,7 +1185,8 @@ impl ScriptThread {
      ///
      /// Returns true if any reflows produced a new display list.
      pub(crate) fn update_the_rendering(&self, cx: &mut JSContext) -> bool {
@@ -133,7 +169,7 @@ index b4d0eac2d..d7e3ef8d9 100644
          self.cancel_scheduled_update_the_rendering();
          self.needs_rendering_update.store(false, Ordering::Relaxed);
  
-@@ -1293,6 +1348,8 @@ impl ScriptThread {
+@@ -1293,6 +1365,8 @@ impl ScriptThread {
          // Perform a microtask checkpoint as the specifications says that *update the rendering*
          // should be run in a task and a microtask checkpoint is always done when running tasks.
          self.perform_a_microtask_checkpoint(cx);
@@ -142,7 +178,7 @@ index b4d0eac2d..d7e3ef8d9 100644
          should_generate_frame
      }
  
-@@ -1353,12 +1410,12 @@ impl ScriptThread {
+@@ -1353,12 +1427,12 @@ impl ScriptThread {
  
          // A page that is never done with its updates gets a third of the time for them, or on a
          // slow device there is none left for anything else. Input does not have to wait.
@@ -161,7 +197,7 @@ index b4d0eac2d..d7e3ef8d9 100644
              self.cancel_scheduled_update_the_rendering();
              animation_delay
          } else {
-@@ -1454,8 +1511,15 @@ impl ScriptThread {
+@@ -1454,8 +1528,15 @@ impl ScriptThread {
              }
          }
  
@@ -177,7 +213,7 @@ index b4d0eac2d..d7e3ef8d9 100644
              let result = match message
                  .pipeline_id()
                  .and_then(|id| self.documents.borrow().find_global(id))
-@@ -1472,6 +1536,7 @@ impl ScriptThread {
+@@ -1472,6 +1553,7 @@ impl ScriptThread {
                  return result;
              }
          }
@@ -185,7 +221,7 @@ index b4d0eac2d..d7e3ef8d9 100644
          debug!("Done processing messages");
  
          for (_, doc) in self.documents.borrow().iter() {
-@@ -1481,12 +1546,8 @@ impl ScriptThread {
+@@ -1481,12 +1563,8 @@ impl ScriptThread {
                  .perform_a_dom_garbage_collection_checkpoint();
          }
  
@@ -199,12 +235,11 @@ index b4d0eac2d..d7e3ef8d9 100644
          }
  
          self.maybe_fulfill_font_ready_promises(cx);
-@@ -3994,6 +4055,18 @@ impl ScriptThread {
+@@ -3994,6 +4072,15 @@ impl ScriptThread {
                  ));
              return;
          };
-+        // A finger that keeps moving leaves half of the time to the others, all else is shown at once.
-+        if !matches!(
++        self.is_finger_moving.set(matches!(
 +            event.event.event,
 +            InputEvent::MouseMove(..) |
 +                InputEvent::Wheel(..) |
@@ -212,9 +247,7 @@ index b4d0eac2d..d7e3ef8d9 100644
 +                    event_type: TouchEventType::Move,
 +                    ..
 +                })
-+        ) {
-+            self.last_render_opportunity_time.set(None);
-+        }
++        ));
          document.event_handler().note_pending_input_event(event);
      }
  

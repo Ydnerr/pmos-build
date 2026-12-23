@@ -83,10 +83,10 @@ index 330559dca..a1a4bf0c9 100644
          }
      }
 diff --git a/components/script/dom/document/document.rs b/components/script/dom/document/document.rs
-index a977d7ff4..0a4864d36 100644
+index 7962017e2..c661627cc 100644
 --- a/components/script/dom/document/document.rs
 +++ b/components/script/dom/document/document.rs
-@@ -5330,10 +5330,10 @@ impl Document {
+@@ -5336,10 +5336,10 @@ impl Document {
          &self.animation_manager
      }
  

@@ -72,6 +72,12 @@ addEventListener('touchmove', e => { clearTimeout(tahan); y = Math.round(e.chang
 addEventListener('touchend', () => { hasil.push(y); setTimeout(() => sibuk(2000));
 kotak.style.cssText = 'transition:transform 1s linear;transform:translateX(200px)'; kotak.offsetWidth; sibuk(1200); });</script>""",
                      "<style>#kotak{width:100px;height:100px;background:#00a000}</style>"),
+    # halaman yang masih banyak kerjanya (sedang dimuat) harus tetap bisa digulir
+    "/antre": halaman("Antre", """<div id=kotak></div><p style="height:3000px"></p><script>
+const sibuk = lama => { const mulai = performance.now(); while (performance.now() - mulai < lama); };
+document.documentElement.addEventListener('touchmove', () => {}, { passive: false });
+addEventListener('touchstart', () => { for (let i = 0; i < 20; i++) setTimeout(() => sibuk(100)) });</script>""",
+                      "<style>#kotak{width:100px;height:100px;background:#00a000}</style>"),
     # kolom tulis yang bukan <input>: claude.ai, WhatsApp, X
     "/tulis": halaman("Tulis", """<div id=tulis contenteditable=true style="min-height:90px;border:1px solid" onbeforeinput="window.data = event.data"></div>"""),
     # yang tidak ada di Servo dan kita tambahkan (src/missing.js)
