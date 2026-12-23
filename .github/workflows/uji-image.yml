@@ -1,3 +1,4 @@
+# Percobaan 2: sumber kernel lewat git
 # Sekali pakai: job "Port images" Cheip apa adanya, untuk xiaomi-rolex, dengan dua branch PR image resmi
 # (port-images-lk2nd, rolex-wifi-kernel), tanpa langkah rilisnya.
 name: Uji image resmi rolex
