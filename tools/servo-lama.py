@@ -44,7 +44,9 @@ for a in alamat:
         kini = utas(p.pid); f = tanya({"frames": 1}, "frames")
         print(f"{detik:4} s  " + ", ".join(f"{n} {d - lalu.get(n, 0):.1f}" for n, d in sorted(kini.items(), key=lambda t: lalu.get(t[0], 0) - t[1])[:6]) + f"  frame {f}\n       {tanya({'js': TANYA}, 'js')}", flush=True)
         kini = utas(p.pid); lalu = kini
-        if detik in (6, 14, 36):
+        if detik in (12, 36):
+            print("       berat:", tanya({"js": """[...document.querySelectorAll('*')].map(e => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); const a = ['filter','backdropFilter','mixBlendMode','maskImage','webkitMaskImage','clipPath','opacity','willChange','animationName','transform','boxShadow'].filter(k => s[k] && !['none','normal','1','auto','0'].includes(s[k])).map(k => k + '=' + String(s[k]).slice(0, 90)); return a.length && r.width > 40 && r.height > 40 ? e.localName + '.' + String(e.getAttribute('class') || '').slice(0, 50) + ' ' + [r.x, r.y, r.width, r.height].map(Math.round) + ' ' + s.position + ' ' + a.join('; ') : '' }).filter(Boolean).join('\\n         ')"""}, "js"), flush=True)
+        if detik == -1:
             for v in tanya({"js": "[...document.querySelectorAll('video')].map(v => v.currentSrc || v.src).join(' ')"}, "js").split():
                 for n in ("", "bytes=0-1000"):
                     q = urllib.request.Request(v, headers={"User-Agent": "Mozilla/5.0 (Android 10; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0", "Referer": "https://m.youtube.com/", **({"Range": n} if n else {})})
