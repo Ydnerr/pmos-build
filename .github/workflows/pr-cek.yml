@@ -1,0 +1,64 @@
+name: Cek PR Cheip
+
+# Branch fork yang mau jadi PR ke Cheip OS, dicek sebelum dikirim: CI mereka tidak mengompilasi bagian
+# layar HP (linuxkms). Tulis nama branch-nya di tools/pr-cek.txt, push ke branch pr-cek.
+on:
+  push:
+    branches: [pr-cek]
+
+permissions:
+  contents: read
+
+jobs:
+  pilih:
+    runs-on: ubuntu-24.04
+    outputs:
+      cabang: ${{ steps.p.outputs.cabang }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "cabang=$(jq -Rnc '[inputs | select(length > 0)]' tools/pr-cek.txt)" >> "$GITHUB_OUTPUT"
+
+  cek:
+    needs: pilih
+    name: ${{ matrix.cabang }}
+    strategy:
+      fail-fast: false
+      matrix:
+        cabang: ${{ fromJSON(needs.pilih.outputs.cabang) }}
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Ydnerr/cheip-os
+          ref: ${{ matrix.cabang }}
+      - run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg mupdf-tools libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev > /dev/null && break
+            [ "$i" = 3 ] && exit 1; sleep 20
+          done
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Bagian layar HP
+        working-directory: shell
+        run: cargo check --no-default-features --features device --bins 2>&1 | tail -n 30
+        shell: bash -eo pipefail {0}
+      - name: Tes
+        working-directory: shell
+        run: cargo test --no-default-features --features screens --lib 2>&1 | tail -n 15
+        shell: bash -eo pipefail {0}
+      - name: Foto tegak dan miring
+        working-directory: shell
+        run: |
+          cargo build --no-default-features --features screens --bin cheip-screens 2>&1 | tail -n 3
+          CHEIP_CHROME=1 target/debug/cheip-screens ../tegak > /dev/null
+          CHEIP_CHROME=1 CHEIP_W=1280 CHEIP_H=720 target/debug/cheip-screens ../miring > /dev/null
+          ls ../tegak ../miring
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foto-${{ matrix.cabang }}
+          path: |
+            tegak
+            miring
