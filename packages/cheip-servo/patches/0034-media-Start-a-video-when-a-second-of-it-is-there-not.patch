@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 23:05:37 +0700
+Subject: [PATCH] media: Start a video when a second of it is there, not three
+
+GStreamer waits until 60% of its buffer is full, and the buffer is 5 seconds
+long. Everything else before the first picture takes a tenth of a second, so on
+a slow connection most of the time between two of YouTube's Shorts went into
+this. With a buffer of 2 seconds it starts after 1.2.
+
+A connection that comes and goes does not suffer from it: what has been loaded
+beyond the buffer is kept in the source, up to 50 MB.
+
+Made for Cheip OS.
+---
+ components/media/backends/gstreamer/player.rs | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/components/media/backends/gstreamer/player.rs b/components/media/backends/gstreamer/player.rs
+index 204cd832b..19c2ed43a 100644
+--- a/components/media/backends/gstreamer/player.rs
++++ b/components/media/backends/gstreamer/player.rs
+@@ -600,6 +600,11 @@ impl GStreamerPlayer {
+         // Set max size for the player buffer.
+         pipeline.set_property("buffer-size", MAX_BUFFER_SIZE);
+ 
++        // Playback starts when 60% of this is there. Of the usual 5 seconds that is 3, a long wait
++        // before every short video. What comes ahead of it is kept in the source.
++        let buffer_duration = 2 * gstreamer::ClockTime::SECOND;
++        pipeline.set_property("buffer-duration", buffer_duration.nseconds() as i64);
++
+         // Set player position interval update to 0.5 seconds.
+         let mut config = player.config();
+         config.set_position_update_interval(500u32);
