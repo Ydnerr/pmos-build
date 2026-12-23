@@ -1,0 +1,254 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 23:30:50 +0700
+Subject: [PATCH] script: Handle what the user does before anything else, and
+ show it
+
+Input events waited for the next rendering update, and everything else that
+had come in by then ran first, timers too. When script had been busy for a
+while, the timer for a long press went off although the `touchmove` and the
+`touchend` that stop it were there already. On a processor as slow as a
+Cortex-A53, a swipe through YouTube's Shorts opened a menu.
+
+What the page did with the input had to wait even longer. The handler for the
+end of a swipe was done after 60 ms, but the timers and the answers from the
+network behind it took another half a second before the page was drawn again.
+
+Input overtakes everything else now, also what is already waiting, and the
+page is drawn right after it. A finger that keeps moving leaves half of the
+time to the others.
+
+Made for Cheip OS.
+---
+ components/script/event_loop/script_thread.rs | 72 +++++++++++++++----
+ components/script/messaging.rs                | 33 ++++++++-
+ 2 files changed, 92 insertions(+), 13 deletions(-)
+
+diff --git a/components/script/event_loop/script_thread.rs b/components/script/event_loop/script_thread.rs
+index b4d0eac2d..4d78a4188 100644
+--- a/components/script/event_loop/script_thread.rs
++++ b/components/script/event_loop/script_thread.rs
+@@ -289,6 +289,9 @@ pub struct ScriptThread {
+     /// How long the last "update the rendering" took.
+     last_rendering_update_duration: Cell<Duration>,
+ 
++    /// Whether input was handled since then.
++    has_input_to_show: Cell<bool>,
++
+     /// State that is common to `WebView`s to be shared with all of their `Pipeline`s. Each
+     /// is stored as a `Weak` and pruned lazily so that there does not need to be any
+     /// management when `WebView`s are closed.
+@@ -912,6 +915,7 @@ impl ScriptThread {
+ 
+         let receivers = ScriptThreadReceivers {
+             constellation_receiver,
++            overtaken: Default::default(),
+             image_cache_receiver,
+             #[cfg(feature = "devtools")]
+             devtools_server_receiver,
+@@ -983,6 +987,7 @@ impl ScriptThread {
+                     documents: DomRefCell::new(DocumentCollection::default()),
+                     last_render_opportunity_time: Default::default(),
+                     last_rendering_update_duration: Default::default(),
++                    has_input_to_show: Default::default(),
+                     window_proxies: Default::default(),
+                     incomplete_loads: DomRefCell::new(vec![]),
+                     incomplete_parser_contexts: IncompleteParserContexts(RefCell::new(vec![])),
+@@ -1084,6 +1089,41 @@ impl ScriptThread {
+         document.event_handler().handle_pending_input_events(cx);
+     }
+ 
++    /// What the user does goes before what the page has planned, and so does what comes of it on the
++    /// screen. A timer that waits for a long press has to know that the finger has moved or left,
++    /// also when script was busy meanwhile.
++    ///
++    /// Returns true if any reflows produced a new display list.
++    fn handle_input_events(&self, cx: &mut JSContext) -> bool {
++        for message in self.receivers.take_input() {
++            let _ = self.handle_message(cx, MixedMessage::FromConstellation(message));
++        }
++        let waiting: Vec<_> = self
++            .documents
++            .borrow()
++            .iter()
++            .filter(|(_, document)| {
++                document.event_handler().has_pending_input_events() &&
++                    document.is_fully_active() &&
++                    !document.is_render_blocked()
++            })
++            .map(|(pipeline_id, _)| pipeline_id)
++            .collect();
++        for pipeline_id in waiting {
++            self.process_pending_input_events(cx, pipeline_id);
++            self.has_input_to_show.set(true);
++        }
++
++        // A finger that keeps moving leaves half of the time to the others.
++        let pause = (self.last_rendering_update_duration.get() * 2)
++            .clamp(Duration::from_millis(16), Duration::from_millis(200));
++        self.has_input_to_show.get() &&
++            self.last_render_opportunity_time
++                .get()
++                .is_none_or(|time| time.elapsed() >= pause) &&
++            self.update_the_rendering(cx)
++    }
++
+     fn cancel_scheduled_update_the_rendering(&self) {
+         if let Some(timer_id) = self.scheduled_update_the_rendering.borrow_mut().take() {
+             self.timer_scheduler.borrow_mut().cancel_timer(timer_id);
+@@ -1114,7 +1154,9 @@ impl ScriptThread {
+     ///
+     /// Returns true if any reflows produced a new display list.
+     pub(crate) fn update_the_rendering(&self, cx: &mut JSContext) -> bool {
+-        self.last_render_opportunity_time.set(Some(Instant::now()));
++        let start_time = Instant::now();
++        self.last_render_opportunity_time.set(Some(start_time));
++        self.has_input_to_show.set(false);
+         self.cancel_scheduled_update_the_rendering();
+         self.needs_rendering_update.store(false, Ordering::Relaxed);
+ 
+@@ -1293,6 +1335,8 @@ impl ScriptThread {
+         // Perform a microtask checkpoint as the specifications says that *update the rendering*
+         // should be run in a task and a microtask checkpoint is always done when running tasks.
+         self.perform_a_microtask_checkpoint(cx);
++        self.last_rendering_update_duration
++            .set(start_time.elapsed());
+         should_generate_frame
+     }
+ 
+@@ -1353,12 +1397,12 @@ impl ScriptThread {
+ 
+         // A page that is never done with its updates gets a third of the time for them, or on a
+         // slow device there is none left for anything else. Input does not have to wait.
+-        let has_pending_input_events = self
+-            .documents
+-            .borrow()
+-            .iter()
+-            .any(|(_, document)| document.event_handler().has_pending_input_events());
+-        let animation_delay = if has_pending_input_events {
++        let has_input = self.has_input_to_show.get() ||
++            self.documents
++                .borrow()
++                .iter()
++                .any(|(_, document)| document.event_handler().has_pending_input_events());
++        let animation_delay = if has_input {
+             self.cancel_scheduled_update_the_rendering();
+             animation_delay
+         } else {
+@@ -1454,8 +1498,15 @@ impl ScriptThread {
+             }
+         }
+ 
++        // Input goes first, also what comes in while the others are being handled.
++        sequential.sort_by_key(|message| !message.is_input());
++
+         debug!("Processing {} messages", sequential.len());
++        let mut built_any_display_lists = false;
+         for message in sequential.drain(..) {
++            if !message.is_input() {
++                built_any_display_lists |= self.handle_input_events(cx);
++            }
+             let result = match message
+                 .pipeline_id()
+                 .and_then(|id| self.documents.borrow().find_global(id))
+@@ -1472,6 +1523,7 @@ impl ScriptThread {
+                 return result;
+             }
+         }
++        built_any_display_lists |= self.handle_input_events(cx);
+         debug!("Done processing messages");
+ 
+         for (_, doc) in self.documents.borrow().iter() {
+@@ -1481,12 +1533,8 @@ impl ScriptThread {
+                 .perform_a_dom_garbage_collection_checkpoint();
+         }
+ 
+-        let mut built_any_display_lists = false;
+         if self.needs_rendering_update.load(Ordering::Relaxed) {
+-            let start_time = Instant::now();
+-            built_any_display_lists = self.update_the_rendering(cx);
+-            self.last_rendering_update_duration
+-                .set(start_time.elapsed());
++            built_any_display_lists |= self.update_the_rendering(cx);
+         }
+ 
+         self.maybe_fulfill_font_ready_promises(cx);
+diff --git a/components/script/messaging.rs b/components/script/messaging.rs
+index c33b978c3..5a175cf24 100644
+--- a/components/script/messaging.rs
++++ b/components/script/messaging.rs
+@@ -3,8 +3,8 @@
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+ use core::fmt;
+-#[cfg(feature = "webgpu")]
+ use std::cell::RefCell;
++use std::collections::VecDeque;
+ use std::option::Option;
+ use std::result::Result;
+ use std::time::Instant;
+@@ -56,7 +56,19 @@ pub(crate) enum MixedMessage {
+     TimerFired,
+ }
+ 
++/// Whether this is something that the user does, or the scroll position that goes with it.
++fn is_input(message: &ScriptThreadMessage) -> bool {
++    matches!(
++        message,
++        ScriptThreadMessage::SendInputEvent(..) | ScriptThreadMessage::SetScrollStates(..)
++    )
++}
++
+ impl MixedMessage {
++    pub(crate) fn is_input(&self) -> bool {
++        matches!(self, MixedMessage::FromConstellation(message) if is_input(message))
++    }
++
+     pub(crate) fn pipeline_id(&self) -> Option<PipelineId> {
+         match self {
+             MixedMessage::FromConstellation(inner_msg) => match inner_msg {
+@@ -448,6 +460,10 @@ pub(crate) struct ScriptThreadReceivers {
+     #[no_trace]
+     pub(crate) constellation_receiver: RoutedReceiver<ScriptThreadMessage>,
+ 
++    /// Messages from the constellation that input has overtaken, see [`Self::take_input`].
++    #[no_trace]
++    pub(crate) overtaken: RefCell<VecDeque<ScriptThreadMessage>>,
++
+     /// The [`Receiver`] which receives incoming messages from the `ImageCache`.
+     #[no_trace]
+     pub(crate) image_cache_receiver: Receiver<ImageCacheResponseMessage>,
+@@ -474,6 +490,9 @@ impl ScriptThreadReceivers {
+         timer_scheduler: &TimerScheduler,
+         fully_active: &FxHashSet<PipelineId>,
+     ) -> MixedMessage {
++        if let Some(message) = self.overtaken.borrow_mut().pop_front() {
++            return MixedMessage::FromConstellation(message);
++        }
+         let mut select = Select::new();
+ 
+         let task_recv = task_queue.select();
+@@ -546,6 +565,9 @@ impl ScriptThreadReceivers {
+         task_queue: &TaskQueue<MainThreadScriptMsg>,
+         fully_active: &FxHashSet<PipelineId>,
+     ) -> Option<MixedMessage> {
++        if let Some(message) = self.overtaken.borrow_mut().pop_front() {
++            return MixedMessage::FromConstellation(message).into();
++        }
+         if let Ok(message) = self.constellation_receiver.try_recv() {
+             let message = message
+                 .inspect_err(|e| {
+@@ -573,4 +595,13 @@ impl ScriptThreadReceivers {
+         }
+         None
+     }
++
++    /// Take the input that has come in by now, ahead of everything else.
++    pub(crate) fn take_input(&self) -> Vec<ScriptThreadMessage> {
++        let (input, others) =
++            std::iter::from_fn(|| self.constellation_receiver.try_recv().ok()?.ok())
++                .partition(is_input);
++        self.overtaken.borrow_mut().extend(others);
++        input
++    }
+ }

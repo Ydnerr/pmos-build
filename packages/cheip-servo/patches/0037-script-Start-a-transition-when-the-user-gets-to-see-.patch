@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: x <x@x>
+Date: Wed, 23 Dec 2026 23:59:23 +0700
+Subject: [PATCH] script: Start a transition when the user gets to see it
+
+A transition began at the time of the last rendering update before it. When
+script asks for the size of something right after it has set the new style,
+which is the usual way to start one, the transition is there at once, and all
+that script does until the page is drawn again was taken off its time. After
+a swipe through YouTube's Shorts that is more than the 200 ms of the whole
+slide on a slow phone: the next video did not slide in, it was simply there.
+
+Such a transition is held now until the rendering update that shows it. The
+specification has the same thing in its pending play task: an animation gets
+its start time when its first frame has been rendered.
+
+Made for Cheip OS.
+---
+ .../script/dom/document/animation_manager.rs  | 21 +++++++++++++++++--
+ components/script/dom/document/document.rs    |  4 ++--
+ components/script/dom/window/window.rs        |  8 +++++--
+ 3 files changed, 27 insertions(+), 6 deletions(-)
+
+diff --git a/components/script/dom/document/animation_manager.rs b/components/script/dom/document/animation_manager.rs
+index 330559dca..a1a4bf0c9 100644
+--- a/components/script/dom/document/animation_manager.rs
++++ b/components/script/dom/document/animation_manager.rs
+@@ -180,7 +180,20 @@ impl AnimationManager {
+         }
+     }
+ 
++    /// Start the transitions that began while script asked where things are: the user gets to see
++    /// them only now. On a slow device their time was up by then.
++    pub(crate) fn start_unseen_transitions(&self, now: f64) {
++        for set in self.sets.sets.write().values_mut() {
++            for transition in set.transitions.iter_mut() {
++                if transition.start_time.is_infinite() {
++                    transition.start_time = now + transition.delay;
++                }
++            }
++        }
++    }
++
+     pub(crate) fn update_for_new_timeline_value(&self, window: &Window, now: f64) {
++        self.start_unseen_transitions(now);
+         let pipeline_id = window.pipeline_id();
+         let mut sets = self.sets.sets.write();
+ 
+@@ -240,7 +253,7 @@ impl AnimationManager {
+     ///  - Collect pending events for any animations that changed state.
+     ///  - Root any nodes with newly animating images
+     ///  - Schedule an image update for newly animating images
+-    pub(crate) fn do_post_reflow_update(&self, window: &Window, now: f64) {
++    pub(crate) fn do_post_reflow_update(&self, window: &Window, now: f64, is_seen: bool) {
+         let mut sets = self.sets.sets.write();
+         {
+             let rooted_nodes = self.rooted_animation_nodes.borrow();
+@@ -258,7 +271,7 @@ impl AnimationManager {
+ 
+         for (key, set) in sets.iter_mut() {
+             self.handle_canceled_animations(key, set, now, pipeline_id);
+-            self.handle_new_animations(key, set, now, pipeline_id);
++            self.handle_new_animations(key, set, now, pipeline_id, is_seen);
+         }
+ 
+         // Remove empty states from our collection of states in order to free
+@@ -513,6 +526,7 @@ impl AnimationManager {
+         set: &mut ElementAnimationSet,
+         now: f64,
+         pipeline_id: PipelineId,
++        is_seen: bool,
+     ) {
+         for animation in set.animations.iter_mut() {
+             animation.is_new = false;
+@@ -528,6 +542,9 @@ impl AnimationManager {
+                     pipeline_id,
+                 );
+                 transition.is_new = false;
++                if !is_seen && transition.delay >= 0. {
++                    transition.start_time = f64::INFINITY; // until `start_unseen_transitions()`
++                }
+             }
+         }
+     }
+diff --git a/components/script/dom/document/document.rs b/components/script/dom/document/document.rs
+index a977d7ff4..0a4864d36 100644
+--- a/components/script/dom/document/document.rs
++++ b/components/script/dom/document/document.rs
+@@ -5330,10 +5330,10 @@ impl Document {
+         &self.animation_manager
+     }
+ 
+-    pub(crate) fn update_animations_post_reflow(&self) {
++    pub(crate) fn update_animations_post_reflow(&self, is_seen: bool) {
+         let current_timeline_value = self.current_animation_timeline_value();
+         self.animation_manager
+-            .do_post_reflow_update(&self.window, current_timeline_value);
++            .do_post_reflow_update(&self.window, current_timeline_value, is_seen);
+     }
+ 
+     pub(crate) fn cancel_animations_for_node(&self, node: &Node) {
+diff --git a/components/script/dom/window/window.rs b/components/script/dom/window/window.rs
+index e1b88afb2..75b87f595 100644
+--- a/components/script/dom/window/window.rs
++++ b/components/script/dom/window/window.rs
+@@ -2803,7 +2803,10 @@ impl Window {
+                         .mark_skipped_animating_nodes_as_dirty(cx.no_gc());
+                 }
+             },
+-            ReflowGoal::UpdateTheRendering => { /* Parents will have already been processed */ },
++            // Parents will have already been processed
++            ReflowGoal::UpdateTheRendering => document
++                .animation_manager()
++                .start_unseen_transitions(document.current_animation_timeline_value()),
+         }
+ 
+         // If layouts are blocked, we block all layouts that are for display only. Other
+@@ -2896,6 +2899,7 @@ impl Window {
+                 None
+             };
+ 
++        let is_seen = reflow_goal == ReflowGoal::UpdateTheRendering;
+         // Send new document and relevant styles to layout.
+         let reflow = ReflowRequest {
+             document: document.upcast::<Node>().to_trusted_node_address(),
+@@ -2957,7 +2961,7 @@ impl Window {
+                 .handle_new_iframe_sizes_after_layout(cx, self, iframe_sizes);
+         }
+ 
+-        document.update_animations_post_reflow();
++        document.update_animations_post_reflow(is_seen);
+ 
+         (
+             reflow_result.reflow_phases_run,

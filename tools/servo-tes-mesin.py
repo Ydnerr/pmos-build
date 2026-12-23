@@ -293,6 +293,18 @@ tempat.append(laci())
 cek(f"laci tetap bergeser waktu skripnya sibuk ({gambar} gambar/detik, dari {tempat[0]} ke {tempat[1]})", gambar > 10 and 16 < tempat[0] < tempat[1] < 216, (gambar, tempat))
 time.sleep(2.5)
 cek("dan berhenti di tempatnya", laci() == 216 and m.js("laci.getBoundingClientRect().x") == "216", (laci(), m.js("laci.getBoundingClientRect().x")))
+m.suruh(go=f"{SITUS}/usap")
+m.sampai(title="Usap")
+baris = int(m.tengah("#kotak")[1] * 2)
+m.jari("down", 180, 400)
+for y in range(370, 190, -30):
+    time.sleep(1 / 60)
+    m.jari("move", 180, y)
+m.jari("up", 180, 220)
+time.sleep(2.2)  # skripnya: 0,7 detik, lalu 1,2 detik di touchend, lalu 2 detik lagi
+tempat = laci()
+cek("usapan waktu skripnya sibuk: sampai ujung, bukan ditahan", m.js("hasil.join()") == "220", m.js("hasil.join()"))
+cek(f"dan hasilnya langsung bergeser di layar (di {tempat})", 16 < tempat < 216, tempat)
 nama = {}
 for t in os.listdir(f"/proc/{m.proses.pid}/task"):
     nama[open(f"/proc/{m.proses.pid}/task/{t}/comm").read().strip()] = open(f"/proc/{m.proses.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[16]
