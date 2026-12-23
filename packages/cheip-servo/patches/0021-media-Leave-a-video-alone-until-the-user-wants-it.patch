@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 08:42:25 +0700
+Subject: [PATCH] media: Leave a video alone until the user wants it
+
+Every video and sound on a page is fetched as the page loads, and its first
+picture decoded, whatever its preload attribute says. The two videos of
+github.com's front page, which nobody has started, take 500 MB that way.
+Scripts and the autoplay attribute start them as well, and a phone without
+a decoder in hardware has nothing left for the page.
+
+Fetch media only once it is played, which the specification allows for
+every element, and let play() fail with a NotAllowedError as long as the
+page has not been touched. A muted video without controls is mostly there
+to decorate, so it needs the touch itself: a click on it, and not the
+script that sees it come into view.
+
+preload="none" now works for a video that is played later, too: it was
+never fetched after that.
+
+Made for Cheip OS.
+---
+ components/script/dom/event/event.rs          |  2 +-
+ .../html/embedded_content/htmlmediaelement.rs | 37 ++++++++++++++++++-
+ 2 files changed, 36 insertions(+), 3 deletions(-)
+
+diff --git a/components/script/dom/event/event.rs b/components/script/dom/event/event.rs
+index d83a2d35b..549d0e721 100644
+--- a/components/script/dom/event/event.rs
++++ b/components/script/dom/event/event.rs
+@@ -796,7 +796,7 @@ impl Event {
+     }
+ 
+     /// <https://html.spec.whatwg.org/multipage/#activation-triggering-input-event>
+-    fn is_an_activation_triggering_input_event(&self) -> bool {
++    pub(crate) fn is_an_activation_triggering_input_event(&self) -> bool {
+         // > An activation triggering input event is any event whose isTrusted attribute is true ..
+         if !self.is_trusted.get() {
+             return false;
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index ad79211ec..4b2da5b4c 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -207,6 +207,8 @@ pub(crate) struct HTMLMediaElement {
+     playback_rate: Cell<f64>,
+     /// <https://html.spec.whatwg.org/multipage/#attr-media-autoplay>
+     autoplaying: Cell<bool>,
++    /// Whether the resource is only fetched once it is played.
++    waits_for_play: Cell<bool>,
+     /// <https://html.spec.whatwg.org/multipage/#delaying-the-load-event-flag>
+     delaying_the_load_event_flag: DomRefCell<Option<LoadBlocker>>,
+     /// <https://html.spec.whatwg.org/multipage/#list-of-pending-play-promises>
+@@ -424,6 +426,7 @@ impl HTMLMediaElement {
+             current_source_child: Default::default(),
+             // FIXME(nox): Why is this initialised to true?
+             autoplaying: Cell::new(true),
++            waits_for_play: Default::default(),
+             delaying_the_load_event_flag: Default::default(),
+             pending_play_promises: Default::default(),
+             in_flight_play_promises_queue: Default::default(),
+@@ -840,6 +843,10 @@ impl HTMLMediaElement {
+         // the media element's resource selection algorithm.
+         if self.network_state.get() == NetworkState::Empty {
+             self.invoke_resource_selection_algorithm(cx);
++        } else if self.waits_for_play.take() {
++            // Steps 5.remote.1.5-5.remote.1.7 of the resource fetch algorithm.
++            self.network_state.set(NetworkState::Loading);
++            self.fetch_request(cx, None, None);
+         }
+ 
+         // Step 2. If the playback has ended and the direction of playback is forwards, seek to the
+@@ -973,6 +980,18 @@ impl HTMLMediaElement {
+         true
+     }
+ 
++    /// Whether the user wants this to play: they have touched the page. A muted video without
++    /// controls mostly decorates it, so there it has to be that very touch.
++    fn may_start(&self) -> bool {
++        let window = self.owner_window();
++        let by_touch = || {
++            window.current_event().is_some_and(|event| {
++                event.type_() == atom!("click") || event.is_an_activation_triggering_input_event()
++            })
++        };
++        window.has_sticky_activation() && (!self.is_muted() || self.Controls() || by_touch())
++    }
++
+     /// <https://html.spec.whatwg.org/multipage/#notify-about-playing>
+     fn notify_about_playing(&self) {
+         // Step 1. Take pending play promises and let promises be the result.
+@@ -1643,7 +1662,13 @@ impl HTMLMediaElement {
+                 // behavior if the user agent intends to not attempt to fetch the resource until the
+                 // user requests it explicitly (e.g. as a way to implement the preload attribute's
+                 // none keyword).
+-                if self.Preload() == "none" && !self.autoplaying.get() {
++                //
++                // Until it is played, for every value of that attribute: the first picture of a
++                // large video alone takes hundreds of megabytes.
++                if self.Paused() && !(self.Autoplay() && self.may_start()) {
++                    *self.resource_url.borrow_mut() = Some(url);
++                    self.waits_for_play.set(true);
++
+                     // Step 5.remote.1.1. Set the networkState to NETWORK_IDLE.
+                     self.network_state.set(NetworkState::Idle);
+ 
+@@ -1918,6 +1943,7 @@ impl HTMLMediaElement {
+         // Step 9. Set the error attribute to null and the can autoplay flag to true.
+         self.error.set(None);
+         self.autoplaying.set(true);
++        self.waits_for_play.set(false);
+ 
+         // Step 10. Invoke the media element's resource selection algorithm.
+         self.invoke_resource_selection_algorithm(cx);
+@@ -3419,8 +3445,15 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
+     fn Play(&self, cx: &mut CurrentRealm) -> RootedPromise {
+         let promise = Promise::new_in_realm(cx);
+ 
+-        // TODO Step 1. If the media element is not allowed to play, then return a promise rejected
++        // Step 1. If the media element is not allowed to play, then return a promise rejected
+         // with a "NotAllowedError" DOMException.
++        if self.Paused() && !self.may_start() {
++            promise.reject_error(
++                cx,
++                Error::NotAllowed(Some("The user has not started this".into())),
++            );
++            return promise;
++        }
+ 
+         // Step 2. If the media element's error attribute is not null and its code is
+         // MEDIA_ERR_SRC_NOT_SUPPORTED, then return a promise rejected with a "NotSupportedError"
