@@ -1,4 +1,5 @@
 # mode: lama
 # biner: 51278442590 servo-biner-6bbb9d1d
 wiki=https://id.m.wikipedia.org/wiki/Indonesia
-github=https://github.com/
+berita=https://www.bbc.com/indonesia
+repo=https://github.com/servo/servo

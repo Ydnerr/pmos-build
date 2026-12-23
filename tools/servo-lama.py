@@ -21,7 +21,7 @@ TANYA = """(() => { const v = [...document.querySelectorAll('video')]; return lo
 for a in alamat:
     nama, url = a.split("=", 1)
     os.makedirs(f"/tmp/lama-{nama}", exist_ok=True)
-    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/lama-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": f"/tmp/lama-{nama}", "CHEIP_SERVO_TEST": "1", "RUST_LOG": "error,script::dom::window::window=debug,script::dom::window=debug,constellation::constellation_webview=debug,servo_constellation=debug,paint=debug"})
+    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/lama-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": f"/tmp/lama-{nama}", "CHEIP_SERVO_TEST": "1", "RUST_LOG": "error"})
     time.sleep(3)
     s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.2)
     isi = b""
@@ -62,7 +62,9 @@ for a in alamat:
             kirim({"finger": ["down", x, y, 0]}); time.sleep(0.06); kirim({"finger": ["up", x, y, 0]})
         if apa == "gulir": tanya({"js": "scrollTo(0, 2448)"}, "js")
         if detik >= 8:
-            print("       gerak:", tanya({"js": """(window.catat || (window.catat = [], new MutationObserver(l => l.forEach(m => catat.push(m.target.nodeName + '.' + (m.target.className?.baseVal ?? m.target.className ?? '') + ' ' + m.type + ' ' + (m.attributeName || '') + ' ' + String(m.target.getAttribute?.(m.attributeName) || '').slice(0, 60)))).observe(document, { subtree: true, childList: true, attributes: true, characterData: true }), window.catat)).slice(-6).join(' ## ') + ' | jumlah ' + window.catat.length + ' | transisi ' + [...document.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e); return s.animationName !== 'none' && s.display !== 'none' }).slice(0, 12).map(e => e.nodeName + '.' + (e.className?.baseVal ?? e.className) + ':' + getComputedStyle(e).animationName + '/' + getComputedStyle(e).animationIterationCount + '/' + getComputedStyle(e).animationPlayState).join(', ') + ' | belum ' + [...document.images].filter(i => !i.complete && i.getBoundingClientRect().top < 1500 && i.getBoundingClientRect().bottom > -500).map(i => (i.currentSrc || i.src).slice(-60) + ' ' + i.loading).join(', ')"""}, "js"), flush=True)
+            print("       raf:", tanya({"js": """(() => { if (!window.raf) { window.raf = {}; const o = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => { const k = String(f).slice(0, 260) + ' <- ' + (new Error().stack || '').split('\\n').slice(1, 4).join(' < ').slice(-260); raf[k] = (raf[k] || 0) + 1; return o(f) };
+              window.lain = {}; for (const e of ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel', 'animationstart', 'animationiteration', 'scroll', 'resize']) addEventListener(e, x => { const k = e + ' ' + x.target.nodeName + '.' + (x.target.className?.baseVal ?? x.target.className) + ' ' + (x.propertyName || x.animationName || ''); lain[k] = (lain[k] || 0) + 1 }, true) }
+              return JSON.stringify(window.raf) + ' | ' + JSON.stringify(window.lain) })()"""}, "js"), flush=True)
         if apa == "geser":
             kirim({"finger": ["down", 180, 500, 0]})
             for y in range(480, 80, -20): kirim({"finger": ["move", 180, y, 0]}); time.sleep(0.016)
