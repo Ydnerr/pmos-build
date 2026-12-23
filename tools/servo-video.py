@@ -17,6 +17,11 @@ GERAK = '<style>@keyframes g{to{transform:translateX(200px)}}</style><div style=
 h.HALAMAN["/gterang"] = KEPALA % "Gterang" + GAMBAR + GERAK
 h.HALAMAN["/gbayang"] = KEPALA % "Gbayang" + GERAK + TEKS % BAYANG
 h.HALAMAN["/gdua"] = KEPALA % "Gdua" + GAMBAR + GERAK + TEKS % BAYANG
+PENUH = '<style>@keyframes p{to{transform:translateY(-60px)}}</style><div style="position:absolute;left:0;top:0;width:360px;height:700px;background:linear-gradient(red,blue);opacity:.5;animation:p 1s linear infinite alternate"></div>'
+h.HALAMAN["/ppolos"] = KEPALA % "Ppolos" + PENUH + TEKS % "none"
+h.HALAMAN["/pterang"] = KEPALA % "Pterang" + GAMBAR + PENUH
+h.HALAMAN["/pbayang"] = KEPALA % "Pbayang" + PENUH + TEKS % BAYANG
+h.HALAMAN["/pdua"] = KEPALA % "Pdua" + GAMBAR + PENUH + TEKS % BAYANG
 h.HALAMAN["/shorts"] = KEPALA % "Shorts" + GAMBAR + V + TEKS % BAYANG
 h.mulai()
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
