@@ -1,5 +1,5 @@
 """Shorts: CPU per thread waktu memuat, sesudah diam, dan sesudah diketuk; apa yang dilakukan pemutarnya"""
-import json, os, signal, socket, subprocess, sys, time, urllib.error, urllib.request
+import json, re, os, signal, socket, subprocess, sys, time, urllib.error, urllib.request
 
 mesin, foto, *alamat = sys.argv[1:]
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
@@ -21,7 +21,7 @@ TANYA = """(() => { const v = [...document.querySelectorAll('video')]; return lo
 for a in alamat:
     nama, url = a.split("=", 1)
     os.makedirs(f"/tmp/lama-{nama}", exist_ok=True)
-    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/lama-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": f"/tmp/lama-{nama}", "CHEIP_SERVO_TEST": "1", "RUST_LOG": "error,script::dom::html::embedded_content::htmlmediaelement=debug,servo_media_gstreamer=debug"})
+    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/lama-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": f"/tmp/lama-{nama}", "CHEIP_SERVO_TEST": "1", "RUST_LOG": "error,script::dom::window::window=debug,script::dom::window=debug,constellation::constellation_webview=debug,servo_constellation=debug,paint=debug"})
     time.sleep(3)
     s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.2)
     isi = b""
@@ -40,13 +40,13 @@ for a in alamat:
 
     print(f"== {nama} {url}", flush=True)
     lalu = utas(p.pid); kirim({"go": url}); mulai = time.time()
-    for detik, apa in (((6, ""), (12, "tutup"), (14, "ketuk"), (20, ""), (30, ""), (31, "geser"), (36, ""), (46, "")) if "youtube" in url else ((6, ""), (12, ""), (20, ""), (30, ""))):
+    for detik, apa in (((6, ""), (12, "tutup"), (14, "ketuk"), (20, ""), (30, ""), (31, "geser"), (36, ""), (46, "")) if "youtube" in url else ((6, ""), (12, ""))):
         time.sleep(max(0, detik - (time.time() - mulai)))
         kini = utas(p.pid); f = tanya({"frames": 1}, "frames")
         print(f"{detik:4} s  " + ", ".join(f"{n} {d - lalu.get(n, 0):.1f}" for n, d in sorted(kini.items(), key=lambda t: lalu.get(t[0], 0) - t[1])[:6]) + f"  frame {f}\n       {tanya({'js': TANYA}, 'js')}", flush=True)
         print("       siap:", tanya({"js": TANYA_SIAP}, "js"), flush=True)
         kini = utas(p.pid); lalu = kini
-        if detik in (12, 36):
+        if detik in (36,):
             print("       berat:", tanya({"js": """[...document.querySelectorAll('*')].map(e => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); const a = ['filter','backdropFilter','mixBlendMode','maskImage','webkitMaskImage','clipPath','opacity','willChange','animationName','transform','boxShadow'].filter(k => s[k] && !['none','normal','1','auto','0'].includes(s[k])).map(k => k + '=' + String(s[k]).slice(0, 90)); return a.length && r.width > 40 && r.height > 40 ? e.localName + '.' + String(e.getAttribute('class') || '').slice(0, 50) + ' ' + [r.x, r.y, r.width, r.height].map(Math.round) + ' ' + s.position + ' ' + a.join('; ') : '' }).filter(Boolean).join('\\n         ')"""}, "js"), flush=True)
         if detik == -1:
             for v in tanya({"js": "[...document.querySelectorAll('video')].map(v => v.currentSrc || v.src).join(' ')"}, "js").split():
@@ -65,3 +65,7 @@ for a in alamat:
             for y in range(480, 80, -20): kirim({"finger": ["move", 180, y, 0]}); time.sleep(0.016)
             kirim({"finger": ["up", 180, 90, 0]})
     os.killpg(p.pid, signal.SIGKILL); p.wait(); time.sleep(1)
+    baris = [re.sub(r"^\[\S+ ", "", b)[:230] for b in open(f"{foto}/lama-{nama}.log", errors="replace")]
+    print("       log", len(baris), "baris;", [b for b in baris if "creenshot" in b][-12:], flush=True)
+    from collections import Counter
+    print("       terbanyak", Counter(re.sub(r"[0-9]+", "N", b)[:110] for b in baris).most_common(12), flush=True)

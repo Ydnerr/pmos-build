@@ -1,3 +1,4 @@
 # mode: lama
-github=https://github.com/
 wiki=https://id.m.wikipedia.org/wiki/Indonesia
+github=https://github.com/
+ddg=https://html.duckduckgo.com/html/?q=cheip
