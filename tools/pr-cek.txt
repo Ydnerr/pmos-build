@@ -1,4 +1,3 @@
-fps-overlay-msm
-power-after-wake
-volume-top
 linux-app-music playing
+android-one-screen
+android-home
