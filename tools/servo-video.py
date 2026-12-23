@@ -13,6 +13,10 @@ h.HALAMAN["/teks"] = KEPALA % "Teks" + V + TEKS % "none"
 h.HALAMAN["/terang"] = KEPALA % "Terang" + GAMBAR + V
 h.HALAMAN["/bayang"] = KEPALA % "Bayang" + V + TEKS % BAYANG
 h.HALAMAN["/buram"] = KEPALA % "Buram" + V + TEKS % "blur(4px)"
+GERAK = '<style>@keyframes g{to{transform:translateX(200px)}}</style><div style="position:absolute;left:0;top:500px;width:60px;height:60px;background:red;animation:g 1s linear infinite alternate"></div>'
+h.HALAMAN["/gterang"] = KEPALA % "Gterang" + GAMBAR + GERAK
+h.HALAMAN["/gbayang"] = KEPALA % "Gbayang" + GERAK + TEKS % BAYANG
+h.HALAMAN["/gdua"] = KEPALA % "Gdua" + GAMBAR + GERAK + TEKS % BAYANG
 h.HALAMAN["/shorts"] = KEPALA % "Shorts" + GAMBAR + V + TEKS % BAYANG
 h.mulai()
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
@@ -50,7 +54,7 @@ for nama in os.environ.get("HALAMAN", "sendiri teks terang bayang buram shorts")
     tanya({"frames": 1}, "frames"); lalu = utas(p.pid); t = time.time(); time.sleep(10)
     kini = utas(p.pid); t = time.time() - t; f = tanya({"frames": 1}, "frames")
     beda = {n: (d - lalu.get(n, 0)) / t * 100 for n, d in kini.items()}
-    print(f"{os.environ.get('force_gl_renderer', '-'):7} {nama:8} {sum(beda.values()):4.0f}% satu inti: " + ", ".join(f"{n} {v:.0f}" for n, v in sorted(beda.items(), key=lambda x: -x[1]) if v >= 1) + f" | {f} | detik {tanya({'js': 'a.currentTime'}, 'js')}", flush=True)
+    print(f"{os.environ.get('force_gl_renderer', '-'):7} {nama:8} {sum(beda.values()):4.0f}% satu inti: " + ", ".join(f"{n} {v:.0f}" for n, v in sorted(beda.items(), key=lambda x: -x[1]) if v >= 1) + f" | {f} | detik {tanya({'js': 'document.title'}, 'js')}", flush=True)
     tanya({"shot": f"{foto}/video-{nama}.png"}, "shot")
     if jejak:
         # gambar-gambar terakhir: apa yang digambar, ke mana, berapa kali
@@ -74,7 +78,7 @@ for nama in os.environ.get("HALAMAN", "sendiri teks terang bayang buram shorts")
                 if urut and urut[-1][0] == k: urut[-1][1] += 1
                 else: urut.append([k, 1])
         print("   jejak", sorted(jumlah.items(), key=lambda t: -t[1])[:30], len(urut), flush=True)
-        urut = urut[-700:]
+        urut = urut[-int(os.environ.get("BARIS", "160")):]
         for k, n in urut: print("    ", *k, f"({n} kali)" if n > 1 else "")
     try: os.killpg(p.pid, signal.SIGKILL)
     except OSError: pass
