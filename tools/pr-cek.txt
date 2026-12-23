@@ -1,1 +1,1 @@
-touch-off-panel
+hardware-keys
