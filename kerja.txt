@@ -1,0 +1,44 @@
+dialog: 
+GuBT6fHnqaw t=2.5 ready=4 paused=false
+  sentuhan: 0:start300 60:end300 62click 67:MENU TERBUKA
+== film jalan, per detik: SEMUA 1206 ms | llvmpipe- 1099, cheip-servo 26, Script 18, vqueue 17, av 15, multiqueue 8, WRRenderBackend 5, StyleThread 3
+GuBT6fHnqaw t=12.6 ready=4 paused=false
+   tertahan [] 
+   panggilan {"load":[8,0.029999999998835847,0.010000000000218279],"baca src":[192,0.7399999999870488,0.020000000000436557],"play":[2,2.6600000000016735,2.650000000001455],"baca currentTime":[2220,0.5999999999876309,0.010000000002037268],"baca buffered":[180,9.67000000002372,0.11000000000058208],"isi srcObject":[1,0.12999999999919964,0.12999999999919964],"baca playbackRate":[10,0,0],"isi playbackRate":[4,0,0],"isi loop":[1,0,0],"baca muted":[8,0,0],"isi muted":[6,0,0],"isi volume":[2,0.020000000000436557,0.020000000000436557],"isi src":[1,0.06000000000130967,0.06000000000130967],"baca loop":[2,0,0]}
+isi: DIV.ytShortsCarouselCarouselItem carousel-item [height: 612px; background-size: cover; background-position: center center; background-repeat: no-repeat;] 0+612 ; DIV.ytShortsCarouselCarouselItem carousel-item [height: 612px; background-size: cover; background-position: center center; background-image: url("https://i.ytimg.com/vi/dPPl1YNKUlo/frame0.jpg"); background-repeat: no-repeat;] 612+612 ; DIV.ytShortsCarouselCarouselItem carousel-item [height: 612px;] 1224+612 ; DIV.ytShortsCarouselCarouselItem carousel-item [height: 612px;] 1836+612 ; DIV.ytShortsCarouselCarouselItem carousel-item [height: 612px;] 2448+612 ; DIV.ytShortsCarouselCarouselItem carousel-item [height: 612px;] 3060+612 ; DIV.ytShortsCarouselCarouselItem carousel-item [height: 612px;] 3672+612 ; DIV.ytShortsCarouselCarouselItem carousel-item [height: 612px;] 4284+612 ; DIV.ytShortsCarouselCarouselItem carousel-item [height: 612px;] 4896+612 ; DIV.ytShortsCarouselPlayerSlot [height: 612px; transform: translateY(0px);] 5508+612
+sesudah pemanasan: A5qnBoPq7t4 t=0.6 ready=4 paused=false
+-- geser 0: 61 foto; pita: 0:RG432 75:RG176 143:RG67 206:G
+  sentuhan: 0:start470 16:move440 33:move410 50:move380 67:move350 83:move320 100:move290 117:move260 145:move230 156:move200 167:move170 178:end170
+   djdSafSKAng t=5.9 ready=4 paused=false tertahan [288,177]
+  skrip: tempat 20:-5196 319:-5508 | 298=play 298=waiting 298=loadstart 318=transitionstart 349=transitionend 448=loadedmetadata 448=loadeddata 448=canplay 448=playing 454=canplaythrough
+-- geser 1: 85 foto; pita: 0:GB372 60:GB226 118:GB100 165:B
+  sentuhan: 0:start470 17:move440 34:move410 50:move380 67:move350 84:move320 102:move290 118:move260 134:move230 151:move200 168:move170 169:end170
+   q9eyYPYlD9A t=5.9 ready=4 paused=false tertahan [309,169]
+  skrip: tempat 18:-5808 257:-6115 338:-6120 | 252=transitionstart 317=play 317=waiting 317=loadstart 329=transitionend 455=loadedmetadata 457=loadeddata 457=canplay 457=playing 458=canplaythrough
+-- geser 2: 63 foto; pita: 0:BR402 45:BR342 201:BR312 247:BR171 308:BR82 368:R
+  sentuhan: 0:start470 19:move440 36:move410 54:move380 68:move350 88:move320 103:move290 121:move260 137:move230 153:move200 170:move170 171:end170
+   IT4Nz7sfFhc t=5.9 ready=4 paused=false tertahan [233,144]
+  skrip: tempat 186:-6420 252:-6623 256:-6637 278:-6650 278:-6661 356:-6710 359:-6711 387:-6722 397:-6724 408:-6726 427:-6729 447:-6730 459:-6732 | 176=transitionstart 217=play 217=waiting 217=loadstart 376=loadedmetadata 376=loadeddata 376=canplay 376=playing 377=canplaythrough 489=transitionend
+-- geser 3: 79 foto; pita: 0:RG342 75:RG312 206:RG140 264:RG74 312:G
+  sentuhan: 0:start470 17:move440 33:move410 50:move380 67:move350 84:move320 100:move290 117:move260 134:move230 151:move200 167:move170 169:end170
+   jYVhjnYam4k t=5.8 ready=4 paused=false tertahan [199,152]
+  skrip: tempat 157:-7032 217:-7212 247:-7262 268:-7281 293:-7282 305:-7308 321:-7316 347:-7327 384:-7337 387:-7338 404:-7340 421:-7342 437:-7344 | 157=transitionstart 197=play 197=waiting 197=loadstart 333=loadedmetadata 333=loadeddata 333=canplay 333=playing 346=canplaythrough 471=transitionend
+-- geser 4: 62 foto; pita: 0:GB372 49:GB312 103:GB135 161:GB68 214:B
+  sentuhan: 0:start470 23:move440 37:move410 54:move380 68:move350 87:move320 104:move290 126:move260 137:move230 154:move200 175:move170 176:end170
+   r9W943PI0Io t=5.9 ready=4 paused=false tertahan [231,211]
+  skrip: tempat 20:-7644 221:-7945 282:-7954 310:-7956 | 221=transitionstart 261=play 261=waiting 261=loadstart 318=transitionend 452=loadedmetadata 452=loadeddata 452=canplay 452=playing 462=canplaythrough
+-- geser 5: 77 foto; pita: 0:BR372 58:BR312 240:BR102 307:R
+  sentuhan: 0:start470 17:move440 33:move410 50:move380 67:move350 84:move320 101:move290 117:move260 134:move230 151:move200 168:move170 169:end170
+   FTt0t54Dzt8 t=5.9 ready=4 paused=false tertahan [201,167]
+  skrip: tempat 174:-8256 225:-8431 253:-8465 263:-8485 272:-8486 273:-8495 299:-8520 309:-8525 323:-8533 339:-8541 363:-8550 383:-8557 389:-8559 406:-8562 422:-8565 443:-8567 457:-8568 | 174=transitionstart 175=play 175=waiting 214=loadstart 362=loadedmetadata 362=loadeddata 362=canplay 362=playing 363=canplaythrough 474=transitionend
+-- geser 6: 52 foto; pita: 0:RG342 71:RG162 148:RG66 220:G
+  sentuhan: 0:start470 21:move440 32:move410 49:move380 66:move350 81:move320 98:move290 115:move260 132:move230 148:move200 165:move170 167:end170
+   5vYCaNw1Taw t=5.8 ready=4 paused=false tertahan [229,159]
+  skrip: tempat 27:-8868 205:-9156 273:-9175 305:-9179 319:-9180 | 195=transitionstart 245=play 245=waiting 246=loadstart 350=transitionend 381=loadedmetadata 381=loadeddata 381=canplay 381=playing 390=canplaythrough
+-- geser 7: 47 foto; pita: 0:GB402 78:GB312 151:GB81 238:B
+  sentuhan: 0:start470 18:move440 41:move410 51:move380 72:move350 90:move320 106:move290 122:move260 139:move230 156:move200 174:move170 175:end170
+   6Jo2BVGeDQ8 t=5.9 ready=4 paused=false tertahan [214,224]
+  skrip: tempat 33:-9480 199:-9772 249:-9786 292:-9790 304:-9791 306:-9792 | 199=transitionstart 237=play 237=waiting 237=loadstart 338=transitionend 364=loadedmetadata 364=loadeddata 364=canplay 364=playing 376=canplaythrough
+[ perf record: Woken up 22 times to write data ]
+[ perf record: Captured and wrote 3.764 MB /tmp/perf.data (28042 samples) ]
+

@@ -1,0 +1,39 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.3
+Servo is up, 134 MB, its own 24 MB (highest 135 MB)
+[2026-12-23T17:11:26Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://static.doubleclick.net/instream/ad_status.js", token: None })
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:11:36.924: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:11:51.917: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:11:55.082: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:11:58.268: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:01.424: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:04.596: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:07.757: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:10.933: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:14.095: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+console Error: Error at :2:34 can't access property "push", __r[(__r.length - 1)] is undefined
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:21.354: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:29.528: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:37.691: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:45.820: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:12:54.067: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:13:02.168: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:13:10.376: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+
+(cheip-servo:140): GStreamer-CRITICAL **: 17:13:18.546: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
