@@ -4,7 +4,7 @@
 maintainer="Ydnerr <161765315+Ydnerr@users.noreply.github.com>"
 pkgname=cheip-servo
 pkgver=0.9.0_git20261223
-pkgrel=3
+pkgrel=4
 pkgdesc="Servo as the page engine of Cheip OS' browser"
 url="https://servo.org"
 arch="aarch64"

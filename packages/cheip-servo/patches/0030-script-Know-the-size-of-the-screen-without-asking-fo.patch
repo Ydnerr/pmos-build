@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:10:31 +0700
+Subject: [PATCH] script: Know the size of the screen without asking for it
+
+`screen.width` and `window.outerWidth` ask the embedder, and the script waits
+for the answer. That one comes once the embedder is done with the picture that
+it is drawing. YouTube asks a few times at every swipe through its Shorts, just
+when the next one should slide in: on a fast machine without a GPU the page stood
+still for 170 ms, 130 of them for this.
+
+What the page is told anyway for media queries, the size of the device, is the
+same thing. And it is a size: an embedder that does not implement
+`screen_geometry()` had a screen of 0 by 0.
+
+Made for Cheip OS.
+---
+ components/script/dom/window/screen.rs | 19 ++++++++-----------
+ components/script/dom/window/window.rs | 20 +++++++++++++-------
+ 2 files changed, 21 insertions(+), 18 deletions(-)
+
+diff --git a/components/script/dom/window/screen.rs b/components/script/dom/window/screen.rs
+index e6fe4a951..1c2346887 100644
+--- a/components/script/dom/window/screen.rs
++++ b/components/script/dom/window/screen.rs
+@@ -3,10 +3,9 @@
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+ use dom_struct::dom_struct;
+-use embedder_traits::{EmbedderMsg, ScreenMetrics};
++use embedder_traits::ScreenMetrics;
+ use js::context::JSContext;
+ use script_bindings::reflector::{Reflector, reflect_dom_object};
+-use servo_base::generic_channel;
+ 
+ use crate::dom::bindings::codegen::Bindings::ScreenBinding::ScreenMethods;
+ use crate::dom::bindings::num::Finite;
+@@ -31,16 +30,14 @@ impl Screen {
+         reflect_dom_object(cx, Box::new(Screen::new_inherited(window)), window)
+     }
+ 
+-    /// Retrives [`ScreenMetrics`] from the embedder.
++    /// The [`ScreenMetrics`], from what this thread knows. The embedder knows them too, but
++    /// only answers when it is done with the picture that it is drawing.
+     fn screen_metrics(&self) -> ScreenMetrics {
+-        let (sender, receiver) = generic_channel::channel().expect("Failed to create IPC channel!");
+-
+-        self.window.send_to_embedder(EmbedderMsg::GetScreenMetrics(
+-            self.window.webview_id(),
+-            sender,
+-        ));
+-
+-        receiver.recv().unwrap_or_default()
++        let size = self.window.screen_size();
++        ScreenMetrics {
++            screen_size: size,
++            available_size: size,
++        }
+     }
+ }
+ 
+diff --git a/components/script/dom/window/window.rs b/components/script/dom/window/window.rs
+index 8627df2b1..baf3e4732 100644
+--- a/components/script/dom/window/window.rs
++++ b/components/script/dom/window/window.rs
+@@ -81,7 +81,7 @@ use selectors::attr::CaseSensitivity;
+ use selectors::parser::is_css2_pseudo_element;
+ use servo_arc::Arc as ServoArc;
+ use servo_base::cross_process_instant::CrossProcessInstant;
+-use servo_base::generic_channel::{self, GenericCallback, GenericSender};
++use servo_base::generic_channel::{GenericCallback, GenericSender};
+ use servo_base::id::{BrowsingContextId, PipelineId, WebViewId};
+ use servo_base::text::{Utf32CodeUnits, Utf32CodeUnitsOrNodeOffset};
+ #[cfg(feature = "bluetooth")]
+@@ -93,7 +93,7 @@ use servo_constellation_traits::{
+     LoadData, LoadOrigin, ScreenshotReadinessResponse, ScriptToConstellationMessage,
+     ScriptToConstellationSender, StructuredSerializedData, WindowSizeType,
+ };
+-use servo_geometry::DeviceIndependentIntRect;
++use servo_geometry::{DeviceIndependentIntRect, DeviceIndependentIntSize};
+ use servo_url::{ImmutableOrigin, MutableOrigin, ServoUrl};
+ use storage_traits::StorageThreads;
+ use storage_traits::webstorage_thread::WebStorageType;
+@@ -2745,12 +2745,18 @@ impl Window {
+         self.viewport_details.get().hidpi_scale_factor
+     }
+ 
+-    fn client_window(&self) -> DeviceIndependentIntRect {
+-        let (sender, receiver) = generic_channel::channel().expect("Failed to create IPC channel!");
+-
+-        self.send_to_embedder(EmbedderMsg::GetWindowRect(self.webview_id(), sender));
++    /// The screen that this page is on, in pixels of the page.
++    pub(crate) fn screen_size(&self) -> DeviceIndependentIntSize {
++        let viewport = self.viewport_details.get();
++        (viewport.device_size / viewport.hidpi_scale_factor)
++            .round()
++            .to_i32()
++            .cast_unit()
++    }
+ 
+-        receiver.recv().unwrap_or_default()
++    /// The window has the whole screen.
++    fn client_window(&self) -> DeviceIndependentIntRect {
++        DeviceIndependentIntRect::from_size(self.screen_size())
+     }
+ 
+     /// Prepares to tick animations and then does a reflow which also advances the
