@@ -264,6 +264,11 @@ disentuh = gerak(2)
 m.jari("up", 180, 500)
 cek(f"animasi yang tidak disentuh berbagi CPU ({diam[0]} gambar/detik, {diam[1]} inti)", 4 <= diam[0] and diam[1] < 0.6, diam)
 cek(f"begitu disentuh tidak ditahan ({disentuh[0]} gambar/detik, {disentuh[1]} inti)", disentuh[0] > diam[0] * 1.2, (diam, disentuh))
+m.suruh(go=f"{SITUS}/sibuk")
+m.sampai(title="Sibuk")
+time.sleep(4.5)
+sibuk = gerak(3)
+cek(f"skrip yang tidak pernah selesai juga ({sibuk[0]} gambar/detik, {sibuk[1]} inti)", 2 <= sibuk[0] and sibuk[1] < 0.6, sibuk)
 nama = {}
 for t in os.listdir(f"/proc/{m.proses.pid}/task"):
     nama[open(f"/proc/{m.proses.pid}/task/{t}/comm").read().strip()] = open(f"/proc/{m.proses.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[16]

@@ -56,6 +56,9 @@ HALAMAN = {
                              "<style>@keyframes putar { to { opacity: .5 } } h1 { animation: putar 1s infinite }</style>"),
     "/gerak": halaman("Gerak", "<div id=roda></div><p>Berputar terus.</p>", """<style>@keyframes putar { to { transform: rotate(1turn) } }
 #roda{width:300px;height:300px;background:conic-gradient(teal,gold,teal);animation:putar 3s linear infinite}</style>"""),
+    # skrip yang tidak pernah selesai, 20 ms tiap kali: carousel, permainan
+    "/sibuk": halaman("Sibuk", """<div id=kotak style="position:relative">Geser</div><script>let n = 0; (function terus() {
+const mulai = performance.now(); while (performance.now() - mulai < 20); kotak.style.left = ++n % 90 + 'px'; requestAnimationFrame(terus); })()</script>"""),
     # kolom tulis yang bukan <input>: claude.ai, WhatsApp, X
     "/tulis": halaman("Tulis", """<div id=tulis contenteditable=true style="min-height:90px;border:1px solid" onbeforeinput="window.data = event.data"></div>"""),
     # yang tidak ada di Servo dan kita tambahkan (src/missing.js)
