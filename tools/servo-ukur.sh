@@ -49,8 +49,7 @@ if [ "$1" = shorts ]; then
 	printf 'pcm.!default {\n type pulse\n}\nctl.!default {\n type pulse\n}\n' > /etc/asound.conf
 	aplay -D default -d 1 /dev/zero 2>&1 | head -3
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
-	GST_DEBUG=autodetect:4 python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/shorts.txt
-	LAMBAT=60 python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee -a $F/shorts.txt
+	python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/shorts.txt
 	exit
 fi
 

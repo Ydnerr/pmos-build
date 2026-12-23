@@ -65,20 +65,31 @@ def servo(nama, url):
             except OSError: pass
         subprocess.run(["gdb", "-p", str(p.pid), "-batch", "-ex", "set pagination off", "-ex", "set print frame-arguments none", "-ex", "thread apply all bt 45"], stdout=open(f"{foto}/tumpukan-{nama}.txt", "w"), stderr=subprocess.DEVNULL, timeout=240)
         for b in open(f"{foto}/tumpukan-{nama}.txt"): print("  |", b.rstrip()[:200])
-    lambat = os.environ.get("LAMBAT")
-    if lambat: subprocess.Popen(["cpulimit", "-q", "-l", lambat, "-p", str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); print("=== CPU dibatasi", lambat, "% satu inti")
-    kirim({"go": url}); time.sleep(60 if lambat else 14); print(js(AWAL), js(FILM), flush=True)
-    jari("down", 180, 300); jari("up", 180, 300); time.sleep(4); print(js(KINI), flush=True); kirim({"frames": 1})
-    n = 0
-    for jeda in [2.5] * 5 + [1.0] * 10 + [0.5] * 12 + [0.25] * 12 + [3.0] * 3:
-        n += 1; geser(); time.sleep(jeda); m = time.time(); r = js(KINI)
-        if r is None: macet(f"sesudah geser {n} (jeda {jeda})"); break
-        baris = r.split("\n"); print(f"-- geser {n} jeda {jeda}, dijawab {time.time() - m:.2f} s: {baris[0][-60:]} | " + " | ".join(b.strip()[:170] for b in baris if "carousel-items" in b or "video" in b[:9] or "kejadian" in b), flush=True)
-        if n in (2, 6): print("   panggilan:\n     " + "\n     ".join(json.loads(js("JSON.stringify(__j.splice(0))"))), flush=True); tanya({"shot": f"{foto}/{nama}-{n}.png"}, "shot")
-    else: print("tidak macet", tanya({"frames": 1}, "frames"))
+    kirim({"go": url}); time.sleep(12); js(AWAL); js(FILM)
+    if "ketuk" in nama: jari("down", 180, 300); jari("up", 180, 300); time.sleep(3)
+    dulu = js("location.href"); r = ""
+    for n in range(1, 5): geser(); time.sleep(1.5); r = js(KINI) or ""
+    kini = js("location.href"); ok = dulu != kini
+    print(f"== {nama}: {'JALAN' if ok else 'MACET'} {str(dulu)[-12:]} -> {str(kini)[-12:]}", flush=True)
+    tanya({"shot": f"{foto}/{nama}.png"}, "shot")
+    if not ok:
+        print(r); print("  panggilan " + str(js("JSON.stringify(__j.splice(0))")))
+        print(js("""(() => { const n = e => e.localName + '.' + (e.getAttribute('class') || '').slice(0, 90) + (e.id ? '#' + e.id : ''); const j = []; for (let e = document.elementFromPoint(180, 400); e; e = e.parentElement) j.push('     ' + n(e) + ' ' + (e.getAttribute('style') || '').slice(0, 80)); 
+          const d = [...document.querySelectorAll('[role=dialog], dialog, [class*=ialog], [class*=opup], [class*=overlay], [class*=bezel], [class*=pinner]')].filter(e => e.getBoundingClientRect().height > 0).slice(0, 14).map(e => '     ' + n(e) + ' ' + JSON.stringify(e.getBoundingClientRect()).slice(0, 80) + ' ' + (e.innerText || '').replace(/\\s+/g, ' ').slice(0, 80));
+          return '  di titik sentuh\\n' + j.join('\\n') + '\\n  lapisan\\n' + d.join('\\n') })()"""), flush=True)
+    if "0" in nama:
+        # the code of the site that moves the list
+        for u in json.loads(js("JSON.stringify([...document.scripts].map(s => s.src).filter(Boolean))")):
+            try: k = subprocess.run(["wget", "-qO-", u], capture_output=True, timeout=40).stdout.decode(errors="replace")
+            except Exception: continue
+            print("skrip", u[-90:], len(k), flush=True)
+            open(f"{foto}/kode-{abs(hash(u)) % 9999}.js", "w").write(k)
+            for cari in ("CarouselSlid", "carousel-scrollable-wrapper"):
+                i = k.find(cari)
+                if i >= 0: print(f"  == {cari} di {i}:\n" + k[max(0, i - 7000):i + 3500], flush=True); break
     try: os.killpg(p.pid, signal.SIGKILL)
     except OSError: pass
-    print("".join(open(f"{foto}/shorts-{nama}.log"))[-3500:], flush=True)
 
 
-for a in alamat: servo(*a.split("=", 1))
+for a in alamat:
+    for i in range(9): servo(("ketuk" if i % 2 else "geser") + str(i), a.split("=", 1)[1])
