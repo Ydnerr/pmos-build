@@ -42,11 +42,15 @@ fi
 if [ "$1" = shorts ]; then
 	apk add -q ffmpeg gdb alsa-lib alsa-utils gst-plugins-base || exit 1
 	ffmpeg -loglevel error -f lavfi -i testsrc2=s=360x640:r=30 -f lavfi -i sine=r=44100 -ac 2 -t 20 -c:v libx264 -b:v 700k -pix_fmt yuv420p -movflags faststart /tmp/film.mp4
-	# suara seperti di HP: satu kartu, satu pemakai (50-rolex.conf)
-	printf 'pcm.!default {\n type plug\n slave {\n pcm "hw:0,0"\n format S16_LE\n }\n}\nctl.!default {\n type hw\n card 0\n}\n' > /etc/asound.conf
-	grep -q '\[' /proc/asound/cards 2>/dev/null || { echo 'tidak ada kartu suara'; rm /etc/asound.conf; }
+	# suara lewat alsasink seperti di HP. Kartunya pulseaudio yang membuang semuanya, secepat kartu sungguhan
+	apk add -q pulseaudio alsa-plugins-pulse cpulimit || exit 1
+	rm -f /usr/lib/gstreamer-1.0/libgstpulseaudio.so
+	pulseaudio -n --daemonize --exit-idle-time=-1 -L "module-native-protocol-unix auth-anonymous=1" -L module-null-sink 2>&1 | grep -v root
+	printf 'pcm.!default {\n type pulse\n}\nctl.!default {\n type pulse\n}\n' > /etc/asound.conf
+	aplay -D default -d 1 /dev/zero 2>&1 | head -3
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
-	python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/shorts.txt
+	GST_DEBUG=autodetect:4 python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/shorts.txt
+	LAMBAT=60 python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee -a $F/shorts.txt
 	exit
 fi
 

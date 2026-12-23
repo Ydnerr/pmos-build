@@ -44,7 +44,7 @@ def servo(nama, url):
     kirim = lambda m: s.sendall(json.dumps(m).encode() + b"\n")
 
     def tanya(m, kunci):
-        kirim(m); batas = time.time() + 20
+        kirim(m); batas = time.time() + (60 if os.environ.get("LAMBAT") else 20)
         while time.time() < batas:
             try: sisa[0] += s.recv(1 << 20)
             except TimeoutError: continue
@@ -65,7 +65,9 @@ def servo(nama, url):
             except OSError: pass
         subprocess.run(["gdb", "-p", str(p.pid), "-batch", "-ex", "set pagination off", "-ex", "set print frame-arguments none", "-ex", "thread apply all bt 45"], stdout=open(f"{foto}/tumpukan-{nama}.txt", "w"), stderr=subprocess.DEVNULL, timeout=240)
         for b in open(f"{foto}/tumpukan-{nama}.txt"): print("  |", b.rstrip()[:200])
-    kirim({"go": url}); time.sleep(14); print(js(AWAL), js(FILM), flush=True)
+    lambat = os.environ.get("LAMBAT")
+    if lambat: subprocess.Popen(["cpulimit", "-q", "-l", lambat, "-p", str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); print("=== CPU dibatasi", lambat, "% satu inti")
+    kirim({"go": url}); time.sleep(60 if lambat else 14); print(js(AWAL), js(FILM), flush=True)
     jari("down", 180, 300); jari("up", 180, 300); time.sleep(4); print(js(KINI), flush=True); kirim({"frames": 1})
     n = 0
     for jeda in [2.5] * 5 + [1.0] * 10 + [0.5] * 12 + [0.25] * 12 + [3.0] * 3:
