@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 01:22:28 +0700
+Subject: [PATCH] script: Run one timer for each task
+
+All timers that were due ran in one task. When script had been busy, or a page
+had set twenty of them for the same moment, nothing got in between them: no
+touch, no picture. A page that did two seconds of work in twenty timers did
+not scroll for two seconds.
+
+Each timer is a task of its own now, as the specification has it.
+
+Made for Cheip OS.
+---
+ components/script/event_loop/timers.rs | 17 +++--------------
+ 1 file changed, 3 insertions(+), 14 deletions(-)
+
+diff --git a/components/script/event_loop/timers.rs b/components/script/event_loop/timers.rs
+index 4908ef552..a41bfa13f 100644
+--- a/components/script/event_loop/timers.rs
++++ b/components/script/event_loop/timers.rs
+@@ -471,20 +471,9 @@ impl OneshotTimers {
+             return;
+         }
+ 
+-        // select timers to run to prevent firing timers
+-        // that were installed during fire of another timer
+-        let timers_to_run = {
+-            let mut timers = self.timers.borrow_mut();
+-            let mut timers_to_run = Vec::with_capacity(timers.len());
+-            loop {
+-                if timers.is_empty() || timers.back().unwrap().data.scheduled_for > base_time {
+-                    break;
+-                }
+-
+-                timers_to_run.push(timers.pop_back().unwrap().root(cx));
+-            }
+-            timers_to_run
+-        };
++        // One timer for each task. What else is due comes right after, with room for what the user
++        // does in between.
++        let timers_to_run = [self.timers.borrow_mut().pop_back().unwrap().root(cx)];
+ 
+         for timer in timers_to_run {
+             // Since timers can be coalesced together inside a task,
