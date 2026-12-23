@@ -1,4 +1,4 @@
 # mode: lama
+# biner: 51226325465 servo-biner-f4c193d2
 wiki=https://id.m.wikipedia.org/wiki/Indonesia
 github=https://github.com/
-ddg=https://html.duckduckgo.com/html/?q=cheip
