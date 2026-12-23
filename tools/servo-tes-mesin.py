@@ -15,6 +15,8 @@ import subprocess
 import sys
 import time
 
+from PIL import Image
+
 import servo_halaman
 from servo_halaman import KALIMAT, SITUS, ZIP, diminta
 
@@ -175,13 +177,14 @@ cek("gambar besar tidak melebarkan halaman", m.js(lebar) == "360,328,328,328,328
 m.foto("lebar")
 m.suruh(go=f"{SITUS}/wadah")
 m.sampai(title="Wadah")
-m.foto("wadah")
 ukuran = "[a, b].map(e => e.getBoundingClientRect().width).join()"
 kecil = m.js(ukuran)
 besar = m.js(f"(wadah.style.width = '300px', {ukuran})")
 cek("isi sebuah wadah ikut ukurannya", (kecil, besar) == ("100,77", "150,99"), (kecil, besar))
-warna = m.js("getComputedStyle(d).fill + getComputedStyle(c).stopColor")
-cek("warna SVG dari var()", warna == "rgb(0, 160, 0)" * 2, warna)
+m.foto("wadah")
+(x, y), gambar = m.tengah("svg"), Image.open(f"{FOTO}/mesin-wadah.png").convert("RGB")
+warna = [gambar.getpixel((int(x + dx) * 2, int(y) * 2)) for dx in (-25, 25)]
+cek("warna SVG dari var(), juga di dalam gradien", warna == [(0, 160, 0)] * 2, warna)
 m.suruh(back=1)
 m.sampai(title="Lebar")
 m.suruh(back=1)
