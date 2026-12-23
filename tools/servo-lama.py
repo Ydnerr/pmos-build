@@ -40,7 +40,7 @@ for a in alamat:
 
     print(f"== {nama} {url}", flush=True)
     lalu = utas(p.pid); kirim({"go": url}); mulai = time.time()
-    for detik, apa in (((6, ""), (12, "tutup"), (14, "ketuk"), (20, ""), (30, ""), (31, "geser"), (36, ""), (46, "")) if "youtube" in url else ((6, ""), (12, ""))):
+    for detik, apa in (((6, ""), (12, "tutup"), (14, "ketuk"), (20, ""), (30, ""), (31, "geser"), (36, ""), (46, "")) if "youtube" in url else ((8, ""), (12, "gulir"), (18, ""), (30, ""))):
         time.sleep(max(0, detik - (time.time() - mulai)))
         kini = utas(p.pid); f = tanya({"frames": 1}, "frames")
         print(f"{detik:4} s  " + ", ".join(f"{n} {d - lalu.get(n, 0):.1f}" for n, d in sorted(kini.items(), key=lambda t: lalu.get(t[0], 0) - t[1])[:6]) + f"  frame {f}\n       {tanya({'js': TANYA}, 'js')}", flush=True)
@@ -60,6 +60,9 @@ for a in alamat:
         if apa in ("ketuk", "tutup"):
             x, y = (180, 300) if apa == "ketuk" else (281, 78)
             kirim({"finger": ["down", x, y, 0]}); time.sleep(0.06); kirim({"finger": ["up", x, y, 0]})
+        if apa == "gulir": tanya({"js": "scrollTo(0, 2448)"}, "js")
+        if detik >= 8:
+            print("       gerak:", tanya({"js": """(window.catat || (window.catat = [], new MutationObserver(l => l.forEach(m => catat.push(m.target.nodeName + '.' + (m.target.className?.baseVal ?? m.target.className ?? '') + ' ' + m.type + ' ' + (m.attributeName || '') + ' ' + String(m.target.getAttribute?.(m.attributeName) || '').slice(0, 60)))).observe(document, { subtree: true, childList: true, attributes: true, characterData: true }), window.catat)).slice(-6).join(' ## ') + ' | jumlah ' + window.catat.length + ' | transisi ' + [...document.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e); return s.animationName !== 'none' && s.display !== 'none' }).slice(0, 12).map(e => e.nodeName + '.' + (e.className?.baseVal ?? e.className) + ':' + getComputedStyle(e).animationName + '/' + getComputedStyle(e).animationIterationCount + '/' + getComputedStyle(e).animationPlayState).join(', ') + ' | belum ' + [...document.images].filter(i => !i.complete && i.getBoundingClientRect().top < 1500 && i.getBoundingClientRect().bottom > -500).map(i => (i.currentSrc || i.src).slice(-60) + ' ' + i.loading).join(', ')"""}, "js"), flush=True)
         if apa == "geser":
             kirim({"finger": ["down", 180, 500, 0]})
             for y in range(480, 80, -20): kirim({"finger": ["move", 180, y, 0]}); time.sleep(0.016)
