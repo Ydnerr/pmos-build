@@ -1,2 +1,2 @@
-# mode: chromium
-github=https://github.com/
+# mode: shorts
+shorts=https://m.youtube.com/shorts/

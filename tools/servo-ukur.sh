@@ -39,6 +39,13 @@ if [ "$1" = tata ]; then
 	exit
 fi
 
+if [ "$1" = shorts ]; then
+	apk add -q chromium py3-websocket-client || exit 1
+	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
+	python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/shorts.txt
+	exit
+fi
+
 if [ "$1" = lama ]; then
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
 	python3 /w/tools/servo-lama.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/lama.txt
