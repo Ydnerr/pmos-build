@@ -1,1 +1,3 @@
-linux-app-music
+quick-settings-smooth
+lock-sound-level
+kept-in-background
