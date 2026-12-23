@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
-Date: Wed, 23 Dec 2026 23:30:50 +0700
+Date: Thu, 24 Dec 2026 00:15:28 +0700
 Subject: [PATCH] script: Handle what the user does before anything else, and
  show it
 
@@ -15,25 +15,38 @@ end of a swipe was done after 60 ms, but the timers and the answers from the
 network behind it took another half a second before the page was drawn again.
 
 Input overtakes everything else now, also what is already waiting, and the
-page is drawn right after it. A finger that keeps moving leaves half of the
-time to the others.
+page is drawn right after it. So is what the page changes in the tasks of the
+next half a second. A finger that keeps moving leaves half of the time to the
+others.
 
 Made for Cheip OS.
 ---
- components/script/event_loop/script_thread.rs | 72 +++++++++++++++----
- components/script/messaging.rs                | 33 ++++++++-
- 2 files changed, 92 insertions(+), 13 deletions(-)
+ components/script/event_loop/script_thread.rs | 101 +++++++++++++++---
+ components/script/messaging.rs                |  33 +++++-
+ 2 files changed, 119 insertions(+), 15 deletions(-)
 
 diff --git a/components/script/event_loop/script_thread.rs b/components/script/event_loop/script_thread.rs
-index b4d0eac2d..4d78a4188 100644
+index b4d0eac2d..d7e3ef8d9 100644
 --- a/components/script/event_loop/script_thread.rs
 +++ b/components/script/event_loop/script_thread.rs
+@@ -43,9 +43,9 @@ use devtools_traits::{
+ };
+ use embedder_traits::user_contents::{UserContentManagerId, UserContents, UserScript};
+ use embedder_traits::{
+-    EmbedderControlId, EmbedderControlResponse, EmbedderMsg, FocusSequenceNumber,
++    EmbedderControlId, EmbedderControlResponse, EmbedderMsg, FocusSequenceNumber, InputEvent,
+     InputEventOutcome, JavaScriptEvaluationError, JavaScriptEvaluationId, MediaSessionActionType,
+-    ViewportDetails, WebDriverScriptCommand,
++    TouchEvent, TouchEventType, ViewportDetails, WebDriverScriptCommand,
+ };
+ use encoding_rs::Encoding;
+ use fonts::{FontContext, SystemFontServiceProxy, WebFontLoadEvent};
 @@ -289,6 +289,9 @@ pub struct ScriptThread {
      /// How long the last "update the rendering" took.
      last_rendering_update_duration: Cell<Duration>,
  
-+    /// Whether input was handled since then.
-+    has_input_to_show: Cell<bool>,
++    /// When script was done with the last input.
++    last_input_time: Cell<Option<Instant>>,
 +
      /// State that is common to `WebView`s to be shared with all of their `Pipeline`s. Each
      /// is stored as a `Weak` and pruned lazily so that there does not need to be any
@@ -50,11 +63,11 @@ index b4d0eac2d..4d78a4188 100644
                      documents: DomRefCell::new(DocumentCollection::default()),
                      last_render_opportunity_time: Default::default(),
                      last_rendering_update_duration: Default::default(),
-+                    has_input_to_show: Default::default(),
++                    last_input_time: Default::default(),
                      window_proxies: Default::default(),
                      incomplete_loads: DomRefCell::new(vec![]),
                      incomplete_parser_contexts: IncompleteParserContexts(RefCell::new(vec![])),
-@@ -1084,6 +1089,41 @@ impl ScriptThread {
+@@ -1084,6 +1089,55 @@ impl ScriptThread {
          document.event_handler().handle_pending_input_events(cx);
      }
  
@@ -80,34 +93,47 @@ index b4d0eac2d..4d78a4188 100644
 +            .collect();
 +        for pipeline_id in waiting {
 +            self.process_pending_input_events(cx, pipeline_id);
-+            self.has_input_to_show.set(true);
++            self.last_input_time.set(Some(Instant::now()));
 +        }
 +
-+        // A finger that keeps moving leaves half of the time to the others.
++        // Some pages need a few more tasks for their answer.
++        let is_answering = || {
++            self.last_input_time
++                .get()
++                .is_some_and(|time| time.elapsed() < Duration::from_millis(500)) &&
++                self.documents
++                    .borrow()
++                    .iter()
++                    .any(|(_, document)| document.needs_rendering_update(cx.no_gc()))
++        };
 +        let pause = (self.last_rendering_update_duration.get() * 2)
 +            .clamp(Duration::from_millis(16), Duration::from_millis(200));
-+        self.has_input_to_show.get() &&
-+            self.last_render_opportunity_time
-+                .get()
-+                .is_none_or(|time| time.elapsed() >= pause) &&
++        self.last_render_opportunity_time
++            .get()
++            .is_none_or(|time| time.elapsed() >= pause) &&
++            (self.has_input_to_show() || is_answering()) &&
 +            self.update_the_rendering(cx)
++    }
++
++    /// Whether script has handled input since the last rendering update.
++    fn has_input_to_show(&self) -> bool {
++        self.last_input_time.get() > self.last_render_opportunity_time.get()
 +    }
 +
      fn cancel_scheduled_update_the_rendering(&self) {
          if let Some(timer_id) = self.scheduled_update_the_rendering.borrow_mut().take() {
              self.timer_scheduler.borrow_mut().cancel_timer(timer_id);
-@@ -1114,7 +1154,9 @@ impl ScriptThread {
+@@ -1114,7 +1168,8 @@ impl ScriptThread {
      ///
      /// Returns true if any reflows produced a new display list.
      pub(crate) fn update_the_rendering(&self, cx: &mut JSContext) -> bool {
 -        self.last_render_opportunity_time.set(Some(Instant::now()));
 +        let start_time = Instant::now();
 +        self.last_render_opportunity_time.set(Some(start_time));
-+        self.has_input_to_show.set(false);
          self.cancel_scheduled_update_the_rendering();
          self.needs_rendering_update.store(false, Ordering::Relaxed);
  
-@@ -1293,6 +1335,8 @@ impl ScriptThread {
+@@ -1293,6 +1348,8 @@ impl ScriptThread {
          // Perform a microtask checkpoint as the specifications says that *update the rendering*
          // should be run in a task and a microtask checkpoint is always done when running tasks.
          self.perform_a_microtask_checkpoint(cx);
@@ -116,7 +142,7 @@ index b4d0eac2d..4d78a4188 100644
          should_generate_frame
      }
  
-@@ -1353,12 +1397,12 @@ impl ScriptThread {
+@@ -1353,12 +1410,12 @@ impl ScriptThread {
  
          // A page that is never done with its updates gets a third of the time for them, or on a
          // slow device there is none left for anything else. Input does not have to wait.
@@ -126,7 +152,7 @@ index b4d0eac2d..4d78a4188 100644
 -            .iter()
 -            .any(|(_, document)| document.event_handler().has_pending_input_events());
 -        let animation_delay = if has_pending_input_events {
-+        let has_input = self.has_input_to_show.get() ||
++        let has_input = self.has_input_to_show() ||
 +            self.documents
 +                .borrow()
 +                .iter()
@@ -135,7 +161,7 @@ index b4d0eac2d..4d78a4188 100644
              self.cancel_scheduled_update_the_rendering();
              animation_delay
          } else {
-@@ -1454,8 +1498,15 @@ impl ScriptThread {
+@@ -1454,8 +1511,15 @@ impl ScriptThread {
              }
          }
  
@@ -151,7 +177,7 @@ index b4d0eac2d..4d78a4188 100644
              let result = match message
                  .pipeline_id()
                  .and_then(|id| self.documents.borrow().find_global(id))
-@@ -1472,6 +1523,7 @@ impl ScriptThread {
+@@ -1472,6 +1536,7 @@ impl ScriptThread {
                  return result;
              }
          }
@@ -159,7 +185,7 @@ index b4d0eac2d..4d78a4188 100644
          debug!("Done processing messages");
  
          for (_, doc) in self.documents.borrow().iter() {
-@@ -1481,12 +1533,8 @@ impl ScriptThread {
+@@ -1481,12 +1546,8 @@ impl ScriptThread {
                  .perform_a_dom_garbage_collection_checkpoint();
          }
  
@@ -173,6 +199,25 @@ index b4d0eac2d..4d78a4188 100644
          }
  
          self.maybe_fulfill_font_ready_promises(cx);
+@@ -3994,6 +4055,18 @@ impl ScriptThread {
+                 ));
+             return;
+         };
++        // A finger that keeps moving leaves half of the time to the others, all else is shown at once.
++        if !matches!(
++            event.event.event,
++            InputEvent::MouseMove(..) |
++                InputEvent::Wheel(..) |
++                InputEvent::Touch(TouchEvent {
++                    event_type: TouchEventType::Move,
++                    ..
++                })
++        ) {
++            self.last_render_opportunity_time.set(None);
++        }
+         document.event_handler().note_pending_input_event(event);
+     }
+ 
 diff --git a/components/script/messaging.rs b/components/script/messaging.rs
 index c33b978c3..5a175cf24 100644
 --- a/components/script/messaging.rs
