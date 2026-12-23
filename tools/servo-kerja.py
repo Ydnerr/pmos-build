@@ -85,7 +85,10 @@ for a in alamat:
         if not x: break
         t = [b for b in json.loads(x) if "lose" in (b[0] or "")] or json.loads(x)[:1]
         if t: jari("down", t[0][1] + t[0][3] / 2, t[0][2] + t[0][4] / 2); time.sleep(0.05); jari("up", t[0][1] + t[0][3] / 2, t[0][2] + t[0][4] / 2); time.sleep(2)
-    jari("down", 180, 300); jari("up", 180, 300); time.sleep(5); print(js(KINI))
+    js("""(() => { window.__j = []; let m = 0; for (const e of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'click', 'contextmenu', 'pointercancel']) addEventListener(e, x => { const n = performance.now(); if (e == 'touchstart') m = n; __j.push(Math.round(n - m) + e.replace('touch', ':') + (x.changedTouches ? Math.round(x.changedTouches[0].clientY) : '')) }, true);
+      const S = window.setTimeout; new MutationObserver(() => { const b = !!document.querySelector('.bottom-sheet-container, ytm-menu-popup-renderer, bottom-sheet-layout, [role=dialog], dialog[open]'); if (b != window.__b) { window.__b = b; __j.push(Math.round(performance.now() - m) + (b ? ':MENU TERBUKA' : ':menu tertutup')) } }).observe(document, { subtree: true, childList: true, attributes: true }); return 1 })()""")
+    SENTUH = lambda: print("  sentuhan:", " ".join(json.loads(js("JSON.stringify(__j.splice(0))") or "[]")), flush=True)
+    jari("down", 180, 300); time.sleep(0.06); jari("up", 180, 300); time.sleep(5); print(js(KINI)); SENTUH()
     k = kerja(); time.sleep(10); beda(k, kerja(), 10, "film jalan, per detik"); print(js(KINI)); print("   tertahan", js("JSON.stringify(__g.splice(0))"), "\n   panggilan", js("(() => { const j = JSON.stringify(__t); __t = {}; return j })()"))
     js("""(() => { window.__r = []; const c = () => document.querySelector('#carousel-items'); let t0 = 0, hidup = 0;
       const cat = n => { if (t0) __r[__r.length - 1].push(Math.round(performance.now() - t0) + n) };
@@ -102,6 +105,7 @@ for a in alamat:
             time.sleep(1.2 if PELAN else 0.35); f = tanya({"frames": 1}, "frames"); print(f"  gambar sesudah jari lepas: {f['count']}, jeda terpanjang {f['longest_ms']} ms", flush=True)
         time.sleep(max(0, (8 if PELAN else 3.2) - time.time() + t0))
         r = json.loads(js("JSON.stringify(__r.splice(0))") or "[]")
+        SENTUH(); print("  ", js(KINI))
         for x in r: print("  garis waktu:", " ".join(x)[:4000], flush=True)
     tanya({"shot": f"{foto}/kerja.png"}, "shot")
 os.killpg(p.pid, signal.SIGKILL)
