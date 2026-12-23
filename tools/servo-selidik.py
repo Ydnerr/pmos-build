@@ -124,6 +124,12 @@ def coba(nama, url, jalan):
 
 for a in alamat:
     nama, url = a.split("=", 1)
+    if nama == "kode":  # kode=ALAMAT:BARIS:KOLOM mencetak isi skrip di situ, lebih panjang
+        url, baris, kolom = url.rsplit(":", 2)
+        kode(url, 1, 0)
+        b = berkas[url][int(baris) - 1] if int(baris) <= len(berkas[url]) else str(berkas[url][:1])
+        print(f"== kode {url.rsplit('/', 1)[-1]}:{baris}:{kolom}\n{b[max(0, int(kolom) - 1500):int(kolom) + 900]}", flush=True)
+        continue
     rumah = f"/tmp/selidik-{nama}"
     data = f"{rumah}/.local/share/cheip-web"
     os.makedirs(data, exist_ok=True)

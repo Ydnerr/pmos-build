@@ -11,6 +11,21 @@
       if (Object.keys(m).length < 12 || m[j]) m[j] = (m[j] || 0) + 1;
     }
   };
+  // yang dilempar oleh fungsi bawaan, walaupun halamannya menangkapnya sendiri
+  const lempar = {};
+  const dilempar = (nama, e, a) => {
+    const s = `${nama}(${a.map(x => { try { return typeof x === 'object' ? JSON.stringify(x) : String(x); } catch { return '?'; } }).join(', ').slice(0, 160)}): ${e}`;
+    lempar[s] = (lempar[s] || 0) + 1;
+  };
+  for (const k of [Element, HTMLElement, SVGElement, Node, Document, HTMLMediaElement, HTMLVideoElement, HTMLCanvasElement, EventTarget, CSSStyleDeclaration, IntersectionObserver, ResizeObserver, MutationObserver, Window]) {
+    const o = k === Window ? window : k.prototype;
+    for (const n of Object.getOwnPropertyNames(o)) {
+      const d = Object.getOwnPropertyDescriptor(o, n);
+      if (!d || !d.configurable || !d.writable || typeof d.value !== 'function' || n === 'constructor' || /^[A-Z]/.test(n)) continue;
+      const asli = d.value;
+      Object.defineProperty(o, n, { ...d, value: function (...a) { try { return asli.apply(this, a); } catch (e) { dilempar(k.name + '.' + n, e, a); throw e; } } });
+    }
+  }
   const bungkus = (di, nama, label) => {
     const asli = di && di[nama];
     if (typeof asli !== 'function') return;
@@ -28,7 +43,7 @@
   for (const n of ['ResizeObserver', 'IntersectionObserver', 'MutationObserver']) {
     const A = window[n];
     if (!A) { hitung['tidak ada ' + n] = 1; continue; }
-    window[n] = class extends A { constructor(f, o) { catat('new ' + n); super((...a) => { catat(n + ' memanggil'); return f(...a); }, o); } };
+    window[n] = class extends A { constructor(f, o) { catat('new ' + n); try { super((...a) => { catat(n + ' memanggil'); return f(...a); }, o); } catch (e) { dilempar('new ' + n, e, [o]); throw e; } } };
   }
   for (const n of ['resize', 'scroll', 'error', 'loadstart', 'progress', 'suspend', 'stalled', 'animationiteration', 'animationend', 'transitionend', 'visibilitychange', 'popstate'])
     window.addEventListener(n, e => { catat('kejadian ' + n + ' ' + (e.target && (e.target.localName || e.target.nodeName) || 'window')); }, true);
@@ -70,6 +85,7 @@
       'baru: ' + baru.map(([n, j]) => `${n} ${j}`).join(', '),
       'video: ' + vid.join('; '),
       'gambar belum selesai: ' + gambar.length + ' ' + gambar.slice(0, 6).join(' '),
+      'dilempar: ' + Object.entries(lempar).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([s, j]) => `${j}x ${s}`).join('\n   '),
       'galat: ' + galat.splice(0).join('\n   '),
       'jejak: ' + baru.slice(0, 5).map(([n]) => `\n   ${n}: ` + Object.entries(jejak[n] || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([j, k]) => `${k}x ${j}`).join('\n      ')).join(''),
     ].join('\n');
