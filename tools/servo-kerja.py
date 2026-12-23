@@ -2,6 +2,7 @@
 import glob, http.server, json, os, re, signal, socket, subprocess, sys, threading, time
 
 mesin, foto, *alamat = sys.argv[1:]
+CEPAT = 'cepat' in alamat; alamat = [a for a in alamat if '=' in a]
 JS = """(() => { const P = HTMLMediaElement.prototype; window.__t = {}; window.__g = [];
  const ukur = (n, f) => function (...a) { const t = performance.now(); try { return f.apply(this, a) } finally { const d = performance.now() - t, x = (__t[n] ??= [0, 0, 0]); x[0]++; x[1] += d; x[2] = Math.max(x[2], d) } };
  for (const n of ['load', 'play', 'pause']) P[n] = ukur(n, P[n]);
@@ -21,13 +22,13 @@ class Film(http.server.BaseHTTPRequestHandler):
         for k, v in {"Content-Type": "video/mp4", "Content-Length": len(film) - dari, "Accept-Ranges": "bytes", "Content-Range": f"bytes {dari}-{len(film) - 1}/{len(film)}", "Access-Control-Allow-Origin": "*"}.items(): self.send_header(k, str(v))
         self.end_headers()
         try:
-            for i in range(dari, len(film), 32768): self.wfile.write(film[i:i + 32768]); time.sleep(0.06)
+            for i in range(dari, len(film), 32768): self.wfile.write(film[i:i + 32768]); time.sleep(0 if CEPAT else 0.06)
         except OSError: pass
 
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8123), Film).serve_forever, daemon=True).start()
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
-p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/kerja.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": "/tmp/shorts", "CHEIP_SERVO_TEST": "1"})
+p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/kerja.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": "/tmp/shorts", "CHEIP_SERVO_TEST": "1", **({"GST_DEBUG": "GST_STATES:4,gst-play:6,playbin3:4,uridecodebin3:4,urisourcebin:4,decodebin3:4,multiqueue:3", "GST_DEBUG_NO_COLOR": "1"} if CEPAT else {})})
 time.sleep(3); s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.3); sisa = [b""]
 kirim = lambda m: s.sendall(json.dumps(m).encode() + b"\n")
 
@@ -74,7 +75,7 @@ for a in alamat:
       const cat = n => { if (t0) __r[__r.length - 1].push(Math.round(performance.now() - t0) + n) };
       addEventListener('touchstart', () => { t0 = 0 }, true);
       addEventListener('touchend', () => { t0 = performance.now(); __r.push([]); const f = () => { if (!t0 || performance.now() - t0 > 2500) return; cat(':' + Math.round(c()?.getBoundingClientRect().top ?? 0)); requestAnimationFrame(f) }; requestAnimationFrame(f) }, true);
-      for (const e of ['transitionstart', 'transitionend', 'transitioncancel', 'loadstart', 'playing', 'pause']) addEventListener(e, x => { if (x.target === c() || e[0] != 't') cat('=' + e) }, true); return 'ok' })()""")
+      for (const e of ['transitionstart', 'transitionend', 'transitioncancel', 'loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'waiting', 'play', 'playing', 'pause']) addEventListener(e, x => { if (x.target === c() || e[0] != 't') cat('=' + e) }, true); return 'ok' })()""")
     for i in range(8):
         y = 470; jari("down", 180, y)
         for _ in range(10): time.sleep(1 / 60); y -= 30; jari("move", 180, y)
