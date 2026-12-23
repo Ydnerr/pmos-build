@@ -1,3 +1,1 @@
-# mode: shorts
-# kerja: perf
-shorts=https://m.youtube.com/shorts/
+# mode: perf-coba

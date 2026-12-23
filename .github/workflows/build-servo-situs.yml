@@ -38,6 +38,7 @@ jobs:
           mkdir -p servo-foto
           # baris pertama tools/servo-situs.txt boleh memilih yang lain: "# mode: geser"
           M=$(sed -n '1s/^# mode: //p' tools/servo-situs.txt)
+          if [ "$M" = perf-coba ]; then docker run --rm --privileged -v "$PWD:/w" alpine:edge sh /w/tools/servo-perf-coba.sh; exit; fi
           if [ "$M" = simbol ]; then
             # laporan servo-macet.sh dari HP di tools/laporan.txt: alamat jadi nama fungsi
             gh run download 51291350109 -R "$GITHUB_REPOSITORY" -n "$(sed -n 's/^# r2: //p' tools/servo-situs.txt)" -D r2; sha256sum r2/cheip-servo servo-hasil/cheip-servo
