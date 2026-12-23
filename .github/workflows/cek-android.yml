@@ -15,7 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {repo: cheipstudio-cmyk/cheip-os, ref: main}
           - {repo: Ydnerr/cheip-os, ref: android-setup-once}
     name: ${{ matrix.ref }}
     runs-on: ubuntu-24.04-arm
@@ -29,8 +28,8 @@ jobs:
           curl -fsSL https://repo.waydro.id | sudo bash > /dev/null
           sudo apt-get install -y -qq waydroid unzip iw "linux-modules-extra-$(uname -r)" > /dev/null || sudo apt-get install -y -qq waydroid unzip iw > /dev/null
           sudo modprobe binder_linux devices=binder,hwbinder,vndbinder || echo "tanpa binder"
-          for a in arm arm64; do curl -fsS https://ota.waydro.id/system/lineage/waydroid_$a/VANILLA.json | python3 -c 'import json,sys; r=json.load(sys.stdin)["response"]; print(len(r), "image,", "pertama", r[0]["filename"], r[0]["size"]//2**20, "MB, terakhir", r[-1]["filename"])'; done
-          masuk() { awk '/eth|en/ { s += $2 } END { print int(s / 1048576) }' /proc/net/dev; }
+          for a in arm arm64 arm64_only; do curl -fsS https://ota.waydro.id/system/lineage/waydroid_$a/VANILLA.json | python3 -c 'import json,sys; r=json.load(sys.stdin)["response"]; print(len(r), "image,", "pertama", r[0]["filename"], r[0]["size"]//2**20, "MB, terakhir", r[-1]["filename"])'; done
+          masuk() { awk '/eth0/ { s += $2 } END { print int(s / 1048576) }' /proc/net/dev; }
           a=$(masuk); df -h / | tail -1
           sudo sh system/cheip-helper android setup
           for i in $(seq 1 140); do sudo grep -q cheip-exit /run/cheip-android-setup.log && break; sleep 10; done
