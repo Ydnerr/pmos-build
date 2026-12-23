@@ -46,11 +46,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Bagian layar HP
         working-directory: shell
-        run: cargo check --no-default-features --features device --bins 2>&1 | tail -n 30
+        run: cargo check --no-default-features --features device --bins > /tmp/log 2>&1 && tail -n 4 /tmp/log || { sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A14 "^error\|panicked\|^failures" | head -n 90; exit 1; }
         shell: bash -eo pipefail {0}
       - name: Tes
         working-directory: shell
-        run: cargo test --no-default-features --features screens --lib 2>&1 | tail -n 15
+        run: cargo test --no-default-features --features screens --lib > /tmp/log 2>&1 && tail -n 4 /tmp/log || { sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A14 "^error\|panicked\|^failures" | head -n 90; exit 1; }
         shell: bash -eo pipefail {0}
       # Jam dibekukan, jadi gambar sebelum dan sesudah cuma beda di yang diubah branch-nya
       - name: Foto sebelum dan sesudah
