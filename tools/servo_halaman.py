@@ -44,6 +44,11 @@ HALAMAN = {
 <div class=baris><img class=paling src="{BESAR}"></div><img class=penuh src="{BESAR}"></div>""",
                       """<style>.petak{display:grid;grid-template-columns:1fr} .baris{display:flex} img{height:auto}
 .penuh{width:100%;max-width:640px} .paling{max-width:100%}</style>"""),
+    # ukuran dari wadahnya, dan warna SVG dari var()
+    "/wadah": halaman("Wadah", """<div id=wadah><div id=a></div><div id=b></div></div><svg width=100 height=40><linearGradient id=g><stop id=c stop-color="var(--w)"></stop></linearGradient>
+<rect id=d width=50 height=40 fill="var(--w)"></rect><rect x=50 width=50 height=40 fill="url(#g)"></rect></svg>""",
+                      """<style>:root{--w:#00a000} #wadah{container-type:inline-size;width:200px} #wadah div{height:20px;background:teal} #a{width:50cqw}
+@container (width > 150px){#b{width:77px}} @container (width > 250px){#b{width:99px}}</style>"""),
     "/skrip": halaman("Skrip", """<p id=hasil>Tanpa skrip</p><script>document.querySelector("#hasil").textContent = "Skrip jalan"</script><script src=/skrip.js></script>
 <style>@keyframes putar { to { opacity: .5 } } #hasil { animation: putar 1s infinite }</style>
 <noscript><p id=ganti>Ini gantinya.</p></noscript><p><button id=tombol onclick="document.querySelector('#hasil').textContent = 'Tombol jalan'">Tombol</button></p>"""),

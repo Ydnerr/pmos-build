@@ -1,0 +1,268 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:06:11 +0700
+Subject: [PATCH] layout: Style what is inside of a query container with its
+ size
+
+`@container` rules and units like `cqw` were off, and `query_container_size()`
+was not written. A page that sizes its pictures with them got them as large as
+the files are.
+
+The size a container had in the last layout is kept with it. When a layout gives
+it another one, what is inside is styled and laid out again before anything is
+shown. Pages without containers do not pay for this.
+---
+ components/layout/dom.rs                      | 12 ++-
+ components/layout/layout_box_base.rs          | 13 ++-
+ components/layout/layout_impl.rs              | 84 ++++++++++++++++++-
+ .../servo_dangerous_style_element.rs          |  4 +-
+ components/shared/layout/lib.rs               |  6 +-
+ 5 files changed, 112 insertions(+), 7 deletions(-)
+
+diff --git a/components/layout/dom.rs b/components/layout/dom.rs
+index 6b28fcb3e..ceafcf901 100644
+--- a/components/layout/dom.rs
++++ b/components/layout/dom.rs
+@@ -4,8 +4,9 @@
+ 
+ use std::cell::OnceCell;
+ use std::marker::PhantomData;
+-use std::sync::atomic::Ordering;
++use std::sync::atomic::{AtomicBool, Ordering};
+ 
++use app_units::Au;
+ use atomic_refcell::{AtomicRef, AtomicRefCell, AtomicRefMut};
+ use layout_api::{
+     GenericLayoutDataTrait, LayoutDataTrait, LayoutElement, LayoutElementType, LayoutNode,
+@@ -54,8 +55,12 @@ pub struct PseudoLayoutData {
+ pub struct InnerDOMLayoutData {
+     pub(super) self_box: ArcRefCell<Option<LayoutBox>>,
+     pub(super) pseudo_boxes: SmallVec<[PseudoLayoutData; 2]>,
++    pub(super) container_size: Option<PhysicalSize<Au>>,
+ }
+ 
++/// Whether a style has asked for the size of a query container. Many pages have none.
++pub(crate) static CONTAINERS_ARE_USED: AtomicBool = AtomicBool::new(false);
++
+ impl InnerDOMLayoutData {
+     fn pseudo_layout_data(
+         &self,
+@@ -469,6 +474,11 @@ impl GenericLayoutDataTrait for DOMLayoutData {
+             (range_in_text_run.end + start_in_ifc).to_utf8_code_units_in(AssumeUnder4GB, string);
+         Some(string[start.0 as usize..end.0 as usize].to_owned())
+     }
++
++    fn container_size(&self) -> Option<PhysicalSize<Au>> {
++        CONTAINERS_ARE_USED.store(true, Ordering::Relaxed);
++        self.0.borrow().container_size
++    }
+ }
+ 
+ pub struct BoxSlot<'dom> {
+diff --git a/components/layout/layout_box_base.rs b/components/layout/layout_box_base.rs
+index 27bfed7b3..0475387fb 100644
+--- a/components/layout/layout_box_base.rs
++++ b/components/layout/layout_box_base.rs
+@@ -12,6 +12,7 @@ use euclid::Point2D;
+ use layout_api::LayoutDamage;
+ use malloc_size_of_derive::MallocSizeOf;
+ use servo_arc::Arc as ServoArc;
++use style::Zero;
+ use style::computed_values::position::T as Position;
+ use style::logical_geometry::WritingMode;
+ use style::properties::ComputedValues;
+@@ -31,7 +32,9 @@ use crate::fragment_tree::{
+ };
+ use crate::geom::{LogicalRect, LogicalSides1D};
+ use crate::positioned::{PositioningContext, relative_adjustement};
+-use crate::sizing::{ComputeInlineContentSizes, InlineContentSizesResult, SizeConstraint};
++use crate::sizing::{
++    ComputeInlineContentSizes, ContentSizes, InlineContentSizesResult, SizeConstraint,
++};
+ use crate::traversal::ElementDamageSet;
+ 
+ /// A box tree node that handles containing information about style and the original DOM
+@@ -102,6 +105,14 @@ impl LayoutBoxBase {
+         constraint_space: &ConstraintSpace,
+         layout_box: &impl ComputeInlineContentSizes,
+     ) -> InlineContentSizesResult {
++        // The size of a query container never depends on what is inside.
++        if self.style.get_container_type().is_size_container_type() {
++            return InlineContentSizesResult {
++                sizes: ContentSizes::zero(),
++                depends_on_block_constraints: false,
++            };
++        }
++
+         let mut cache = self.cached_inline_content_size.borrow_mut();
+         if let Some(cached_inline_content_size) = cache.as_ref() {
+             let (previous_cb_maybe_quirky_block_size, had_quirky_block_size, result) =
+diff --git a/components/layout/layout_impl.rs b/components/layout/layout_impl.rs
+index efc649f17..fc58818dd 100644
+--- a/components/layout/layout_impl.rs
++++ b/components/layout/layout_impl.rs
+@@ -8,6 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
+ use std::collections::HashMap;
+ use std::fmt::Debug;
+ use std::rc::Rc;
++use std::sync::atomic::Ordering;
+ use std::sync::{Arc, LazyLock};
+ 
+ use accesskit::{ActionRequest, Node};
+@@ -79,7 +80,9 @@ use style::stylist::Stylist;
+ use style::traversal::DomTraversal;
+ use style::traversal_flags::TraversalFlags;
+ use style::values::computed::font::GenericFontFamily;
+-use style::values::computed::{CSSPixelLength, FontSize, Length, NonNegativeLength};
++use style::values::computed::{
++    CSSPixelLength, ContainerType, FontSize, Length, NonNegativeLength,
++};
+ use style::values::specified::font::{KeywordInfo, QueryFontMetricsFlags};
+ use style::{Zero, driver};
+ use style_traits::{CSSPixel, SpeculativePainter};
+@@ -93,7 +96,7 @@ use crate::context::{CachedImageOrError, ImageResolver, LayoutContext};
+ use crate::display_list::{
+     DisplayListBuilder, HitTest, PaintTimingHandler, StackingContextTree, TopLayerContents,
+ };
+-use crate::dom::NodeExt;
++use crate::dom::{CONTAINERS_ARE_USED, NodeExt};
+ use crate::query::{
+     BoxAreaInclusion, find_character_offset_in_fragment_descendants, get_the_text_steps,
+     process_box_area_request, process_box_areas_request, process_client_rect_request,
+@@ -1160,7 +1163,7 @@ impl LayoutThread {
+                 .map(|accessibility| std::mem::take(&mut accessibility.damage)),
+         );
+ 
+-        let (mut reflow_phases_run, iframe_sizes, changed_web_fonts) = self
++        let (mut reflow_phases_run, mut iframe_sizes, changed_web_fonts) = self
+             .restyle_and_build_trees(
+                 &mut reflow_request,
+                 document,
+@@ -1169,6 +1172,32 @@ impl LayoutThread {
+                 accessibility_damage.as_mut(),
+             );
+ 
++        // What is inside of a query container depends on its size, which is only known now. This
++        // settles at once, unless a container is as high as its contents.
++        for _ in 0..3 {
++            let Some(restyle) = reflow_request.restyle.as_mut() else {
++                break;
++            };
++            if !reflow_phases_run.contains(ReflowPhasesRun::RanLayout) ||
++                !self.note_resized_containers()
++            {
++                break;
++            }
++            restyle.dirty_root = Some(TrustedNodeAddress(
++                root_element.as_node().opaque().0 as *const _,
++            ));
++            restyle.stylesheets_changed = false;
++            let (phases_run, sizes, _) = self.restyle_and_build_trees(
++                &mut reflow_request,
++                document,
++                root_element,
++                &image_resolver,
++                accessibility_damage.as_mut(),
++            );
++            reflow_phases_run.insert(phases_run);
++            iframe_sizes.extend(sizes);
++        }
++
+         if self.build_stacking_context_tree_for_reflow(&reflow_request) {
+             reflow_phases_run.insert(ReflowPhasesRun::BuiltStackingContextTree);
+         }
+@@ -1225,6 +1254,55 @@ impl LayoutThread {
+         })
+     }
+ 
++    /// Mark what is inside of query containers that have another size than it was styled with.
++    /// Returns whether there are any.
++    fn note_resized_containers(&self) -> bool {
++        let fragment_tree = self.fragment_tree.borrow();
++        let Some(fragment_tree) = fragment_tree
++            .as_ref()
++            .filter(|_| CONTAINERS_ARE_USED.load(Ordering::Relaxed))
++        else {
++            return false;
++        };
++
++        let mut any_resized = false;
++        fragment_tree.find(|fragment, _, _| {
++            let fragment = fragment.retrieve_box_fragment()?;
++            let container_type = *fragment.style().get_container_type();
++            if !container_type.is_size_container_type() {
++                return None::<()>;
++            }
++            let mut size = fragment.content_rect().size;
++            if !container_type.contains(ContainerType::SIZE) &&
++                fragment.style().writing_mode.is_horizontal()
++            {
++                size.height = Au(0);
++            }
++
++            let tag = fragment.base.tag?;
++            let node = unsafe { ServoLayoutNode::new(&TrustedNodeAddress(tag.node.0 as *const _)) };
++            if !tag.pseudo_element_chain.is_empty() ||
++                node.inner_layout_data_mut()?.container_size.replace(size) == Some(size)
++            {
++                return None;
++            }
++
++            let container = unsafe { node.as_element()?.dangerous_style_element() };
++            container
++                .mutate_data()?
++                .hint
++                .insert(RestyleHint::restyle_subtree());
++            let mut parent = container.traversal_parent();
++            while let Some(element) = parent {
++                unsafe { element.set_dirty_descendants() };
++                parent = element.traversal_parent();
++            }
++            any_resized = true;
++            None
++        });
++        any_resized
++    }
++
+     #[servo_tracing::instrument(skip_all)]
+     fn prepare_stylist_for_reflow<'dom>(
+         &mut self,
+diff --git a/components/script/layout_dom/servo_dangerous_style_element.rs b/components/script/layout_dom/servo_dangerous_style_element.rs
+index 1ec06c008..be5bd4a4f 100644
+--- a/components/script/layout_dom/servo_dangerous_style_element.rs
++++ b/components/script/layout_dom/servo_dangerous_style_element.rs
+@@ -464,7 +464,9 @@ impl<'dom> style::dom::TElement for ServoDangerousStyleElement<'dom> {
+     }
+ 
+     fn query_container_size(&self, _display: &Display) -> Size2D<Option<app_units::Au>> {
+-        todo!();
++        let layout_data = self.element.upcast::<Node>().layout_data();
++        let size = layout_data.and_then(|layout_data| layout_data.container_size());
++        Size2D::new(size.map(|size| size.width), size.map(|size| size.height))
+     }
+ 
+     fn has_selector_flags(&self, flags: ElementSelectorFlags) -> bool {
+diff --git a/components/shared/layout/lib.rs b/components/shared/layout/lib.rs
+index 5df85609b..52299db02 100644
+--- a/components/shared/layout/lib.rs
++++ b/components/shared/layout/lib.rs
+@@ -35,7 +35,7 @@ use background_hang_monitor_api::BackgroundHangMonitorRegister;
+ use bitflags::bitflags;
+ pub use container_timing_record::ContainerTimingRecord;
+ use embedder_traits::{Cursor, ScriptToEmbedderChan, Theme, UntrustedNodeAddress, ViewportDetails};
+-use euclid::{Point2D, Rect};
++use euclid::{Point2D, Rect, Size2D};
+ use fonts::{FontContext, WebFontDocumentContext, WebFontSetDifference};
+ pub use largest_contentful_paint_candidate::LCPCandidate;
+ pub use layout_damage::LayoutDamage;
+@@ -107,6 +107,10 @@ pub trait GenericLayoutDataTrait: Any + MallocSizeOfTrait + Send + Sync + 'stati
+     /// Get the text rendered by this node, if it is a `CharacterData` node and produces
+     /// a `TextRun` in the box tree.
+     fn rendered_text(&self, range: RangeAny<Utf32CodeUnits>) -> Option<String>;
++
++    /// The size that this node had in the last layout, if it is a query container. What is
++    /// inside is styled with it.
++    fn container_size(&self) -> Option<Size2D<Au, CSSPixel>>;
+ }
+ 
+ pub trait LayoutDataTrait: GenericLayoutDataTrait + Default {}
