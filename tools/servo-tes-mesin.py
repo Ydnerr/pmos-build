@@ -225,14 +225,16 @@ def gerak(lama):
 
 
 m.suruh(go=f"{SITUS}/film")
-film = "[a, b].map(v => [v.videoWidth, v.currentTime > 1, v.error?.code].join()).join('|')"
+film = "[a, b].map(v => [v.videoWidth, v.currentTime > 2, v.error?.code].join()).join('|')"
 cek("video tidak diambil sebelum diputar", m.sampai(title="Film") and not minta("/film.mp4") and m.js(film) == "0,false,|0,false,", m.js(film))
 m.js("a.play().catch(e => window.tolak = e.name)")
 time.sleep(0.3)
 cek("skrip tidak bisa memutarnya sendiri", m.js("window.tolak") == "NotAllowedError", m.js("window.tolak"))
-m.ketuk("#a")
 m.ketuk("#b")
-time.sleep(4)
+m.ketuk("#a")
+time.sleep(1)
+m.js("a.play()")  # sudah diputar: tidak boleh jadi berhenti
+time.sleep(3)
 cek("diketuk: diputar, dan yang rusak bilang begitu", m.js(film) == "640,true,|0,false,4", m.js(film))
 m.foto("video")
 time.sleep(2)

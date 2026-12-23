@@ -47,7 +47,7 @@ HALAMAN = {
     "/skrip": halaman("Skrip", """<p id=hasil>Tanpa skrip</p><script>document.querySelector("#hasil").textContent = "Skrip jalan"</script><script src=/skrip.js></script>
 <style>@keyframes putar { to { opacity: .5 } } #hasil { animation: putar 1s infinite }</style>
 <noscript><p id=ganti>Ini gantinya.</p></noscript><p><button id=tombol onclick="document.querySelector('#hasil').textContent = 'Tombol jalan'">Tombol</button></p>"""),
-    "/film": halaman("Film", "<video id=a src=/film.mp4 width=320 muted loop onclick=play()></video><video id=b src=/rusak.mp4 width=320 height=90 onclick=play()></video>"
+    "/film": halaman("Film", "<video id=a src=/film.mp4 width=320 muted loop onclick=this.play()></video><video id=b src=/rusak.mp4 width=320 height=90 onclick=this.play()></video>"
                              "<style>@keyframes putar { to { opacity: .5 } } h1 { animation: putar 1s infinite }</style>"),
     "/gerak": halaman("Gerak", "<div id=roda></div><p>Berputar terus.</p>", """<style>@keyframes putar { to { transform: rotate(1turn) } }
 #roda{width:300px;height:300px;background:conic-gradient(teal,gold,teal);animation:putar 3s linear infinite}</style>"""),
