@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:31:42 +0700
+Subject: [PATCH] media: Leave out the V4L2 decoders of phones
+
+Swipe through YouTube's Shorts on a Redmi 4A, and after a while the page stops
+for good. Every swipe throws a player away, and one of them never ends: its
+thread flushes the H.264 decoder in hardware (v4l2h264dec) and waits for a lock
+that it holds itself. gst_v4l2_buffer_pool_flush takes the lock of the pool, a
+buffer that was lost comes back while the queue is emptied, and to queue it
+again gst_v4l2_buffer_pool_qbuf takes the same lock. The script thread waits
+for the thread of the player.
+
+GStreamer's main branch still has this. Take the plugin out of the registry, as
+it is done for va, so that FFmpeg decodes.
+
+Made for Cheip OS.
+---
+ components/media/backends/gstreamer/lib.rs | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/components/media/backends/gstreamer/lib.rs b/components/media/backends/gstreamer/lib.rs
+index e72c84e89..f2b3919a9 100644
+--- a/components/media/backends/gstreamer/lib.rs
++++ b/components/media/backends/gstreamer/lib.rs
+@@ -101,6 +101,12 @@ impl GStreamerBackend {
+             if let Some(plugin) = registry.find_plugin("vaapi") {
+                 registry.remove_plugin(&plugin);
+             }
++            // The decoders of phones: one that is flushed can wait forever for a lock that it
++            // holds itself (gst_v4l2_buffer_pool_flush, still so in GStreamer 1.29). The page
++            // waits for its player to end, and stops.
++            if let Some(plugin) = registry.find_plugin("video4linux2") {
++                registry.remove_plugin(&plugin);
++            }
+         }
+ 
+         // This is a workaround for a race condition in GStreamer. Real fix is
