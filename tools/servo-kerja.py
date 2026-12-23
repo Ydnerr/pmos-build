@@ -76,7 +76,7 @@ for a in alamat:
         import bisect, collections, gzip
         utas = max((sum(map(int, open(f"/proc/{p.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[11:13])), t) for t in os.listdir(f"/proc/{p.pid}/task") if open(f"/proc/{p.pid}/task/{t}/comm").read().startswith("Script"))[1]
         awal = next(int(b.split("-")[0], 16) for b in open(f"/proc/{p.pid}/maps") if "/cheip-servo" in b)
-        g = subprocess.Popen(["perf", "record", "-e", "cycles", "-c", "3000000", "--call-graph", "dwarf,24576", "-t", utas, "-o", "/tmp/perf.data", "--", "sleep", "19"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        g = subprocess.Popen(["perf", "record", "-e", "cycles", "-c", "3000000", "--call-graph", "fp", "-t", utas, "-o", "/tmp/perf.data", "--", "sleep", "19"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         for i in range(6):
             y = 470; jari("down", 180, y)
             for _ in range(10): time.sleep(1 / 60); y -= 30; jari("move", 180, y)
@@ -96,6 +96,12 @@ for a in alamat:
         for k in ("perf evlist -v -i /tmp/perf.data", "perf script -i /tmp/perf.data -F time | wc -l", "perf script --no-inline -i /tmp/perf.data -F time,ip,sym,dso | grep -c ':'", "perf report -i /tmp/perf.data --stdio --no-children -g none --sort dso 2>/dev/null | grep % | head -12"):
             print("$", k); print(subprocess.run(k, shell=True, capture_output=True, text=True).stdout[:1500], flush=True)
         isi = subprocess.run(["perf", "script", "--no-inline", "-i", "/tmp/perf.data", "-F", "time,ip,sym,dso"], capture_output=True, text=True, errors="replace").stdout.split("\n")
+        print("\n".join(isi[:60]))
+        diri_ = collections.Counter()
+        for b in subprocess.run(["perf", "script", "-G", "-i", "/tmp/perf.data", "-F", "ip,sym,dso"], capture_output=True, text=True, errors="replace").stdout.split("\n"):
+            m = re.match(r"\s*([0-9a-f]+) (.*) \((.*)\)$", b)
+            if m: diri_["JIT" if "executable-memory" in m[3] or "JIT" in m[3] else bersih(peta[bisect.bisect_right(alamat_, int(m[1], 16) - awal) - 1][2]) if "cheip-servo" in m[3] else m[2] + " (" + m[3].split("/")[-1] + ")"] += 1
+        print("== daun saja,", sum(diri_.values()), "contoh"); print("\n".join(f"  {x / 6:6.1f} ms/geser  {n}" for n, x in diri_.most_common(70)))
         for b in isi:
             m = re.match(r"\s+([0-9a-f]+) (.*) \((.*)\)$", b)
             if not m:
@@ -103,7 +109,7 @@ for a in alamat:
                 elif aneh < 12: aneh += 1; print("aneh:", b[:200])
                 continue
             if "cheip-servo" in m[3]: tumpuk.append(bersih(peta[bisect.bisect_right(alamat_, int(m[1], 16) - awal) - 1][2]))
-            else: tumpuk.append("JIT" if "anon" in m[3] or m[3] == "[unknown]" else m[2].split("+")[0] + " (" + m[3].split("/")[-1] + ")")
+            else: tumpuk.append("JIT" if "executable-memory" in m[3] or "JIT" in m[3] or m[3] == "[unknown]" else m[2].split("+")[0] + " (" + m[3].split("/")[-1] + ")")
         tutup(); print(f"== perf: {jumlah} contoh, 1 ms per contoh, 6 geser")
         for judul, c, k in (("sendiri", diri, 45), ("termasuk yang dipanggilnya", ikut, 170)):
             print("--", judul)
