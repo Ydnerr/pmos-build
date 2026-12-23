@@ -8,10 +8,10 @@
 set -u
 F=/w/servo-foto; mkdir -p $F
 apk upgrade -q
-apk add -q weston weston-shell-kiosk weston-backend-headless mesa-dri-gallium mesa-egl mesa-gles font-dejavu fontconfig freetype libstdc++ libxkbcommon wayland-libs-client wayland-libs-cursor wayland-libs-egl ca-certificates python3 py3-pillow dbus gst-plugins-good gst-plugins-bad gst-libav || exit 1
+apk add -q weston weston-clients weston-shell-kiosk weston-backend-headless mesa-dri-gallium mesa-egl mesa-gles font-dejavu fontconfig freetype libstdc++ libxkbcommon wayland-libs-client wayland-libs-cursor wayland-libs-egl ca-certificates python3 py3-pillow dbus gst-plugins-good gst-plugins-bad gst-libav || exit 1
 export XDG_RUNTIME_DIR=/tmp/run; mkdir -m 700 $XDG_RUNTIME_DIR
 # dalam titik: 360x612 skala 2 = bagian layar yang didapat sebuah app
-weston --backend=headless --renderer=pixman --width=360 --height=612 --scale=2 --shell=kiosk --socket=servo --idle-time=0 > $F/weston.log 2>&1 &
+weston --debug --backend=headless --renderer=pixman --width=360 --height=612 --scale=2 --shell=kiosk --socket=servo --idle-time=0 > $F/weston.log 2>&1 &
 sleep 3
 export WAYLAND_DISPLAY=servo XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1
 # nama GPU di HP (Adreno 308): Servo menggambar dengan cara lain di situ (patch 0015), dan cara itu yang dites

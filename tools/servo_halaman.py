@@ -59,6 +59,10 @@ HALAMAN = {
     # skrip yang tidak pernah selesai, 20 ms tiap kali: carousel, permainan
     "/sibuk": halaman("Sibuk", """<div id=kotak style="position:relative">Geser</div><script>let n = 0; (function terus() {
 const mulai = performance.now(); while (performance.now() - mulai < 20); kotak.style.left = ++n % 90 + 'px'; requestAnimationFrame(terus); })()</script>"""),
+    # laci yang bergeser waktu skripnya sibuk: Shorts, menu samping
+    "/laci": halaman("Laci", """<div id=laci onclick="this.style.transform = 'translateX(200px)'; requestAnimationFrame(() => setTimeout(() => {
+const mulai = performance.now(); while (performance.now() - mulai < 2500); }, 50))"></div>""",
+                     "<style>#laci{width:100px;height:100px;background:#00a000;transition:transform 2s linear}</style>"),
     # kolom tulis yang bukan <input>: claude.ai, WhatsApp, X
     "/tulis": halaman("Tulis", """<div id=tulis contenteditable=true style="min-height:90px;border:1px solid" onbeforeinput="window.data = event.data"></div>"""),
     # yang tidak ada di Servo dan kita tambahkan (src/missing.js)

@@ -1,0 +1,528 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:37:14 +0700
+Subject: [PATCH] paint: Go on with a transition of `transform` while script is
+ busy
+
+A transition moved only when the script thread had time for it: every step was
+a restyle, a layout and a new display list. YouTube's Shorts start one when the
+finger leaves the screen, and then set up the next video. When the script thread
+was done with that, most of the 300 ms of the transition had gone by, and the
+next Short was simply there.
+
+Layout now sends the way of such a transition along with the reference frame:
+the transform at every sixtieth of a second. WebRender gets the transform as a
+property that can change without a new display list, as it already does for the
+caret and for pinch zoom, and the painter sets it for every frame until the end.
+A new display list with the same transition does not start it again. Its clock
+starts when the first display list comes, which is when it can be seen.
+
+An element whose transform has no inverse is in the display list too while it is
+in a transition: `scale(0)` is how many menus begin.
+
+Made for Cheip OS.
+---
+ components/layout/display_list/mod.rs         |  9 +-
+ .../layout/display_list/stacking_context.rs   | 73 ++++++++++++++--
+ components/layout/layout_impl.rs              |  9 ++
+ components/paint/painter.rs                   | 40 ++++++++-
+ components/paint/web_content_animation.rs     | 87 +++++++++++++++++--
+ components/shared/paint/display_list.rs       | 21 ++++-
+ 6 files changed, 222 insertions(+), 17 deletions(-)
+
+diff --git a/components/layout/display_list/mod.rs b/components/layout/display_list/mod.rs
+index ffc59f729..2e28011e7 100644
+--- a/components/layout/display_list/mod.rs
++++ b/components/layout/display_list/mod.rs
+@@ -342,11 +342,18 @@ impl DisplayListBuilder<'_> {
+ 
+             mapping.push(match &node.info {
+                 SpatialTreeNodeInfo::ReferenceFrame(info) => {
++                    let transform = *info.transform.to_transform();
+                     let spatial_id = self.wr().push_reference_frame(
+                         info.origin,
+                         *parent_spatial_node_id,
+                         info.transform_style,
+-                        PropertyBinding::Value(*info.transform.to_transform()),
++                        match &info.transition {
++                            Some(transition) => PropertyBinding::Binding(
++                                PropertyBindingKey::new(transition.key),
++                                transform,
++                            ),
++                            None => PropertyBinding::Value(transform),
++                        },
+                         info.kind,
+                     );
+                     self.wr().pop_reference_frame();
+diff --git a/components/layout/display_list/stacking_context.rs b/components/layout/display_list/stacking_context.rs
+index d2df5e2dc..eb56a4444 100644
+--- a/components/layout/display_list/stacking_context.rs
++++ b/components/layout/display_list/stacking_context.rs
+@@ -12,23 +12,25 @@ use euclid::{Point2D, Rect, SideOffsets2D, Size2D};
+ use malloc_size_of_derive::MallocSizeOf;
+ use paint_api::display_list::{
+     AxesScrollSensitivity, PaintDisplayListInfo, ReferenceFrameNodeInfo, ScrollType,
+-    ScrollableNodeInfo, SpatialTreeNodeInfo, StickyNodeInfo, TouchAction,
++    ScrollableNodeInfo, SpatialTreeNodeInfo, StickyNodeInfo, TouchAction, TransformTransition,
+ };
+ use servo_base::id::ScrollTreeNodeId;
+ use servo_base::print_tree::PrintTree;
+ use servo_config::opts::{DiagnosticsLogging, DiagnosticsLoggingOption};
+ use servo_geometry::MaxRect;
+ use style::Zero;
++use style::animation::{AnimationSetKey, AnimationState, DocumentAnimationSet};
+ use style::color::AbsoluteColor;
+ use style::computed_values::overflow_x::T as ComputedOverflow;
+ use style::computed_values::position::T as ComputedPosition;
+ use style::computed_values::text_decoration_style::T as TextDecorationStyle;
+ use style::computed_values::text_decoration_thickness::T as TextDecorationThickness;
+ use style::dom::OpaqueNode;
+-use style::properties::ComputedValues;
++use style::properties::animated_properties::AnimationValue;
++use style::properties::{ComputedValues, LonghandId, PropertyDeclarationId};
+ use style::selector_parser::PseudoElement;
+ use style::values::computed::angle::Angle;
+-use style::values::computed::{ClipRectOrAuto, Length, TextDecorationLine};
++use style::values::computed::{ClipRectOrAuto, Length, TextDecorationLine, Transform};
+ use style::values::generics::box_::{OverflowClipMarginBox, Perspective};
+ use style::values::generics::transform::{
+     self, GenericRotate, GenericScale, GenericTranslate, get_normalized_vector_and_angle,
+@@ -221,6 +223,9 @@ pub(crate) struct StackingContextTree {
+     /// for things like `overflow`. More clips may be created later during WebRender
+     /// display list construction, but they are never added here.
+     pub clip_store: StackingContextTreeClipStore,
++
++    /// The transitions of the document, and where its timeline is.
++    animations: (DocumentAnimationSet, f64),
+ }
+ 
+ impl StackingContextTree {
+@@ -232,6 +237,7 @@ impl StackingContextTree {
+         pipeline_id: wr::PipelineId,
+         top_layer_contents: TopLayerContents<'_>,
+         first_reflow: bool,
++        animations: (DocumentAnimationSet, f64),
+         debug: &DiagnosticsLogging,
+     ) -> Self {
+         let scrollable_overflow = fragment_tree.scrollable_overflow();
+@@ -294,6 +300,7 @@ impl StackingContextTree {
+             root_stacking_context: StackingContext::root(root_scroll_node_id),
+             paint_info,
+             clip_store: Default::default(),
++            animations,
+         };
+ 
+         let mut root_stacking_context = StackingContext::root(root_scroll_node_id);
+@@ -333,6 +340,7 @@ impl StackingContextTree {
+         transform_style: wr::TransformStyle,
+         transform: LayoutTransform,
+         kind: wr::ReferenceFrameKind,
++        transition: Option<TransformTransition>,
+     ) -> ScrollTreeNodeId {
+         self.paint_info.scroll_tree.add_scroll_tree_node(
+             Some(parent_scroll_node_id),
+@@ -342,6 +350,7 @@ impl StackingContextTree {
+                 transform_style,
+                 transform: transform.into(),
+                 kind,
++                transition,
+             }),
+         )
+     }
+@@ -756,7 +765,10 @@ impl BoxFragment {
+         // <https://drafts.csswg.org/css-transforms/#transform-function-lists>
+         // > If a transform function causes the current transformation matrix of an object
+         // > to be non-invertible, the object and its content do not get displayed.
+-        if !reference_frame_data.transform.is_invertible() {
++        //
++        // In a transition that is only so for a moment, and WebRender knows not to show it.
++        let transition = self.transform_transition(&stacking_context_tree.animations);
++        if transition.is_none() && !reference_frame_data.transform.is_invertible() {
+             self.clear_stacking_context_tree_traversal_data_recursively();
+             return;
+         }
+@@ -777,6 +789,7 @@ impl BoxFragment {
+             style.used_transform_style(self.base.flags).to_webrender(),
+             reference_frame_data.transform,
+             reference_frame_data.kind,
++            transition,
+         );
+ 
+         // WebRender reference frames establish a new coordinate system at their
+@@ -1058,6 +1071,7 @@ impl BoxFragmentWithStyle<'_> {
+             wr::ReferenceFrameKind::Perspective {
+                 scrolling_relative_to,
+             },
++            None,
+         ))
+     }
+ 
+@@ -1419,13 +1433,62 @@ impl BoxFragment {
+         })
+     }
+ 
++    /// The transition of `transform` that this fragment is in, for `Paint` to go on with.
++    fn transform_transition(
++        &self,
++        (animations, now): &(DocumentAnimationSet, f64),
++    ) -> Option<TransformTransition> {
++        let tag = self.base.tag?;
++        let pseudo_element = tag.pseudo_element_chain.innermost();
++        let sets = animations.sets.read();
++        let transition = sets
++            .get(&AnimationSetKey::new(tag.node, pseudo_element))?
++            .transitions
++            .iter()
++            .find(|transition| {
++                matches!(
++                    transition.state,
++                    AnimationState::Pending | AnimationState::Running
++                ) && transition.property_animation.property_id() ==
++                    PropertyDeclarationId::Longhand(LonghandId::Transform) &&
++                    transition.start_time <= *now &&
++                    !transition.has_ended(*now)
++            })?;
++
++        // One for each frame of most screens, but not without end.
++        let duration = transition.property_animation.duration;
++        let steps = (duration * 60.).ceil().min(240.);
++        let transforms = (0..=steps as usize).map(|step| {
++            let time = transition.start_time + duration * step as f64 / steps;
++            match transition.calculate_value(time) {
++                AnimationValue::Transform(list) => {
++                    self.transform_matrix(&list, &self.border_rect())
++                },
++                _ => None,
++            }
++        });
++        Some(TransformTransition {
++            key: tag.to_display_list_fragment_id(),
++            start_time: transition.start_time,
++            remaining: transition.start_time + duration - now,
++            transforms: transforms.collect::<Option<_>>()?,
++        })
++    }
++
+     /// Returns the 4D matrix representing this fragment's transform.
+     pub fn calculate_transform_matrix(
+         &self,
+         border_rect: &Rect<Au, CSSPixel>,
++    ) -> Option<LayoutTransform> {
++        self.transform_matrix(&self.style().get_box().transform, border_rect)
++    }
++
++    fn transform_matrix(
++        &self,
++        list: &Transform,
++        border_rect: &Rect<Au, CSSPixel>,
+     ) -> Option<LayoutTransform> {
+         let style = self.style();
+-        let list = &style.get_box().transform;
+         let length_rect = au_rect_to_length_rect(border_rect);
+         // https://drafts.csswg.org/css-transforms-2/#individual-transforms
+         let rotate = match style.get_rotate() {
+diff --git a/components/layout/layout_impl.rs b/components/layout/layout_impl.rs
+index ff401a9e7..29b27e44b 100644
+--- a/components/layout/layout_impl.rs
++++ b/components/layout/layout_impl.rs
+@@ -212,6 +212,9 @@ pub struct LayoutThread {
+     /// The [`StackingContextTree`] cached from previous layouts.
+     stacking_context_tree: RefCell<Option<StackingContextTree>>,
+ 
++    /// The animations of the document, and where its timeline was at the last reflow.
++    animations: (DocumentAnimationSet, f64),
++
+     // A cache that maps image resources specified in CSS (e.g as the `url()` value
+     // for `background-image` or `content` properties) to either the final resolved
+     // image data, or an error if the image cache failed to load/decode the image.
+@@ -972,6 +975,7 @@ impl LayoutThread {
+             need_containing_block_calculation: Cell::new(false),
+             need_new_display_list: Cell::new(false),
+             need_new_stacking_context_tree: Cell::new(false),
++            animations: Default::default(),
+             box_tree: Default::default(),
+             fragment_tree: Default::default(),
+             stacking_context_tree: Default::default(),
+@@ -1186,6 +1190,10 @@ impl LayoutThread {
+             return self.maybe_clear_layout_trees_and_send_empty_display_list(&reflow_request);
+         };
+ 
++        self.animations = (
++            reflow_request.animations.clone(),
++            reflow_request.animation_timeline_value,
++        );
+         let image_resolver = Arc::new(ImageResolver {
+             origin: reflow_request.origin.clone(),
+             image_cache: self.image_cache.clone(),
+@@ -1712,6 +1720,7 @@ impl LayoutThread {
+             self.id.into(),
+             TopLayerContents::new(&self.top_layer.borrow()),
+             !self.have_ever_generated_display_list.get(),
++            self.animations.clone(),
+             &self.debug,
+         );
+ 
+diff --git a/components/paint/painter.rs b/components/paint/painter.rs
+index 70350adb8..9cc114ef4 100644
+--- a/components/paint/painter.rs
++++ b/components/paint/painter.rs
+@@ -463,6 +463,7 @@ impl Painter {
+         if self.frame_delayer.pending_frame {
+             self.generate_frame_for_script();
+         }
++        self.generate_frame_for_transitions();
+     }
+ 
+     fn clear_background(&self) {
+@@ -622,10 +623,36 @@ impl Painter {
+ 
+     /// Queue a new frame in the transaction and increase the pending frames count.
+     pub(crate) fn generate_frame(&self, transaction: &mut Transaction, reason: RenderReasons) {
++        if self.transitions_running() {
++            self.add_dynamic_properties_to_transaction(transaction);
++        }
+         transaction.generate_frame(0, true /* present */, false /* tracked */, reason);
+         self.pending_frames.set(self.pending_frames.get() + 1);
+     }
+ 
++    /// Whether there are transitions that go on here, without script.
++    fn transitions_running(&self) -> bool {
++        let mut running = false;
++        for webview_renderer in self.webview_renderers.values() {
++            webview_renderer.for_each_connected_pipeline(&mut |details| {
++                running |= !webview_renderer.hidden() && details.animations.transitions_running();
++            });
++        }
++        running
++    }
++
++    /// The next frame of the transitions that go on here, if none is on its way. It does not wait
++    /// for the display list that WebRender may be busy with.
++    fn generate_frame_for_transitions(&mut self) {
++        if self.pending_frames.get() != 0 || !self.transitions_running() {
++            return;
++        }
++        let mut transaction = Transaction::new();
++        transaction.skip_scene_builder();
++        self.generate_frame(&mut transaction, RenderReasons::ANIMATED_PROPERTY);
++        self.send_transaction(transaction);
++    }
++
+     pub(crate) fn hit_test_at_point_with_api_and_document(
+         webrender_api: &RenderApi,
+         webrender_document: DocumentId,
+@@ -662,7 +689,7 @@ impl Painter {
+     fn add_dynamic_properties_to_transaction(&self, transaction: &mut Transaction) {
+         transaction.reset_dynamic_properties();
+         let colors = self.web_content_animator.values(&self.webview_renderers);
+-        let transforms: Vec<_> = self
++        let mut transforms: Vec<_> = self
+             .webview_renderers
+             .values()
+             .filter_map(|webview_renderer| {
+@@ -675,6 +702,11 @@ impl Painter {
+                 })
+             })
+             .collect();
++        for webview_renderer in self.webview_renderers.values() {
++            webview_renderer.for_each_connected_pipeline(&mut |details| {
++                transforms.extend(details.animations.transforms());
++            });
++        }
+         transaction.append_dynamic_properties(DynamicProperties {
+             transforms,
+             floats: Vec::new(),
+@@ -1117,6 +1149,9 @@ impl Painter {
+             display_list_info.caret_property_binding,
+             &self.web_content_animator,
+         );
++        details
++            .animations
++            .handle_new_transitions(&details.scroll_tree);
+ 
+         let mut transaction = Transaction::new();
+         let is_root_pipeline = Some(pipeline_id.into()) == webview_renderer.root_pipeline_id;
+@@ -1588,7 +1623,8 @@ impl Painter {
+             self.refresh_cursor()
+         }
+ 
+-        if repaint_needed || self.animation_callbacks_running() {
++        // A transition that hardly moves any more still has to get to its end.
++        if repaint_needed || self.animation_callbacks_running() || self.transitions_running() {
+             self.set_needs_repaint(RepaintReason::NewWebRenderFrame);
+         }
+ 
+diff --git a/components/paint/web_content_animation.rs b/components/paint/web_content_animation.rs
+index 7d514c934..7b2887249 100644
+--- a/components/paint/web_content_animation.rs
++++ b/components/paint/web_content_animation.rs
+@@ -6,12 +6,14 @@ use std::cell::{Cell, RefCell};
+ use std::rc::Rc;
+ use std::sync::Arc;
+ use std::sync::atomic::{AtomicBool, Ordering};
+-use std::time::Duration;
++use std::time::{Duration, Instant};
+ 
+ use embedder_traits::EventLoopWaker;
++use paint_api::display_list::{ScrollTree, SpatialTreeNodeInfo, TransformTransition};
+ use rustc_hash::FxHashMap;
+ use servo_base::id::WebViewId;
+ use servo_config::prefs;
++use webrender_api::units::LayoutTransform;
+ use webrender_api::{ColorF, PropertyBindingKey, PropertyValue};
+ 
+ use crate::refresh_driver::TimerRefreshDriver;
+@@ -23,12 +25,10 @@ use crate::webview_renderer::WebViewRenderer;
+ /// TODO: This should be controlled by system settings.
+ pub(crate) const CARET_BLINK_TIMEOUT: Duration = Duration::from_secs(30);
+ 
+-/// A struct responsible for managing paint-side animations. Currently this only handles text caret
+-/// blinking, but the idea is that in the future this would handle other types of paint-side
+-/// animations as well.
++/// A struct responsible for managing the blinking of the text caret.
+ ///
+-/// Note: This does not control animations requiring layout (all CSS transitions and animations
+-/// currently) nor animations due to touch events such as fling.
++/// Note: This does not control animations requiring layout (all CSS transitions and animations but
++/// those of [`PipelineAnimations`]) nor animations due to touch events such as fling.
+ pub(crate) struct WebContentAnimator {
+     event_loop_waker: Box<dyn EventLoopWaker>,
+     timer_refresh_driver: Rc<TimerRefreshDriver>,
+@@ -119,11 +119,12 @@ impl WebContentAnimator {
+     }
+ }
+ 
+-/// This structure tracks the animations active for a given pipeline. Currently only caret
+-/// blinking is tracked, but in the future this could perhaps track paint-side animations.
++/// This structure tracks the animations active for a given pipeline: the blinking of the caret
++/// and the transitions of `transform`.
+ #[derive(Default)]
+ pub(crate) struct PipelineAnimations {
+     caret: RefCell<Option<CaretAnimation>>,
++    transitions: RefCell<Vec<RunningTransition>>,
+ }
+ 
+ impl PipelineAnimations {
+@@ -169,6 +170,76 @@ impl PipelineAnimations {
+             None => None,
+         }
+     }
++
++    /// Take over the transitions of a new display list. The ones that run already go on from where
++    /// they are. The ones that are not in it any more are kept until the next one, as WebRender
++    /// shows the old display list for a while.
++    pub(crate) fn handle_new_transitions(&self, scroll_tree: &ScrollTree) {
++        let mut running = self.transitions.borrow_mut();
++        running.retain_mut(|old| !std::mem::replace(&mut old.gone, true));
++        for node in &scroll_tree.nodes {
++            let SpatialTreeNodeInfo::ReferenceFrame(info) = &node.info else {
++                continue;
++            };
++            let Some(new) = info.transition.clone() else {
++                continue;
++            };
++            let same = |old: &&mut RunningTransition| {
++                (old.transition.key, old.transition.start_time) == (new.key, new.start_time)
++            };
++            if let Some(old) = running.iter_mut().find(same) {
++                old.transition.transforms = new.transforms;
++                old.gone = false;
++            } else {
++                running.push(RunningTransition {
++                    transition: new,
++                    started: Instant::now(),
++                    ended: Cell::new(false),
++                    gone: false,
++                });
++            }
++        }
++    }
++
++    pub(crate) fn transitions_running(&self) -> bool {
++        let running = |transition: &RunningTransition| !transition.ended.get() && !transition.gone;
++        self.transitions.borrow().iter().any(running)
++    }
++
++    /// Where the transitions are now.
++    pub(crate) fn transforms(&self) -> Vec<PropertyValue<LayoutTransform>> {
++        let transitions = self.transitions.borrow();
++        transitions.iter().map(RunningTransition::value).collect()
++    }
++}
++
++/// A transition that goes on by the clock of `Paint`. Script may be busy for longer than it takes.
++struct RunningTransition {
++    transition: TransformTransition,
++    /// When its display list came: only now can it be seen.
++    started: Instant,
++    /// Whether WebRender knows its end, which stays until script says something else.
++    ended: Cell<bool>,
++    /// Whether the latest display list does not have it any more.
++    gone: bool,
++}
++
++impl RunningTransition {
++    fn value(&self) -> PropertyValue<LayoutTransform> {
++        let transforms = &self.transition.transforms;
++        let progress = self.started.elapsed().as_secs_f64() / self.transition.remaining;
++        self.ended.set(progress >= 1.);
++        let place = progress.min(1.) * (transforms.len() - 1) as f64;
++        let [from, to] =
++            [place.floor(), place.ceil()].map(|index| transforms[index as usize].to_array());
++        let part = place.fract() as f32;
++        PropertyValue {
++            key: PropertyBindingKey::new(self.transition.key),
++            value: LayoutTransform::from_array(std::array::from_fn(|index| {
++                from[index] + (to[index] - from[index]) * part
++            })),
++        }
++    }
+ }
+ 
+ /// Tracks the state of an ongoing caret blinking animation.
+diff --git a/components/shared/paint/display_list.rs b/components/shared/paint/display_list.rs
+index c244777f5..1e4b2c6aa 100644
+--- a/components/shared/paint/display_list.rs
++++ b/components/shared/paint/display_list.rs
+@@ -19,7 +19,9 @@ use servo_base::id::{ContainerTimingID, LCPCandidateID, ScrollTreeNodeId};
+ use servo_base::print_tree::PrintTree;
+ use servo_geometry::FastLayoutTransform;
+ use style::values::specified::Overflow;
+-use webrender_api::units::{LayoutPixel, LayoutPoint, LayoutRect, LayoutSize, LayoutVector2D};
++use webrender_api::units::{
++    LayoutPixel, LayoutPoint, LayoutRect, LayoutSize, LayoutTransform, LayoutVector2D,
++};
+ use webrender_api::{
+     ColorF, ExternalScrollId, PipelineId, PropertyBindingKey, ReferenceFrameKind, ScrollLocation,
+     SpatialId, StickyOffsetBounds, TransformStyle,
+@@ -218,6 +220,22 @@ pub struct ReferenceFrameNodeInfo {
+     pub transform_style: TransformStyle,
+     pub transform: FastLayoutTransform,
+     pub kind: ReferenceFrameKind,
++    /// The transition that [`Self::transform`] is a moment of, if there is one.
++    pub transition: Option<TransformTransition>,
++}
++
++/// A CSS transition of `transform` that is running. `Paint` goes on with it by itself, also while
++/// script is busy with something else.
++#[derive(Clone, Debug, Deserialize, MallocSizeOf, Serialize)]
++pub struct TransformTransition {
++    /// The value of its [`PropertyBindingKey`], the same from one display list to the next.
++    pub key: u64,
++    /// On the timeline of the document. This also tells one transition of an element from the next.
++    pub start_time: f64,
++    /// The seconds that were left of it when this was made.
++    pub remaining: f64,
++    /// The transforms from its start to its end, at even distances in time.
++    pub transforms: Vec<LayoutTransform>,
+ }
+ 
+ /// Data stored for nodes in the [ScrollTree] that actually scroll,
+@@ -1090,6 +1108,7 @@ impl PaintDisplayListInfo {
+                 transform_style: TransformStyle::Flat,
+                 transform: FastLayoutTransform::identity(),
+                 kind: ReferenceFrameKind::default(),
++                transition: None,
+             }),
+         );
+         let root_scroll_node_id = scroll_tree.add_scroll_tree_node(

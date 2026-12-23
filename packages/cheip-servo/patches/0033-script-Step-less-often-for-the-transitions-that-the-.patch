@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:37:14 +0700
+Subject: [PATCH] script: Step less often for the transitions that the painter
+ goes on with
+
+The painter moves an element with a transition of `transform` by itself, so the
+restyle, the layout and the display list of every frame are work for nothing,
+and this in the moment that a page has the most to do. Now it is ten times in a
+second, for what else depends on where things are, such as intersection
+observers. Script that asks for it (`getBoundingClientRect()`,
+`getComputedStyle()`) still gets where the element is at this frame.
+
+Elements where something else moves as well are not affected.
+
+Made for Cheip OS.
+---
+ .../script/dom/document/animation_manager.rs  | 53 ++++++++++++++++---
+ components/script/dom/window/window.rs        |  7 +++
+ 2 files changed, 52 insertions(+), 8 deletions(-)
+
+diff --git a/components/script/dom/document/animation_manager.rs b/components/script/dom/document/animation_manager.rs
+index 3def9ec13..330559dca 100644
+--- a/components/script/dom/document/animation_manager.rs
++++ b/components/script/dom/document/animation_manager.rs
+@@ -30,6 +30,7 @@ use style::animation::{
+     KeyframesIterationState, Transition,
+ };
+ use style::dom::OpaqueNode;
++use style::properties::{LonghandId, PropertyDeclarationId};
+ use style::selector_parser::PseudoElement;
+ use stylo_atoms::Atom;
+ use timers::TimerId;
+@@ -50,6 +51,16 @@ use crate::dom::transitionevent::TransitionEvent;
+ use crate::dom::window::Window;
+ use crate::event_loop::script_thread::with_script_thread;
+ 
++/// Whether nothing of an element moves but its `transform`, in a transition that has begun.
++fn goes_on_in_paint(set: &ElementAnimationSet) -> bool {
++    set.animations.is_empty() &&
++        set.transitions.iter().all(|transition| {
++            transition.state == AnimationState::Running &&
++                transition.property_animation.property_id() ==
++                    PropertyDeclarationId::Longhand(LonghandId::Transform)
++        })
++}
++
+ /// The set of animations for a document.
+ #[derive(Default, JSTraceable, MallocSizeOf)]
+ #[cfg_attr(crown, crown::unrooted_must_root_lint::must_root)]
+@@ -82,6 +93,12 @@ pub(crate) struct AnimationManager {
+     /// has not changed.
+     timeline_value_at_last_dirty: Cell<f64>,
+ 
++    /// The same for the last time that also those were marked that `Paint` goes on with.
++    timeline_value_at_last_full_dirty: Cell<f64>,
++
++    /// Whether some of those were left out since.
++    skipped_animating_nodes: Cell<bool>,
++
+     /// The [`TimerId`] of the currently scheduled animated image update callback.
+     #[no_trace]
+     image_callback_timer_id: Cell<Option<TimerId>>,
+@@ -97,6 +114,8 @@ impl AnimationManager {
+             rooted_image_nodes: Default::default(),
+             pending_events: Default::default(),
+             timeline_value_at_last_dirty: Cell::new(0.0),
++            timeline_value_at_last_full_dirty: Cell::new(0.0),
++            skipped_animating_nodes: Cell::new(false),
+             image_callback_timer_id: Default::default(),
+         }
+     }
+@@ -131,18 +150,36 @@ impl AnimationManager {
+         self.timeline_value_at_last_dirty
+             .set(current_timeline_value);
+ 
+-        let sets = self.sets.sets.read();
+-        let rooted_nodes = self.rooted_animation_nodes.borrow();
+-        for node in sets
+-            .keys()
+-            .filter_map(|key| rooted_nodes.get(&NoTrace(key.node)))
+-        {
+-            node.dirty(no_gc, NodeDamage::Style);
++        // `Paint` goes on with the transitions of `transform` by itself. Ten steps in a second are
++        // enough for what else depends on them, and script that asks where things are gets one more.
++        let all = current_timeline_value - self.timeline_value_at_last_full_dirty.get() > 0.1;
++        if all {
++            self.timeline_value_at_last_full_dirty
++                .set(current_timeline_value);
+         }
+-
++        self.mark_nodes_as_dirty(no_gc, |set| all || !goes_on_in_paint(set));
++        self.skipped_animating_nodes.set(!all);
+         true
+     }
+ 
++    /// Mark what [`Self::mark_animating_nodes_as_dirty`] left out, if there is anything.
++    pub(crate) fn mark_skipped_animating_nodes_as_dirty(&self, no_gc: &NoGC) {
++        if self.skipped_animating_nodes.take() {
++            self.mark_nodes_as_dirty(no_gc, goes_on_in_paint);
++        }
++    }
++
++    fn mark_nodes_as_dirty(&self, no_gc: &NoGC, which: impl Fn(&ElementAnimationSet) -> bool) {
++        let rooted_nodes = self.rooted_animation_nodes.borrow();
++        for (key, set) in self.sets.sets.read().iter() {
++            if let Some(node) = rooted_nodes.get(&NoTrace(key.node)) &&
++                which(set)
++            {
++                node.dirty(no_gc, NodeDamage::Style);
++            }
++        }
++    }
++
+     pub(crate) fn update_for_new_timeline_value(&self, window: &Window, now: f64) {
+         let pipeline_id = window.pipeline_id();
+         let mut sets = self.sets.sets.write();
+diff --git a/components/script/dom/window/window.rs b/components/script/dom/window/window.rs
+index baf3e4732..e1b88afb2 100644
+--- a/components/script/dom/window/window.rs
++++ b/components/script/dom/window/window.rs
+@@ -2795,6 +2795,13 @@ impl Window {
+         match reflow_goal {
+             ReflowGoal::LayoutQuery(_) | ReflowGoal::UpdateScrollNode(..) => {
+                 self.flush_ancestor_layouts_if_necessary(cx);
++                if reflow_goal !=
++                    ReflowGoal::LayoutQuery(QueryMsg::FlushForUpdateTheRenderingQuery)
++                {
++                    document
++                        .animation_manager()
++                        .mark_skipped_animating_nodes_as_dirty(cx.no_gc());
++                }
+             },
+             ReflowGoal::UpdateTheRendering => { /* Parents will have already been processed */ },
+         }

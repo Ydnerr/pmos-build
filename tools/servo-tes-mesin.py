@@ -7,6 +7,7 @@ khusus tes (CHEIP_SERVO_TEST=1), karena weston di CI tidak punya layar sentuh; j
 sebenarnya dites di dalam compositor Cheip (servo-di-cheip.sh). Keluar 1 kalau ada yang gagal.
 """
 import atexit
+import glob
 import json
 import os
 import signal
@@ -272,6 +273,26 @@ m.sampai(title="Sibuk")
 time.sleep(4.5)
 sibuk = gerak(3)
 cek(f"skrip yang tidak pernah selesai juga ({sibuk[0]} gambar/detik, {sibuk[1]} inti)", 2 <= sibuk[0] and sibuk[1] < 0.6, sibuk)
+m.suruh(go=f"{SITUS}/laci")
+m.sampai(title="Laci")
+baris = int(m.tengah("#laci")[1] * 2)
+m.ketuk("#laci")
+
+
+def laci():
+    """Tepi kirinya di layar weston: mesinnya sendiri baru memotret kalau skripnya sempat"""
+    subprocess.run(["weston-screenshooter"], cwd="/tmp", check=True)
+    g = Image.open(max(glob.glob("/tmp/wayland-screenshot-*"), key=os.path.getmtime)).convert("RGB")
+    return next((x // 2 for x in range(g.width) if g.getpixel((x, baris)) == (0, 160, 0)), -1)
+
+
+time.sleep(0.3)
+tempat = [laci()]
+gambar = gerak(0.5)[0]
+tempat.append(laci())
+cek(f"laci tetap bergeser waktu skripnya sibuk ({gambar} gambar/detik, dari {tempat[0]} ke {tempat[1]})", gambar > 10 and 16 < tempat[0] < tempat[1] < 216, (gambar, tempat))
+time.sleep(2.5)
+cek("dan berhenti di tempatnya", laci() == 216 and m.js("laci.getBoundingClientRect().x") == "216", (laci(), m.js("laci.getBoundingClientRect().x")))
 nama = {}
 for t in os.listdir(f"/proc/{m.proses.pid}/task"):
     nama[open(f"/proc/{m.proses.pid}/task/{t}/comm").read().strip()] = open(f"/proc/{m.proses.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[16]
