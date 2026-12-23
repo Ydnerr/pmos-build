@@ -1,3 +1,1 @@
-# mode: shorts
-# kerja: garis
-shorts=https://m.youtube.com/shorts/ cepat
+# mode: laci
