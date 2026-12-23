@@ -55,6 +55,11 @@ if [ "$1" = shorts ]; then
 	exit
 fi
 
+if [ "$1" = laci ]; then
+	python3 /w/tools/servo-laci.py /w/servo-hasil/cheip-servo $F | tee $F/laci.txt
+	exit
+fi
+
 if [ "$1" = lama ]; then
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
 	python3 /w/tools/servo-lama.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/lama.txt
