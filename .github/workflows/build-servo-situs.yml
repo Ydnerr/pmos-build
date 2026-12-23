@@ -31,7 +31,8 @@ jobs:
           sed -n 's/^# biner: //p' tools/servo-situs.txt | grep . > pilih && cp pilih terakhir || true
           read -r R N < terakhir; echo "$N dari run $R"
           gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D servo-hasil
-          chmod +x servo-hasil/cheip-servo
+          chmod +x servo-hasil/cheip-servo; echo baru > servo-hasil/nama
+          sed -n 's/^# biner2: //p' tools/servo-situs.txt | while read -r R N; do gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D servo-hasil2; chmod +x servo-hasil2/cheip-servo; echo lama > servo-hasil2/nama; done
 
       - name: tools/servo-ukur.sh situs
         env:

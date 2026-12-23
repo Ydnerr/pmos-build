@@ -55,6 +55,12 @@ if [ "$1" = shorts ]; then
 	exit
 fi
 
+if [ "$1" = gulir ]; then
+	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
+	for i in 1 2; do for b in servo-hasil2 servo-hasil; do python3 /w/tools/servo-gulir.py /w/$b/cheip-servo "$(cat /w/$b/nama)" $F "$@"; sleep 1; done; done | tee $F/gulir.txt
+	exit
+fi
+
 if [ "$1" = laci ]; then
 	python3 /w/tools/servo-laci3.py /w/servo-hasil/cheip-servo $F | tee $F/laci3.txt; exit
 	python3 /w/tools/servo-laci.py /w/servo-hasil/cheip-servo $F | tee $F/laci.txt
