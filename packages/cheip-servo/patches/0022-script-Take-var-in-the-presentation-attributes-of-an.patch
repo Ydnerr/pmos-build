@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:03:17 +0700
+Subject: [PATCH] script: Take `var()` in the presentation attributes of an SVG
+
+`fill="var(--color)"` is a declaration like any other, but the parsers of the
+longhands know nothing of `var()`: the attribute was dropped and the shape came
+out black. The colors of gradients (`stop-color`, `stop-opacity`) did not reach
+the picture that is made of an inline SVG at all.
+---
+ components/script/dom/svg/svgelement.rs    | 43 +++++++++++++++++++++-
+ components/script/dom/svg/svgsvgelement.rs |  2 +
+ 2 files changed, 44 insertions(+), 1 deletion(-)
+
+diff --git a/components/script/dom/svg/svgelement.rs b/components/script/dom/svg/svgelement.rs
+index a96d4844d..a3990dda3 100644
+--- a/components/script/dom/svg/svgelement.rs
++++ b/components/script/dom/svg/svgelement.rs
+@@ -13,7 +13,10 @@ use script_bindings::codegen::GenericBindings::WindowBinding::ScrollBehavior;
+ use script_bindings::str::DOMString;
+ use style::attr::AttrValue;
+ use style::parser::ParserContext;
+-use style::properties::{PropertyDeclaration, longhands};
++use style::properties::{
++    PropertyDeclaration, PropertyId, SourcePropertyDeclaration, longhands,
++    parse_one_declaration_into,
++};
+ use style::stylesheets::{CssRuleType, Origin, UrlExtraData};
+ use style::values::generics::NonNegative;
+ use style::values::specified;
+@@ -40,6 +43,7 @@ use crate::dom::svg::svgellipseelement::SVGEllipseElement;
+ use crate::dom::svg::svgimageelement::SVGImageElement;
+ use crate::dom::svg::svgpathelement::SVGPathElement;
+ use crate::dom::svg::svgrectelement::SVGRectElement;
++use crate::dom::svg::svgstopelement::SVGStopElement;
+ use crate::dom::svg::svgsvgelement::SVGSVGElement;
+ use crate::dom::window::scrolling_box::{ScrollAxisState, ScrollRequirement};
+ 
+@@ -134,6 +138,8 @@ impl VirtualMethods for SVGElement {
+                 &local_name!("stroke-dashoffset") |
+                 &local_name!("stroke-miterlimit") |
+                 &local_name!("stroke-opacity") |
++                &local_name!("stop-color") |
++                &local_name!("stop-opacity") |
+                 &local_name!("display") |
+                 &local_name!("visibility") |
+                 &local_name!("opacity") |
+@@ -393,6 +399,21 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
+             push,
+         );
+ 
++        if element.downcast::<SVGStopElement>().is_some() {
++            self.parse_svg_attribute(
++                &parser_context,
++                "stop-color",
++                longhands::stop_color::parse_declared,
++                push,
++            );
++            self.parse_svg_attribute(
++                &parser_context,
++                "stop-opacity",
++                longhands::stop_opacity::parse_declared,
++                push,
++            );
++        }
++
+         // Parse geometry attributes based on element type
+         // <circle>: https://svgwg.org/svg2-draft/shapes.html#CircleElement
+         if element.downcast::<SVGCircleElement>().is_some() {
+@@ -488,6 +509,26 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
+                 parser.parse_entirely(|parse_input| parse(parser_context, parse_input))
+             {
+                 push(property);
++                return;
++            }
++
++            // Not a value of the property. It can still be one with `var()` in it.
++            let mut declarations = SourcePropertyDeclaration::default();
++            if let Ok(id) = PropertyId::parse_enabled_for_all_content(attr_name) &&
++                parse_one_declaration_into(
++                    &mut declarations,
++                    id,
++                    value,
++                    Origin::Author,
++                    parser_context.url_data,
++                    None,
++                    parser_context.parsing_mode,
++                    parser_context.quirks_mode,
++                    CssRuleType::Style,
++                )
++                .is_ok()
++            {
++                declarations.drain().declarations.for_each(push);
+             }
+         }
+     }
+diff --git a/components/script/dom/svg/svgsvgelement.rs b/components/script/dom/svg/svgsvgelement.rs
+index 7323f0ead..82396c4af 100644
+--- a/components/script/dom/svg/svgsvgelement.rs
++++ b/components/script/dom/svg/svgsvgelement.rs
+@@ -139,6 +139,8 @@ impl SVGSVGElement {
+             ("stroke-dashoffset", LonghandId::StrokeDashoffset),
+             ("stroke-miterlimit", LonghandId::StrokeMiterlimit),
+             ("stroke-opacity", LonghandId::StrokeOpacity),
++            ("stop-color", LonghandId::StopColor),
++            ("stop-opacity", LonghandId::StopOpacity),
+             // Do not inline `display`: SVG descendants are computed as `display: none`
+             // because they are painted as part of the serialized SVG image, not laid out.
+             ("visibility", LonghandId::Visibility),

@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:09:27 +0700
+Subject: [PATCH] media: Show a new picture of a video without layout
+
+Every picture of a playing video went through style, layout and a new display
+list, and everything that is drawn in the same tiles was drawn again. The image
+in the display list stays the same as long as its size does, so it is enough to
+ask WebRender for a frame, with the video on a compositor surface of its own.
+---
+ components/layout/display_list/mod.rs              |  6 +++++-
+ components/layout/fragment_tree/fragment.rs        |  1 +
+ components/layout/replaced.rs                      |  4 ++++
+ .../dom/html/embedded_content/htmlmediaelement.rs  | 14 ++++++++++++++
+ 4 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/components/layout/display_list/mod.rs b/components/layout/display_list/mod.rs
+index 2329f11fb..ffc59f729 100644
+--- a/components/layout/display_list/mod.rs
++++ b/components/layout/display_list/mod.rs
+@@ -963,7 +963,11 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
+             .clip
+             .translate(containing_block.origin.to_vector())
+             .to_webrender();
+-        let common = self.common_properties(state, clip, &style);
++        let mut common = self.common_properties(state, clip, &style);
++        // On a surface of its own a new picture of the video leaves all that is around it alone.
++        common
++            .flags
++            .set(PrimitiveFlags::PREFER_COMPOSITOR_SURFACE, fragment.is_video);
+ 
+         if let Some(image_key) = fragment.image_key {
+             self.wr().push_image(
+diff --git a/components/layout/fragment_tree/fragment.rs b/components/layout/fragment_tree/fragment.rs
+index 574240dd3..2e36eec15 100644
+--- a/components/layout/fragment_tree/fragment.rs
++++ b/components/layout/fragment_tree/fragment.rs
+@@ -149,6 +149,7 @@ pub(crate) struct ImageFragment {
+     pub selected_style: SharedStyle,
+     pub clip: PhysicalRect<Au>,
+     pub image_key: Option<ImageKey>,
++    pub is_video: bool,
+     pub showing_broken_image_icon: bool,
+     pub url: Option<ServoUrl>,
+     pub load_time: Option<CrossProcessInstant>,
+diff --git a/components/layout/replaced.rs b/components/layout/replaced.rs
+index aedc71c1b..faf62e71a 100644
+--- a/components/layout/replaced.rs
++++ b/components/layout/replaced.rs
+@@ -549,6 +549,7 @@ impl ReplacedContents {
+                             selected_style: self.selected_style.clone(),
+                             clip,
+                             image_key: Some(image_key),
++                            is_video: false,
+                             showing_broken_image_icon: image_info.showing_broken_image_icon,
+                             url: image_info.url.clone(),
+                             load_time: image_info.load_time,
+@@ -569,6 +570,7 @@ impl ReplacedContents {
+                         selected_style: self.selected_style.clone(),
+                         clip,
+                         image_key: video_info.image_key,
++                        is_video: true,
+                         showing_broken_image_icon: false,
+                         url: video_info.poster_or_src_url.clone(),
+                         load_time: None,
+@@ -622,6 +624,7 @@ impl ReplacedContents {
+                         selected_style: self.selected_style.clone(),
+                         clip,
+                         image_key: Some(image_key),
++                        is_video: false,
+                         showing_broken_image_icon: false,
+                         url: None,
+                         load_time: None,
+@@ -680,6 +683,7 @@ impl ReplacedContents {
+                                 selected_style: self.selected_style.clone(),
+                                 clip,
+                                 image_key: Some(image_key),
++                                is_video: false,
+                                 showing_broken_image_icon: false,
+                                 url: None,
+                                 load_time: None,
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index dfbfb6d91..7c2e2c114 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -39,6 +39,7 @@ use servo_media::{ClientContextId, ServoMedia, SupportsMediaType};
+ use servo_url::ServoUrl;
+ use stylo_atoms::Atom;
+ use uuid::Uuid;
++use webrender_api::ImageKey;
+ 
+ use crate::dom::audio::audiotrack::AudioTrack;
+ use crate::dom::audio::audiotracklist::AudioTrackList;
+@@ -230,6 +231,9 @@ pub(crate) struct HTMLMediaElement {
+     event_handler: RefCell<Option<Arc<Mutex<HTMLMediaElementEventHandler>>>>,
+     /// <https://html.spec.whatwg.org/multipage/#show-poster-flag>
+     show_poster: Cell<bool>,
++    /// The image that layout has put into the display list, a picture of the video or the poster.
++    #[no_trace]
++    presented_image: Cell<Option<ImageKey>>,
+     /// <https://html.spec.whatwg.org/multipage/#dom-media-duration>
+     duration: Cell<f64>,
+     /// <https://html.spec.whatwg.org/multipage/#current-playback-position>
+@@ -440,6 +444,7 @@ impl HTMLMediaElement {
+             audio_renderer: Default::default(),
+             event_handler: Default::default(),
+             show_poster: Cell::new(true),
++            presented_image: Default::default(),
+             duration: Cell::new(f64::NAN),
+             current_playback_position: Cell::new(0.),
+             official_playback_position: Cell::new(0.),
+@@ -2843,6 +2848,9 @@ impl HTMLMediaElement {
+             return;
+         }
+ 
++        let image = self.get_current_frame_to_present().map(|frame| frame.image_key);
++        let image_is_in_display_list = self.presented_image.replace(image) == image;
++
+         if let Some(frame) = self.video_renderer.lock().unwrap().current_frame() {
+             if video_element.set_natural_dimensions(
+                 no_gc,
+@@ -2850,6 +2858,12 @@ impl HTMLMediaElement {
+                 Some(frame.height as u32),
+             ) {
+                 self.queue_media_element_task_to_fire_event(atom!("resize"));
++            } else if image_is_in_display_list {
++                // WebRender has the new contents of the image already, it only has to draw them.
++                let window = self.owner_window();
++                window
++                    .paint_api()
++                    .generate_frame(vec![window.webview_id().into()]);
+             } else {
+                 // If the natural dimensions have not been changed, the node should be marked as
+                 // damaged to force a repaint with the new frame contents.

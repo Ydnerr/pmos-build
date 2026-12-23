@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:06:11 +0700
+Subject: [PATCH] style: Read `@container` and the units of a container in
+ Servo
+
+Everything behind them works for both engines, only the parsing was Gecko's. The
+size of a container comes from `TElement::query_container_size()`.
+---
+ stylesheets/rule_parser.rs |  2 +-
+ values/specified/length.rs | 12 ++++++------
+ 2 files changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/stylesheets/rule_parser.rs b/stylesheets/rule_parser.rs
+index f662718..4c88d52 100644
+--- a/stylesheets/rule_parser.rs
++++ b/stylesheets/rule_parser.rs
+@@ -282,7 +282,7 @@ impl AtRuleType {
+             "counter-style" if cfg!(feature = "gecko") => Self::CounterStyle,
+             "media" => Self::Media,
+             "custom-media" if crate::pref!("layout.css.custom-media.enabled") => Self::CustomMedia,
+-            "container" if cfg!(feature = "gecko") => Self::Container,
++            "container" if crate::pref!("layout.css.container-queries.enabled") => Self::Container,
+             "supports" => Self::Supports,
+             "keyframes" => Self::Keyframes(None),
+             "-webkit-keyframes" => Self::Keyframes(Some(VendorPrefix::WebKit)),
+diff --git a/values/specified/length.rs b/values/specified/length.rs
+index cd5f2e8..46b5881 100644
+--- a/values/specified/length.rs
++++ b/values/specified/length.rs
+@@ -188,12 +188,12 @@ impl LengthUnit {
+             "dvi" if !in_page_rule => Self::Dvi,
+             // Container query lengths. Inherit the limitation from viewport units since
+             // we may fall back to them.
+-            "cqw" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqw,
+-            "cqh" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqh,
+-            "cqi" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqi,
+-            "cqb" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqb,
+-            "cqmin" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqmin,
+-            "cqmax" if !in_page_rule && cfg!(feature = "gecko") => Self::Cqmax,
++            "cqw" if !in_page_rule && crate::pref!("layout.css.container-queries.enabled") => Self::Cqw,
++            "cqh" if !in_page_rule && crate::pref!("layout.css.container-queries.enabled") => Self::Cqh,
++            "cqi" if !in_page_rule && crate::pref!("layout.css.container-queries.enabled") => Self::Cqi,
++            "cqb" if !in_page_rule && crate::pref!("layout.css.container-queries.enabled") => Self::Cqb,
++            "cqmin" if !in_page_rule && crate::pref!("layout.css.container-queries.enabled") => Self::Cqmin,
++            "cqmax" if !in_page_rule && crate::pref!("layout.css.container-queries.enabled") => Self::Cqmax,
+             _ => return Err(()),
+         })
+     }

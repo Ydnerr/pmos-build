@@ -48,6 +48,8 @@ pub fn preferences(desk: bool) -> Preferences {
     prefs.layout_css_writing_mode_enabled = true;
     // Icons made with mask-image (patches/0009)
     stylo_static_prefs::set_pref!("layout.css.masking.enabled", true);
+    // The colors of gradients in SVG (patches/0022)
+    stylo_static_prefs::set_pref!("layout.css.svg-properties.enabled", true);
 
     let given = std::env::var("CHEIP_SERVO_PREFS").unwrap_or_default();
     for pair in given.split('|').filter(|pair| !pair.is_empty()) {
