@@ -1,1 +1,5 @@
-# mode: jejak
+# mode: chromium
+github=https://github.com/
+shorts=https://m.youtube.com/shorts/
+claude=https://claude.ai/
+wiki=https://id.m.wikipedia.org/wiki/Indonesia
