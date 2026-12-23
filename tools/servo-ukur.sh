@@ -32,6 +32,13 @@ if [ "$1" = geser ]; then
 	exit
 fi
 
+if [ "$1" = tata ]; then
+	apk add -q chromium py3-websocket-client || exit 1
+	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
+	python3 /w/tools/servo-tata.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/tata.txt
+	exit
+fi
+
 if [ "$1" = situs ]; then
 	# nama=alamat per baris, lihat build-servo-situs.yml
 	set -f; set -- $(grep -v '^#' /w/tools/servo-situs.txt)
