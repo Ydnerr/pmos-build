@@ -95,17 +95,59 @@ for a in alamat:
       addEventListener('touchstart', () => { t0 = 0 }, true);
       addEventListener('touchend', () => { t0 = performance.now(); __r.push([]); const f = () => { if (!t0 || performance.now() - t0 > 7000) return; cat(':' + Math.round(c()?.getBoundingClientRect().top ?? 0)); requestAnimationFrame(f) }; requestAnimationFrame(f) }, true);
       for (const e of ['transitionstart', 'transitionend', 'transitioncancel', 'loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'waiting', 'play', 'playing', 'pause']) addEventListener(e, x => { if (x.target === c() || e[0] != 't') cat('=' + e) }, true); return 'ok' })()""")
+    import bisect, collections, gzip
+    from PIL import Image
+    UTAS = lambda awal_: max((sum(map(int, open(f"/proc/{p.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[11:13])), t) for t in os.listdir(f"/proc/{p.pid}/task") if open(f"/proc/{p.pid}/task/{t}/comm").read().startswith(awal_))[1]
+    utas = {UTAS("Script"): "skrip", str(p.pid): "layar"}
+    awal = next(int(b.split("-")[0], 16) for b in open(f"/proc/{p.pid}/maps") if "/cheip-servo" in b)
+    g = subprocess.Popen(["perf", "record", "-e", "cycles", "-c", "3000000", "-k", "CLOCK_MONOTONIC", "--call-graph", "fp", "-t", ",".join(utas), "-o", "/tmp/perf.data"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    time.sleep(1); lepas = []
     for i in range(8):
-        y = 470; jari("down", 180, y)
+        y = 470; tanya({"frames": 1}, "frames"); jari("down", 180, y)
         for _ in range(10): time.sleep(1 / 60); y -= 30; jari("move", 180, y)
-        tanya({"frames": 1}, "frames"); jari("up", 180, y); t0 = time.time()
-        if i in (3, 5, 7):  # layar weston sendiri, juga waktu skripnya sibuk
-            for n in range(5): subprocess.run(["weston-screenshooter"], cwd=foto); os.rename(max(glob.glob(f"{foto}/wayland-screenshot-*"), key=os.path.getmtime), f"{foto}/geser{i}-{n}-{(time.time() - t0) * 1000:.0f}ms.png")
+        jari("up", 180, y); t0 = time.monotonic(); lepas.append(t0)
+        if i in (3, 6):  # layar weston sendiri, juga waktu skripnya sibuk
+            f = []
+            while time.monotonic() - t0 < 4: subprocess.run(["weston-screenshooter"], cwd="/tmp"); a_ = max(glob.glob("/tmp/wayland-screenshot-*"), key=os.path.getmtime); f.append((time.monotonic() - t0, Image.open(a_).convert("RGB").resize((90, 153)))); os.remove(a_); time.sleep(0.05)
+            beda_ = [f[0]] + [b for a_, b in zip(f, f[1:]) if a_[1].tobytes() != b[1].tobytes()]; print("  layar berubah pada ms:", " ".join(f"{x[0] * 1000:.0f}" for x in beda_), flush=True)
+            l = Image.new("RGB", (92 * 12, 155 * (len(beda_[:48]) // 12 + 1)))
+            for n, x in enumerate(beda_[:48]): l.paste(x[1], (n % 12 * 92, n // 12 * 155))
+            l.save(f"{foto}/lembar{i}.png")
         else:
-            time.sleep(1.2 if PELAN else 0.35); f = tanya({"frames": 1}, "frames"); print(f"  gambar sesudah jari lepas: {f['count']}, jeda terpanjang {f['longest_ms']} ms", flush=True)
-        time.sleep(max(0, (8 if PELAN else 3.2) - time.time() + t0))
+            n = []
+            while time.monotonic() - t0 < 5: time.sleep(0.1); n.append(tanya({"frames": 1}, "frames")["count"])
+            print("  gambar tiap 0,1 detik sesudah jari lepas:", " ".join(map(str, n)), flush=True)
+        time.sleep(max(0, (8 if PELAN else 3.2) - time.monotonic() + t0))
         r = json.loads(js("JSON.stringify(__r.splice(0))") or "[]")
-        SENTUH(); print("  ", js(KINI))
+        SENTUH(); print("  ", js(KINI), "tertahan", js("JSON.stringify(__g.splice(0).filter(x => x > 200))"))
         for x in r: print("  garis waktu:", " ".join(x)[:4000], flush=True)
+    g.send_signal(signal.SIGINT); print(g.communicate()[1].decode()[-160:])
+    peta = [b.rstrip("\n").split(" ", 2) for b in gzip.open("/w/servo-hasil/simbol.gz", "rt") if b[0] == "0"]; alamat_ = [int(x[0], 16) for x in peta]
+
+    def bersih(n):
+        n = re.sub(r"::h[0-9a-f]{16}$|\\.llvm\\.\\d+", "", n)
+        while k := re.search(r"<([^<>]*)>", n): n = n[:k.start()] + (k[1].split(" as ")[0] if k.start() == 0 or n[k.start() - 1] in " (<&" else "") + n[k.end():]
+        return n[:110]
+    contoh, tumpuk = {"skrip": [], "layar": []}, []
+    for b in subprocess.run(["perf", "script", "--no-inline", "-i", "/tmp/perf.data", "-F", "tid,time,ip,sym,dso"], capture_output=True, text=True, errors="replace").stdout.split("\n"):
+        if m := re.match(r"\s*(\d+)\s+([\d.]+):", b): tumpuk = []; contoh[utas.get(m[1], "skrip")].append((float(m[2]), tumpuk)); continue
+        if m := re.match(r"\s*([0-9a-f]+) (.*) \((.*)\)$", b): tumpuk.append(bersih(peta[bisect.bisect_right(alamat_, int(m[1], 16) - awal) - 1][2]) if "cheip-servo" in m[3] else "JIT" if "executable-memory" in m[3] or "JIT" in m[3] else m[2])
+    json.dump({"lepas": lepas, **contoh}, gzip.open(f"{foto}/contoh.json.log", "wt"))
+    TUGAS = r"fire_timer$|process_\w*pending_input_events|update_the_rendering|microtask_checkpoint|handle_\w+_msg|handle_\w+message|handle_msg_from_\w+|run_once$|perform_a_\w+"
+    for nama, isi in contoh.items():
+        print(f"== {nama}: {len(isi)} contoh")
+        for n, t in enumerate(lepas):
+            blok = []
+            for w, tm in isi:
+                w = (w - t) * 1000
+                if not -400 < w < 7000: continue
+                akar = next((re.sub(r"^.*?(\w+::\w+(::run_once)?)$", r"\1", x) for x in reversed(tm) if re.search(TUGAS, x)), "?") if nama == "skrip" else "layar"
+                if blok and blok[-1][2] == akar and w - blok[-1][1] < 25: blok[-1][1] = w; blok[-1][3].append(tm)
+                else: blok.append([w, w, akar, [tm]])
+            print(f"-- geser {n}: {sum(len(b[3]) for b in blok)} contoh, blok terlama:")
+            for a_, b_, k, x in sorted(sorted(blok, key=lambda b: b[0] - b[1])[:6]):
+                if b_ - a_ < 80: continue
+                c = collections.Counter(f for tm in x for f in set(tm)); d = collections.Counter(tm[0] for tm in x if tm)
+                print(f"   {a_:5.0f}-{b_:<5.0f} {len(x):4}x {k} | " + ", ".join(f"{f.split('::', 1)[-1][-60:]} {v * 100 // len(x)}%" for f, v in c.most_common(60) if v * 100 // len(x) < 97)[:900] + " || " + ", ".join(f"{f[-50:]} {v}" for f, v in d.most_common(6)), flush=True)
     tanya({"shot": f"{foto}/kerja.png"}, "shot")
 os.killpg(p.pid, signal.SIGKILL)
