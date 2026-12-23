@@ -1,2 +1,2 @@
 # mode: selidik
-github-depan=https://github.com/
+fitur=https://example.com/

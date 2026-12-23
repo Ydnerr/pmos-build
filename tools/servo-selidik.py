@@ -93,6 +93,9 @@ def coba(nama, url, jalan):
     while time.time() - kirim < 20:
         if tanya("location.protocol", 2) in ("https:", "http:"):
             break
+    if nama == "fitur":  # fitur=ALAMAT: apa saja yang tidak ada di mesin ini (servo-fitur.js)
+        time.sleep(3)
+        return print("== fitur\n" + tanya(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "servo-fitur.js")).read(), 20), flush=True)
     print(f"== {nama} {url}\ndipasang pada {time.time() - kirim:.1f} s: {tanya(PASANG)}", flush=True)
     lalu = utas(jalan.pid)
     for detik in (5, 12, 25, 45):
