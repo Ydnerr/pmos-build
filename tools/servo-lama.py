@@ -32,7 +32,7 @@ TANYA = """(() => { const v = [...document.querySelectorAll('video')]; return lo
 for a in alamat:
     nama, url = a.split("=", 1)
     os.makedirs(f"/tmp/lama-{nama}", exist_ok=True)
-    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/lama-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": f"/tmp/lama-{nama}", "CHEIP_SERVO_TEST": "1", "RUST_LOG": "error,script::dom::window::window=debug"})
+    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/lama-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": f"/tmp/lama-{nama}", "CHEIP_SERVO_TEST": "1", "RUST_LOG": "error"})
     time.sleep(3)
     s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.2)
     isi = b""
@@ -51,7 +51,7 @@ for a in alamat:
 
     print(f"== {nama} {url}", flush=True)
     lalu = utas(p.pid); kirim({"go": url}); mulai = time.time()
-    for detik, apa in (((6, ""), (12, "tutup"), (14, "ketuk"), (20, ""), (30, ""), (31, "geser"), (36, ""), (46, "")) if "youtube" in url else ((8, "gulir"), (12, "titik"), (16, ""), (20, "ukur"), (24, ""), (36, ""))):
+    for detik, apa in (((6, ""), (12, "tutup"), (14, "ketuk"), (20, ""), (30, ""), (31, "geser"), (36, ""), (46, "")) if "youtube" in url else ((8, "gulir"), (12, ""), (18, ""), (30, ""))):
         time.sleep(max(0, detik - (time.time() - mulai)))
         kini = utas(p.pid); f = tanya({"frames": 1}, "frames")
         print(f"{detik:4} s  " + ", ".join(f"{n} {d - lalu.get(n, 0):.1f}" for n, d in sorted(kini.items(), key=lambda t: lalu.get(t[0], 0) - t[1])[:6]) + f"  frame {f}\n       {tanya({'js': TANYA}, 'js')}", flush=True)
@@ -72,11 +72,14 @@ for a in alamat:
             x, y = (180, 300) if apa == "ketuk" else (281, 78)
             kirim({"finger": ["down", x, y, 0]}); time.sleep(0.06); kirim({"finger": ["up", x, y, 0]})
         if apa in ("titik", "ukur"): t = time.time(); print("      ", apa, len(str(tanya({"js": TITIK if apa == "titik" else UKUR}, "js"))), f"{time.time() - t:.1f} s", flush=True)
-        if apa == "gulir": tanya({"js": "scrollTo(0, 2448)"}, "js")
-        if detik == -2:
-            print("       raf:", tanya({"js": """(() => { if (!window.raf) { window.raf = {}; const o = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => { const k = String(f).slice(0, 260) + ' <- ' + (new Error().stack || '').split('\\n').slice(1, 4).join(' < ').slice(-260); raf[k] = (raf[k] || 0) + 1; return o(f) };
-              window.lain = {}; for (const e of ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel', 'animationstart', 'animationiteration', 'scroll', 'resize']) addEventListener(e, x => { const k = e + ' ' + x.target.nodeName + '.' + (x.target.className?.baseVal ?? x.target.className) + ' ' + (x.propertyName || x.animationName || ''); lain[k] = (lain[k] || 0) + 1 }, true) }
-              return JSON.stringify(window.raf) + ' | ' + JSON.stringify(window.lain) })()"""}, "js"), flush=True)
+        if apa == "gulir": tanya({"js": "scrollTo(0, 700)"}, "js")
+        if detik >= 8:
+            print("       raf:", tanya({"js": """(() => { if (!window.raf) { window.raf = {}; const tambah = k => window.raf[k] = (window.raf[k] || 0) + 1; const nama = e => e.nodeName + '.' + String(e.className?.baseVal ?? e.className ?? '').slice(0, 40);
+              const o = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => { tambah('raf ' + String(f).slice(0, 120)); return o(f) };
+              new MutationObserver(l => l.forEach(m => tambah('ubah ' + nama(m.target) + ' ' + m.type + ' ' + (m.attributeName || '')))).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+              const R = new ResizeObserver(l => l.forEach(x => tambah('ukuran ' + nama(x.target)))); document.querySelectorAll('*').forEach(e => R.observe(e));
+              for (const e of ['transitionrun', 'transitionend', 'animationstart', 'animationiteration', 'scroll', 'resize']) addEventListener(e, x => tambah(e + ' ' + nama(x.target) + ' ' + (x.propertyName || x.animationName || '')), true) }
+              const r = Object.entries(window.raf).sort((a, b) => b[1] - a[1]).slice(0, 22); window.raf = {}; const t = k => 0; return r.map(x => x.join(' = ')).join(' ## ') })()"""}, "js"), flush=True)
         if apa == "geser":
             kirim({"finger": ["down", 180, 500, 0]})
             for y in range(480, 80, -20): kirim({"finger": ["move", 180, y, 0]}); time.sleep(0.016)
