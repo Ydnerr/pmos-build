@@ -1,9 +1,4 @@
-# Situs yang difoto oleh build-servo-situs.yml: nama=alamat, satu per baris. Nama yang berakhir -ts: tanpa skrip
-claude=https://claude.ai/
-claude-masuk=https://claude.ai/login
-yt-shorts=https://m.youtube.com/shorts/
-yt-video=https://m.youtube.com/watch?v=aqz-KE-bpKQ
-yt=https://m.youtube.com/
-github=https://github.com/cheipstudio-cmyk/cheip-os
-github-ts=https://github.com/cheipstudio-cmyk/cheip-os
+# mode: selidik
 github-depan=https://github.com/
+github-depan-ts=https://github.com/
+yt-shorts=https://m.youtube.com/shorts/

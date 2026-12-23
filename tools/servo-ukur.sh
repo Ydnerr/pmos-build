@@ -1,6 +1,7 @@
 #!/bin/sh
 # servo-ukur.sh tes      cheip-servo disetir shell tiruan: tes.txt, keluar 1 kalau ada yang gagal
 # servo-ukur.sh situs    foto dan memori situs-situs di tools/servo-situs.txt
+# servo-ukur.sh selidik  apa yang dipanggil situs-situs itu terus-menerus (tools/servo-selidik.py)
 # servo-ukur.sh geser    kerja CPU per frame waktu halaman digeser, dengan beberapa setelan
 # servo-ukur.sh memori   memorinya di beberapa situs, disandingkan dengan Cheip Web (WebKit): angka.txt
 # Dijalankan di container alpine:edge oleh build-servo.yml: /w = repo, /w/servo-hasil/cheip-servo =
@@ -28,6 +29,12 @@ fi
 
 if [ "$1" = geser ]; then
 	python3 /w/tools/servo-geser.py /w/servo-hasil/cheip-servo $F | tee $F/geser.txt
+	exit
+fi
+
+if [ "$1" = selidik ]; then
+	set -f; set -- $(grep -v '^#' /w/tools/servo-situs.txt)
+	python3 /w/tools/servo-selidik.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/selidik.txt
 	exit
 fi
 

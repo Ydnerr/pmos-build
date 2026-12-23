@@ -1,0 +1,60 @@
+// Dipasang di halaman oleh servo-selidik.py: menghitung apa yang dipanggil halamannya terus-menerus
+(() => {
+  if (window.__selidik) return 'sudah';
+  const hitung = {}, jejak = {}, galat = [];
+  const catat = (nama) => {
+    hitung[nama] = (hitung[nama] || 0) + 1;
+    // jejak pemanggilnya, sekali-sekali
+    if (hitung[nama] % 50 === 1) {
+      const j = (new Error().stack || '').split('\n').slice(2, 7).map(b => b.replace(/https:\/\/[^ ]*\/assets\//, '')).join(' < ');
+      const m = jejak[nama] ||= {};
+      if (Object.keys(m).length < 12 || m[j]) m[j] = (m[j] || 0) + 1;
+    }
+  };
+  const bungkus = (di, nama, label) => {
+    const asli = di && di[nama];
+    if (typeof asli !== 'function') return;
+    di[nama] = function (...a) { catat(label || nama); return asli.apply(this, a); };
+  };
+  for (const n of ['requestAnimationFrame', 'setTimeout', 'setInterval', 'matchMedia', 'getComputedStyle', 'queueMicrotask', 'requestIdleCallback', 'fetch']) bungkus(window, n);
+  bungkus(Element.prototype, 'getBoundingClientRect');
+  bungkus(Element.prototype, 'animate');
+  bungkus(HTMLMediaElement.prototype, 'play');
+  bungkus(HTMLMediaElement.prototype, 'load', 'media.load');
+  for (const [n, k] of [['scrollHeight', Element.prototype], ['clientWidth', Element.prototype], ['clientHeight', Element.prototype], ['offsetHeight', HTMLElement.prototype], ['offsetWidth', HTMLElement.prototype]]) {
+    const d = Object.getOwnPropertyDescriptor(k, n);
+    if (d && d.get) Object.defineProperty(k, n, { ...d, get() { catat(n); return d.get.call(this); } });
+  }
+  for (const n of ['ResizeObserver', 'IntersectionObserver', 'MutationObserver']) {
+    const A = window[n];
+    if (!A) { hitung['tidak ada ' + n] = 1; continue; }
+    window[n] = class extends A { constructor(f, o) { catat('new ' + n); super((...a) => { catat(n + ' memanggil'); return f(...a); }, o); } };
+  }
+  for (const n of ['resize', 'scroll', 'error', 'loadstart', 'progress', 'suspend', 'stalled', 'animationiteration', 'animationend', 'transitionend', 'visibilitychange', 'popstate'])
+    window.addEventListener(n, e => { catat('kejadian ' + n + ' ' + (e.target && (e.target.localName || e.target.nodeName) || 'window')); }, true);
+  const c = console.error;
+  console.error = function (...a) {
+    if (galat.length < 6) galat.push(a.map(x => x && x.stack ? String(x) .slice(0, 200) + ' @ ' + x.stack.split('\n').slice(0, 22).map(b => b.replace(/https:\/\/[^ ]*\/assets\//, '')).join(' < ') : String(x).slice(0, 900)).join(' | '));
+    catat('console.error');
+    return c.apply(this, a);
+  };
+  let dulu = {};
+  window.__selidik = () => {
+    const baru = Object.entries(hitung).map(([n, j]) => [n, j - (dulu[n] || 0)]).filter(([, j]) => j > 0).sort((a, b) => b[1] - a[1]).slice(0, 16);
+    dulu = { ...hitung };
+    const vid = [...document.querySelectorAll('video, audio')].map(v => `${v.localName} jaringan ${v.networkState} siap ${v.readyState} preload=${v.preload} autoplay=${v.autoplay} ${(v.currentSrc || v.src || '').slice(-50)}${v.error ? ' GALAT ' + v.error.code : ''}`);
+    const gambar = [...document.images].filter(i => !i.complete).map(i => (i.currentSrc || i.src).slice(-60));
+    const anim = document.getAnimations ? document.getAnimations().length : 'tidak ada getAnimations';
+    const kanvas = [...document.querySelectorAll('canvas')].map(k => `${k.width}x${k.height}`);
+    const bingkai = [...document.querySelectorAll('iframe')].map(f => (f.src || 'srcdoc').slice(0, 80));
+    return [
+      `dokumen ${document.readyState}, elemen ${document.querySelectorAll('*').length}, animasi ${anim}, kanvas ${kanvas}, iframe ${bingkai}`,
+      'baru: ' + baru.map(([n, j]) => `${n} ${j}`).join(', '),
+      'video: ' + vid.join('; '),
+      'gambar belum selesai: ' + gambar.length + ' ' + gambar.slice(0, 6).join(' '),
+      'galat: ' + galat.splice(0).join('\n   '),
+      'jejak: ' + baru.slice(0, 5).map(([n]) => `\n   ${n}: ` + Object.entries(jejak[n] || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([j, k]) => `${k}x ${j}`).join('\n      ')).join(''),
+    ].join('\n');
+  };
+  return 'ya, dokumen ' + document.readyState + ', skrip ' + document.scripts.length;
+})()
