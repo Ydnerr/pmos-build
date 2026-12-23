@@ -14,10 +14,10 @@ on:
         type: string
         default: "cheipstudio-cmyk/cheip-os"
       cheip_ref:
-        description: "Branch atau tag Cheip OS"
+        description: "Branch, tag atau commit Cheip OS. Dikunci ke yang dipakai HP sekarang (0.6.42+): patch di sini belum disesuaikan dengan 0.6.44. Yang mengikuti main Cheip = repo Rolex_cheip_build"
         required: false
         type: string
-        default: "main"
+        default: "41e52278a6a44c67e54a0a2155ab263276c2b843"
       wcn36xx_patch:
         description: "Kernel dengan patch WiFi wcn36xx (build lebih lama). btc-ra = BTC_EXECUTION_MODE 2 + DYNAMIC_RA_START_RATE 0: packet loss rolex hilang (teruji 0% loss). none = kernel repo, WiFi loss berat"
         required: false
@@ -52,7 +52,7 @@ on:
         description: "Branch paket device di fork Ydnerr/cheip-os (main = isi PR #291, termasuk tombol di bawah layar)"
         required: false
         type: string
-        default: "main"
+        default: "touchkeys"
       renderer:
         description: "Renderer shell. skia = 60 fps saat scroll (dites: 15,9 ms per frame). femtovg = seperti shell arm64 Cheip sekarang (~30 fps). Di HP: femtovg di /var/lib/cheip/renderer memaksa FemtoVG"
         required: false
@@ -1813,7 +1813,7 @@ jobs:
       - name: Paket Cheip OS
         env:
           IN_DEVICE_PKG: ${{ inputs.device_pkg }}
-          IN_DEVICE_PKG_REF: ${{ inputs.device_pkg_ref || 'main' }}
+          IN_DEVICE_PKG_REF: ${{ inputs.device_pkg_ref || 'touchkeys' }}
         run: |
           mkdir -p "$APORTS/cheip"
           cp -r packaging/cheip-shell packaging/postmarketos-ui-cheip "$APORTS/cheip/"
@@ -2796,7 +2796,7 @@ jobs:
             TK_FILES="/usr/libexec/cheip/rolex-touchkeys /etc/init.d/rolex-touchkeys"
             TK_RUN="rolex-touchkeys"
           else
-            echo "::warning::paket device dari branch ini tanpa rolex-touchkeys: tombol di bawah layar tidak jalan. Pakai device_pkg_ref=main."
+            echo "::warning::paket device dari branch ini tanpa rolex-touchkeys: tombol di bawah layar tidak jalan. Pakai device_pkg_ref=touchkeys."
           fi
           ndtb=0
           for P in "${LOOP}"p*; do
