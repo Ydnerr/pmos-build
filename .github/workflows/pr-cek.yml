@@ -5,6 +5,7 @@ name: Cek PR Cheip
 on:
   push:
     branches: [pr-cek]
+    paths: [tools/pr-cek.txt, .github/workflows/pr-cek.yml]
 
 permissions:
   contents: read

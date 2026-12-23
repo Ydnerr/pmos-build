@@ -28,7 +28,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD/os/devices/xiaomi-rolex/pkg:/pkg:ro" alpine:edge sh -euc '
             apk add -q alpine-sdk alsa-utils gst-plugins-base gst-plugins-good gstreamer-tools
-            cp -r /pkg /tmp/p; cd /tmp/p; abuild-keygen -a -n -q; cp ~/.abuild/*.pub /etc/apk/keys/; export REPODEST=/tmp/hasil
+            cp -r /pkg /tmp/p; cd /tmp/p; abuild-keygen -a -n -q; find /root -name "*.rsa.pub" -exec cp {} /etc/apk/keys/ \; ; export REPODEST=/tmp/hasil
             abuild -F -d checksum > /dev/null; abuild -F -d
             A=$(find /tmp/hasil -name "cheip-device-*.apk"); ls -l "$A"; tar tzvf "$A" 2>/dev/null | grep -v "/$"
             tar xzf "$A" -C / etc/alsa/conf.d/50-rolex.conf 2>/dev/null
