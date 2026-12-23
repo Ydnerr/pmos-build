@@ -31,6 +31,7 @@ mb() { echo "$1: $(($(stat -c %s $H/cheip-servo) / 1048576)) MB"; }
 {
 	echo "lama build: $((D / 60)) menit $((D % 60)) detik"
 	cp /w/target/release/cheip-servo $H/; mb "biner"
+	llvm-nm -nC --defined-only $H/cheip-servo | gzip > $H/simbol.gz # nama fungsi untuk alamat dari browser yang macet
 	strip $H/cheip-servo; mb "biner tanpa simbol"
 } | tee $H/hasil.txt
 # satu pengatur memori untuk semuanya, juga untuk Mesa (src/memory.rs): malloc kita harus kelihatan dari luar
