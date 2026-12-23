@@ -1,4 +1,4 @@
 # mode: shorts
 # kerja: perf
 # skala: 1
-shorts=https://m.youtube.com/shorts/ pelan cepat
+shorts=https://m.youtube.com/shorts/ pelan cepat panas
