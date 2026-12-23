@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 23:30:49 +0700
+Subject: [PATCH] paint: Tell script how far a finger went before it leaves
+
+While script works on a `touchmove`, the ones after it are not sent. When the
+finger left in the meantime, script got the `touchend` and never heard of the
+rest of the way. On a slow phone that is most of a quick swipe: YouTube's
+Shorts saw a finger that moved 30 pixels, and slid back.
+
+The last move that was held back is sent now before the `touchend`, as other
+browsers do.
+
+Made for Cheip OS.
+---
+ components/paint/touch.rs            | 22 +++++++++++++++++++++-
+ components/paint/webview_renderer.rs | 17 ++++++++++++++++-
+ 2 files changed, 37 insertions(+), 2 deletions(-)
+
+diff --git a/components/paint/touch.rs b/components/paint/touch.rs
+index 646c5b505..ccb8f0163 100644
+--- a/components/paint/touch.rs
++++ b/components/paint/touch.rs
+@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
+ use std::rc::Rc;
+ 
+ use embedder_traits::{
+-    InputEventId, PaintHitTestResult, Scroll, TouchEventType, TouchId, TouchPointerType,
++    InputEventId, PaintHitTestResult, Scroll, TouchEvent, TouchEventType, TouchId, TouchPointerType,
+ };
+ use euclid::{Point2D, Scale, Vector2D};
+ use log::{debug, error, warn};
+@@ -182,6 +182,8 @@ pub struct TouchSequenceInfo {
+     /// We use this to skip sending the event to the script thread,
+     /// to prevent overloading script.
+     touch_ids_in_move: FxHashSet<TouchId>,
++    /// The latest move that was not sent because of that.
++    skipped_move: Option<(TouchEvent, InputEventId)>,
+     /// Do not perform a click action.
+     ///
+     /// This happens when
+@@ -308,6 +310,7 @@ impl TouchHandler {
+             state: TouchSequenceState::Finished,
+             active_touch_points: vec![],
+             touch_ids_in_move: FxHashSet::default(),
++            skipped_move: None,
+             prevent_click: false,
+             prevent_move: TouchMoveAllowed::Pending,
+             pending_touch_move_actions: vec![],
+@@ -356,6 +359,22 @@ impl TouchHandler {
+             .is_some_and(|seq| seq.touch_ids_in_move.contains(&touch_id))
+     }
+ 
++    pub(crate) fn set_skipped_move(&mut self, skipped_move: Option<(TouchEvent, InputEventId)>) {
++        if let Some(sequence) = self.try_get_current_touch_sequence_mut() {
++            sequence.skipped_move = skipped_move;
++        }
++    }
++
++    /// The last thing that this finger did and that script does not know of.
++    pub(crate) fn take_skipped_move(
++        &mut self,
++        touch_id: TouchId,
++    ) -> Option<(TouchEvent, InputEventId)> {
++        self.try_get_current_touch_sequence_mut()?
++            .skipped_move
++            .take_if(|(event, _)| event.touch_id == touch_id)
++    }
++
+     pub(crate) fn prevent_click(&mut self, sequence_id: TouchSequenceId) {
+         if let Some(sequence) = self.touch_sequence_map.get_mut(&sequence_id) {
+             sequence.prevent_click = true;
+@@ -491,6 +510,7 @@ impl TouchHandler {
+                     state: Touching,
+                     active_touch_points,
+                     touch_ids_in_move: FxHashSet::default(),
++                    skipped_move: None,
+                     prevent_click: false,
+                     prevent_move: TouchMoveAllowed::Pending,
+                     pending_touch_move_actions: vec![],
+diff --git a/components/paint/webview_renderer.rs b/components/paint/webview_renderer.rs
+index 06d7cd174..4d6dd4651 100644
+--- a/components/paint/webview_renderer.rs
++++ b/components/paint/webview_renderer.rs
+@@ -597,10 +597,13 @@ impl WebViewRenderer {
+             MoveDispatch::WithinSlop => event.suppress_touchmove = true,
+             MoveDispatch::Dispatch => {},
+         }
+-        if !self.touch_handler.is_handling_touch_move_for_touch_id(
++        if self.touch_handler.is_handling_touch_move_for_touch_id(
+             self.touch_handler.current_sequence_id,
+             event.touch_id,
+         ) {
++            self.touch_handler.set_skipped_move(Some((event, id)));
++        } else {
++            self.touch_handler.set_skipped_move(None);
+             reached_constellation = self.send_touch_event(render_api, event, id);
+             if reached_constellation && event.is_cancelable() && !event.suppress_touchmove {
+                 self.touch_handler.set_handling_touch_move_for_touch_id(
+@@ -619,6 +622,18 @@ impl WebViewRenderer {
+         mut event: TouchEvent,
+         id: InputEventId,
+     ) -> bool {
++        // Script may still be busy with an earlier move. Without the rest of the way a quick swipe
++        // ended where it began, and pages took it for something else.
++        if let Some((mut skipped_move, id)) = self.touch_handler.take_skipped_move(event.touch_id) {
++            if self
++                .touch_handler
++                .move_allowed(self.touch_handler.current_sequence_id)
++            {
++                skipped_move.disable_cancelable();
++            }
++            self.send_touch_event(render_api, skipped_move, id);
++        }
++
+         let point = event
+             .point
+             .as_device_point(self.device_pixels_per_page_pixel());
