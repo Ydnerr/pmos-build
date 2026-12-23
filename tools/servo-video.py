@@ -6,8 +6,14 @@ mesin, foto = sys.argv[1:]
 V = '<video id=a src=/film.mp4 loop onclick=this.play() style="position:absolute;left:0;top:0;width:360px;height:612px;object-fit:cover"></video>'
 KEPALA = "<!doctype html><meta name=viewport content='width=device-width'><title>%s</title><style>body{margin:0;background:#000;color:#fff;font:15px sans-serif}</style>"
 h.HALAMAN["/sendiri"] = KEPALA % "Sendiri" + V
-h.HALAMAN["/shorts"] = KEPALA % "Shorts" + '<img src="' + h.BESAR + '" style="position:absolute;left:0;top:0;width:360px;height:612px;filter:brightness(.9)">' + V + \
-    '<div style="position:absolute;left:0;top:364px;width:360px;height:248px;filter:drop-shadow(0 1px 4px rgba(0,0,0,.3));pointer-events:none">' + "<p>Judul video yang panjang sekali #shorts</p>" * 4 + '</div><div style="position:absolute;top:0;left:0;right:0;height:80px;background:linear-gradient(#000,transparent);pointer-events:none">YouTube</div>'
+GAMBAR = '<img src="' + h.BESAR + '" style="position:absolute;left:0;top:0;width:360px;height:612px;filter:brightness(.9)">'
+TEKS = '<div style="position:absolute;left:0;top:364px;width:360px;height:248px;filter:%s;pointer-events:none">' + "<p>Judul video yang panjang sekali #shorts</p>" * 4 + "</div>"
+BAYANG = "drop-shadow(0 1px 4px rgba(0,0,0,.3))"
+h.HALAMAN["/teks"] = KEPALA % "Teks" + V + TEKS % "none"
+h.HALAMAN["/terang"] = KEPALA % "Terang" + GAMBAR + V
+h.HALAMAN["/bayang"] = KEPALA % "Bayang" + V + TEKS % BAYANG
+h.HALAMAN["/buram"] = KEPALA % "Buram" + V + TEKS % "blur(4px)"
+h.HALAMAN["/shorts"] = KEPALA % "Shorts" + GAMBAR + V + TEKS % BAYANG
 h.mulai()
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
 
@@ -22,7 +28,7 @@ def utas(pid):
     return j
 
 
-for nama in ("sendiri", "shorts"):
+for nama in ("sendiri", "teks", "terang", "bayang", "buram", "shorts"):
     p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/video-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": f"/tmp/video-{nama}", "CHEIP_SERVO_TEST": "1"})
     time.sleep(3)
     s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.2); isi = b""
@@ -41,6 +47,6 @@ for nama in ("sendiri", "shorts"):
     tanya({"frames": 1}, "frames"); lalu = utas(p.pid); t = time.time(); time.sleep(10)
     kini = utas(p.pid); t = time.time() - t; f = tanya({"frames": 1}, "frames")
     beda = {n: (d - lalu.get(n, 0)) / t * 100 for n, d in kini.items()}
-    print(f"{nama:8} {sum(beda.values()):4.0f}% satu inti: " + ", ".join(f"{n} {v:.0f}" for n, v in sorted(beda.items(), key=lambda x: -x[1]) if v >= 1) + f" | {f} | detik {tanya({'js': 'a.currentTime'}, 'js')}", flush=True)
+    print(f"{os.environ.get('force_gl_renderer', '-'):7} {nama:8} {sum(beda.values()):4.0f}% satu inti: " + ", ".join(f"{n} {v:.0f}" for n, v in sorted(beda.items(), key=lambda x: -x[1]) if v >= 1) + f" | {f} | detik {tanya({'js': 'a.currentTime'}, 'js')}", flush=True)
     tanya({"shot": f"{foto}/video-{nama}.png"}, "shot")
     os.killpg(p.pid, signal.SIGKILL); p.wait(); time.sleep(1)
