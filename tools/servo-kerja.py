@@ -2,7 +2,7 @@
 import glob, http.server, json, os, re, signal, socket, subprocess, sys, threading, time
 
 mesin, foto, *alamat = sys.argv[1:]
-CEPAT = 'cepat' in alamat; alamat = [a for a in alamat if '=' in a]
+CEPAT, PELAN = 'cepat' in alamat, 'pelan' in alamat; alamat = [a for a in alamat if '=' in a]
 JS = """(() => { const P = HTMLMediaElement.prototype; window.__t = {}; window.__g = [];
  const ukur = (n, f) => function (...a) { const t = performance.now(); try { return f.apply(this, a) } finally { const d = performance.now() - t, x = (__t[n] ??= [0, 0, 0]); x[0]++; x[1] += d; x[2] = Math.max(x[2], d) } };
  for (const n of ['load', 'play', 'pause']) P[n] = ukur(n, P[n]);
@@ -28,7 +28,23 @@ class Film(http.server.BaseHTTPRequestHandler):
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8123), Film).serve_forever, daemon=True).start()
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
-p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/kerja.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": "/tmp/shorts", "CHEIP_SERVO_TEST": "1", **({"GST_DEBUG": "GST_STATES:4,gst-play:6,playbin3:4,uridecodebin3:4,urisourcebin:4,decodebin3:4,multiqueue:3", "GST_DEBUG_NO_COLOR": "1"} if CEPAT else {})})
+p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/kerja.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": "/tmp/shorts", "CHEIP_SERVO_TEST": "1"})
+
+
+def pelankan():
+    """Tiap thread secepat satu inti Cortex-A53 (1/8 dari inti runner), semuanya bersama secepat empat. llvmpipe tidak: itu GPU-nya"""
+    G = "/sys/fs/cgroup/hp"; tulis = lambda f, i: open(f, "w").write(str(i)); punya = set()
+    os.makedirs(G, exist_ok=True); tulis(f"{G}/cgroup.type", "threaded"); tulis("/sys/fs/cgroup/cgroup.subtree_control", "+cpu"); tulis(f"{G}/cgroup.subtree_control", "+cpu"); tulis(f"{G}/cpu.max", "5000 10000")
+    while p.poll() is None:
+        for t in set(os.listdir(f"/proc/{p.pid}/task")) - punya:
+            try:
+                if open(f"/proc/{p.pid}/task/{t}/comm").read().startswith("llvmpipe"): punya.add(t); continue
+                os.makedirs(f"{G}/{t}", exist_ok=True); tulis(f"{G}/{t}/cgroup.type", "threaded"); tulis(f"{G}/{t}/cpu.max", "1250 10000"); tulis(f"{G}/{t}/cgroup.threads", t); punya.add(t)
+            except OSError as e: print("pelan:", t, e, flush=True) if "No such" not in str(e) else None
+        time.sleep(0.02)
+
+
+if PELAN: threading.Thread(target=pelankan, daemon=True).start()
 time.sleep(3); s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.3); sisa = [b""]
 kirim = lambda m: s.sendall(json.dumps(m).encode() + b"\n")
 
@@ -62,7 +78,7 @@ def beda(a, b, bagi, judul):
 
 
 for a in alamat:
-    kirim({"go": a.split("=", 1)[1]}); time.sleep(12); js(JS)
+    kirim({"go": a.split("=", 1)[1]}); time.sleep(60 if PELAN else 12); js(JS)
     for _ in range(3):
         x = js("(() => { const d = document.querySelector('dialog[open], dialog.modern-dialog'); if (!d) return ''; const b = [...d.querySelectorAll('button')].filter(b => b.getBoundingClientRect().width).map(b => [b.getAttribute('aria-label'), ...['x','y','width','height'].map(k => Math.round(b.getBoundingClientRect()[k]))]); return JSON.stringify(b) })()")
         print("dialog:", x)
@@ -74,7 +90,7 @@ for a in alamat:
     js("""(() => { window.__r = []; const c = () => document.querySelector('#carousel-items'); let t0 = 0, hidup = 0;
       const cat = n => { if (t0) __r[__r.length - 1].push(Math.round(performance.now() - t0) + n) };
       addEventListener('touchstart', () => { t0 = 0 }, true);
-      addEventListener('touchend', () => { t0 = performance.now(); __r.push([]); const f = () => { if (!t0 || performance.now() - t0 > 2500) return; cat(':' + Math.round(c()?.getBoundingClientRect().top ?? 0)); requestAnimationFrame(f) }; requestAnimationFrame(f) }, true);
+      addEventListener('touchend', () => { t0 = performance.now(); __r.push([]); const f = () => { if (!t0 || performance.now() - t0 > 7000) return; cat(':' + Math.round(c()?.getBoundingClientRect().top ?? 0)); requestAnimationFrame(f) }; requestAnimationFrame(f) }, true);
       for (const e of ['transitionstart', 'transitionend', 'transitioncancel', 'loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'waiting', 'play', 'playing', 'pause']) addEventListener(e, x => { if (x.target === c() || e[0] != 't') cat('=' + e) }, true); return 'ok' })()""")
     for i in range(8):
         y = 470; jari("down", 180, y)
@@ -83,9 +99,9 @@ for a in alamat:
         if i in (3, 5, 7):  # layar weston sendiri, juga waktu skripnya sibuk
             for n in range(5): subprocess.run(["weston-screenshooter"], cwd=foto); os.rename(max(glob.glob(f"{foto}/wayland-screenshot-*"), key=os.path.getmtime), f"{foto}/geser{i}-{n}-{(time.time() - t0) * 1000:.0f}ms.png")
         else:
-            time.sleep(0.35); f = tanya({"frames": 1}, "frames"); print(f"  gambar dalam 350 ms: {f['count']}, jeda terpanjang {f['longest_ms']} ms", flush=True)
-        time.sleep(max(0, 3.2 - time.time() + t0))
+            time.sleep(1.2 if PELAN else 0.35); f = tanya({"frames": 1}, "frames"); print(f"  gambar sesudah jari lepas: {f['count']}, jeda terpanjang {f['longest_ms']} ms", flush=True)
+        time.sleep(max(0, (8 if PELAN else 3.2) - time.time() + t0))
         r = json.loads(js("JSON.stringify(__r.splice(0))") or "[]")
-        for x in r: print("  garis waktu:", " ".join(x)[:1500], flush=True)
+        for x in r: print("  garis waktu:", " ".join(x)[:4000], flush=True)
     tanya({"shot": f"{foto}/kerja.png"}, "shot")
 os.killpg(p.pid, signal.SIGKILL)

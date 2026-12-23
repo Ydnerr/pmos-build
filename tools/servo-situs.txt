@@ -1,1 +1,4 @@
-# mode: laci
+# mode: shorts
+# kerja: garis
+# skala: 1
+shorts=https://m.youtube.com/shorts/ pelan cepat
