@@ -11,6 +11,12 @@ UKUR = """(() => { const h = []; const jalan = (e, j) => { let i = 0; for (const
   if (a.localName !== 'svg') jalan(a, p); } }; jalan(document.body, ''); return JSON.stringify([innerWidth, document.documentElement.scrollHeight, h]) })()""" % json.dumps(GAYA)
 
 
+TITIK = """(() => { scrollTo(0, 700); const g = e => { const s = getComputedStyle(e), b = getComputedStyle(e, '::before'), a = getComputedStyle(e, '::after'); const r = e.getBoundingClientRect();
+  const d = (s, t) => ['backgroundColor','backgroundImage','maskImage','opacity','mixBlendMode','filter','backdropFilter'].map(k => s[k] && !['none','normal','1','rgba(0, 0, 0, 0)','auto',''].includes(s[k]) ? t + k + '=' + String(s[k]).slice(0, 260) : '').filter(Boolean).join('; ');
+  return e.localName + '.' + (e.getAttribute('class') || '').slice(0, 80) + ' ' + [r.x, r.y, r.width, r.height].map(Math.round) + ' ' + d(s, '') + (b.content !== 'none' ? ' ::before ' + b.content + ' ' + b.width + 'x' + b.height + ' ' + d(b, '') : '') + (a.content !== 'none' ? ' ::after ' + a.content + ' ' + a.width + 'x' + a.height + ' ' + d(a, '') : '') + (e.localName === 'canvas' ? ' kanvas ' + e.width + 'x' + e.height : ''); };
+  return document.elementsFromPoint(180, 300).map(g).join('\\n') + '\\n-- gambar\\n' + [...document.querySelectorAll('img,video,canvas,picture')].filter(e => e.getBoundingClientRect().width).map(e => { const j = []; for (let a = e, i = 0; a && i < 6; a = a.parentElement, i++) { const s = getComputedStyle(a), r = a.getBoundingClientRect(); j.push(a.localName + '.' + (a.getAttribute('class') || '').slice(0, 60) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' ' + ['display','position','width','height','maxWidth','aspectRatio','objectFit','gridTemplateColumns','inset','minWidth'].map(k => k + ':' + s[k]).join(' ')) } return (e.currentSrc || e.src || '').slice(0, 110) + ' asli ' + (e.naturalWidth || e.videoWidth || e.width) + 'x' + (e.naturalHeight || e.videoHeight || e.height) + ' attr ' + e.getAttribute('width') + 'x' + e.getAttribute('height') + ' style ' + e.getAttribute('style') + '\\n     ' + j.join('\\n     ') }).join('\\n') })()"""
+
+
 def servo(nama, url):
     sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
     p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/tata-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": "/tmp/tata", "CHEIP_SERVO_TEST": "1"})
@@ -26,7 +32,7 @@ def servo(nama, url):
             for x in map(json.loads, b):
                 if kunci in x: return x[kunci]
     s.sendall(json.dumps({"go": url}).encode() + b"\n"); time.sleep(12)
-    hasil = json.loads(tanya({"js": UKUR}, "js"))
+    hasil = json.loads(tanya({"js": UKUR}, "js")); print("-- titik Servo\n" + str(tanya({"js": TITIK}, "js")), flush=True)
     for i in range(6):
         tanya({"js": f"scrollTo(0, {i * 612})"}, "js"); time.sleep(1.5)
         tanya({"shot": f"{foto}/{nama}-servo-{i}.png"}, "shot")
@@ -49,7 +55,7 @@ def chrome(nama, url):
     cdp("Emulation.setDeviceMetricsOverride", width=360, height=612, deviceScaleFactor=2, mobile=True)
     cdp("Emulation.setTouchEmulationEnabled", enabled=True); cdp("Emulation.setUserAgentOverride", userAgent=UA)
     cdp("Page.enable"); cdp("Page.navigate", url=url); time.sleep(12)
-    hasil = json.loads(cdp("Runtime.evaluate", expression=UKUR)["result"]["value"])
+    hasil = json.loads(cdp("Runtime.evaluate", expression=UKUR)["result"]["value"]); print("-- titik Chrome\n" + str(cdp("Runtime.evaluate", expression=TITIK)["result"].get("value")), flush=True)
     for i in range(6):
         cdp("Runtime.evaluate", expression=f"scrollTo(0, {i * 612})"); time.sleep(1.5)
         open(f"{foto}/{nama}-chrome-{i}.png", "wb").write(base64.b64decode(cdp("Page.captureScreenshot", format="png")["data"]))
@@ -65,7 +71,7 @@ for a in alamat:
     beda = lambda p, i: p in S and p in C and abs(S[p][i] - C[p][i]) > 6
     n = 0
     for p, e in S.items():
-        if p not in C or n > 45: continue
+        if p not in C or n > 60 or 'LinkText' in e[1] or e[4] == 0: continue
         induk, anak = p.rsplit(">", 1)[0], [q for q in S if q.startswith(p + ">")]
         # lebar: yang paling luar; tinggi: yang paling dalam
         apa = ("lebar " if beda(p, 4) and not beda(induk, 4) else "") + ("tinggi " if beda(p, 5) and not any(beda(q, 5) for q in anak) else "")
