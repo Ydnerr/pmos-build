@@ -1,2 +1,3 @@
-# mode: tata
-github-depan=https://github.com/
+# mode: chromium
+github=https://github.com/
+wiki=https://id.m.wikipedia.org/wiki/Indonesia
