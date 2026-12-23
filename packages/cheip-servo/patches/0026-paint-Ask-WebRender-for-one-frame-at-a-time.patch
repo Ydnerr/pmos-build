@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:49:45 +0700
+Subject: [PATCH] paint: Ask WebRender for one frame at a time
+
+WebRender draws every frame that is built, also one that was replaced before it
+was shown, as others build on what it leaves in the texture cache. When a page
+asked for frames faster than they could be drawn, each paint had more of them to
+draw than the last: a video over a picture with a filter and below a text with a
+shadow took two and a half seconds for one frame, where a single one takes 60 ms.
+
+Hold back what script asks for until the last frame has been painted.
+---
+ components/paint/paint.rs   | 19 ++++++++++---------
+ components/paint/painter.rs | 24 ++++++++++++++++++++++--
+ 2 files changed, 32 insertions(+), 11 deletions(-)
+
+diff --git a/components/paint/paint.rs b/components/paint/paint.rs
+index d8c298c7c..ef8df48e9 100644
+--- a/components/paint/paint.rs
++++ b/components/paint/paint.rs
+@@ -765,9 +765,10 @@ impl Paint {
+     #[servo_tracing::instrument(skip_all)]
+     pub fn handle_messages(&self, mut messages: Vec<PaintMessage>) {
+         // Pull out the `NewWebRenderFrameReady` messages from the list of messages and handle them
+-        // at the end of this function. This prevents overdraw when more than a single message of
+-        // this type of received. In addition, if any of these frames need a repaint, that reflected
+-        // when calling `handle_new_webrender_frame_ready`.
++        // together. This prevents overdraw when more than a single message of this type of
++        // received. In addition, if any of these frames need a repaint, that reflected when calling
++        // `handle_new_webrender_frame_ready`. This goes first, as no other frame is asked for while
++        // there is one to paint.
+         let mut saw_webrender_frame_ready_for_painter = HashMap::new();
+         messages.retain(|message| match message {
+             PaintMessage::NewWebRenderFrameReady(painter_id, _document_id, need_repaint) => {
+@@ -783,18 +784,18 @@ impl Paint {
+             _ => true,
+         });
+ 
++        for (painter_id, repaint_needed) in saw_webrender_frame_ready_for_painter.iter() {
++            if let Some(painter) = self.maybe_painter(*painter_id) {
++                painter.handle_new_webrender_frame_ready(*repaint_needed);
++            }
++        }
++
+         for message in messages {
+             self.handle_browser_message(message);
+             if self.shutdown_state() == ShutdownState::FinishedShuttingDown {
+                 return;
+             }
+         }
+-
+-        for (painter_id, repaint_needed) in saw_webrender_frame_ready_for_painter.iter() {
+-            if let Some(painter) = self.maybe_painter(*painter_id) {
+-                painter.handle_new_webrender_frame_ready(*repaint_needed);
+-            }
+-        }
+     }
+ 
+     #[servo_tracing::instrument(skip_all)]
+diff --git a/components/paint/painter.rs b/components/paint/painter.rs
+index 891fa91a5..c71129d77 100644
+--- a/components/paint/painter.rs
++++ b/components/paint/painter.rs
+@@ -337,6 +337,10 @@ impl Painter {
+             dynamic_properties_updated,
+             scroll_offset_updates,
+         );
++
++        if self.frame_delayer.pending_frame {
++            self.generate_frame_for_script();
++        }
+     }
+ 
+     #[track_caller]
+@@ -456,6 +460,9 @@ impl Painter {
+ 
+         self.screenshot_taker.maybe_take_screenshots(self);
+         self.send_pending_paint_metrics_messages_after_composite();
++        if self.frame_delayer.pending_frame {
++            self.generate_frame_for_script();
++        }
+     }
+ 
+     fn clear_background(&self) {
+@@ -1123,10 +1130,23 @@ impl Painter {
+         self.send_transaction(transaction);
+     }
+ 
++    /// Whether the frame that script wants can be asked for. WebRender draws every frame, also
++    /// those that nobody gets to see. When they come faster than they can be drawn there are more
++    /// of them each time, and in the end nothing is shown any more. So the next one waits until
++    /// this one has been painted.
++    fn can_generate_frame_for_script(&self) -> bool {
++        self.frame_delayer.needs_new_frame() &&
++            self.pending_frames.get() == 0 &&
++            !self
++                .needs_repaint
++                .get()
++                .contains(RepaintReason::NewWebRenderFrame)
++    }
++
+     pub(crate) fn generate_frame_for_script(&mut self) {
+         self.frame_delayer.set_pending_frame(true);
+ 
+-        if !self.frame_delayer.needs_new_frame() {
++        if !self.can_generate_frame_for_script() {
+             return;
+         }
+ 
+@@ -1207,7 +1227,7 @@ impl Painter {
+             }
+         }
+ 
+-        if self.frame_delayer.needs_new_frame() {
++        if self.can_generate_frame_for_script() {
+             self.frame_delayer.set_pending_frame(false);
+             self.generate_frame(&mut txn, RenderReasons::SCENE);
+             let waiting_pipelines = self.frame_delayer.take_waiting_pipelines();

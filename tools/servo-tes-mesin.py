@@ -178,7 +178,7 @@ m.sampai(title="Wadah")
 m.foto("wadah")
 ukuran = "[a, b].map(e => e.getBoundingClientRect().width).join()"
 kecil = m.js(ukuran)
-besar = m.js(f"wadah.style.width = '300px', {ukuran}")
+besar = m.js(f"(wadah.style.width = '300px', {ukuran})")
 cek("isi sebuah wadah ikut ukurannya", (kecil, besar) == ("100,77", "150,99"), (kecil, besar))
 warna = m.js("getComputedStyle(d).fill + getComputedStyle(c).stopColor")
 cek("warna SVG dari var()", warna == "rgb(0, 160, 0)" * 2, warna)
