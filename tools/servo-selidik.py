@@ -109,9 +109,10 @@ def coba(nama, url, jalan):
         galat = []
     sudah = set()
     for g in galat:
-        print(f"## GALAT {g['pesan']}\n{g['jejak'][:1800]}")
-        for tempat in re.findall(r"(https?://[^\s]+?\.js[^\s:]*):(\d+):(\d+)", g["jejak"])[:14]:
-            if tempat not in sudah and "react-dom" not in tempat[0]:
+        print(f"## GALAT {g['pesan']}\n{g['jejak'][:900]}\n{g.get('sekitar', '')}")
+        semua = re.findall(r"(https?://[^\s]+?\.js[^\s:]*):(\d+):(\d+)", g["jejak"])
+        for tempat in semua[:4] + [t for t in semua if "react-dom" not in t[0]][:12]:
+            if tempat not in sudah:
                 sudah.add(tempat)
                 print(f"-- {tempat[0].rsplit('/', 1)[-1]}:{tempat[1]}:{tempat[2]}\n{kode(tempat[0], int(tempat[1]), int(tempat[2]))}")
     sys.stdout.flush()

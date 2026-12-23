@@ -34,7 +34,21 @@
     window.addEventListener(n, e => { catat('kejadian ' + n + ' ' + (e.target && (e.target.localName || e.target.nodeName) || 'window')); }, true);
   // galat yang tidak ditangkap, dengan jejak lengkapnya: servo-selidik.py mencetak kode di sekitarnya
   window.__galat = [];
-  window.addEventListener('error', e => { if (e.error && window.__galat.length < 5) window.__galat.push({ pesan: String(e.error).slice(0, 200), jejak: e.error.stack || '' }); }, true);
+  // yang disisipkan ke halaman: React yang berputar-putar memasang elemen yang sama berulang kali
+  const sebut = (n) => n && n.nodeType === 1 ? n.localName + (n.id ? '#' + n.id : '') + '.' + String(n.getAttribute('class') || '').split(' ').slice(0, 3).join('.') : n ? '"' + String(n.textContent).slice(0, 30) + '"' : 'null';
+  const pasang = [], kali = {};
+  for (const n of ['insertBefore', 'appendChild', 'removeChild']) {
+    const asli = Node.prototype[n];
+    Node.prototype[n] = function (...a) {
+      if (this.isConnected) {
+        const s = `${n === 'removeChild' ? 'cabut' : 'pasang'} ${sebut(a[0])} di ${sebut(this)}`;
+        kali[s] = (kali[s] || 0) + 1; pasang.push(s); if (pasang.length > 40) pasang.shift();
+      }
+      return asli.apply(this, a);
+    };
+  }
+  const sekitar = () => 'terakhir: ' + pasang.slice(-24).join('\n   ') + '\npaling sering: ' + Object.entries(kali).sort((x, y) => y[1] - x[1]).slice(0, 14).map(([s, j]) => `${j}x ${s}`).join('\n   ');
+  window.addEventListener('error', e => { if (e.error && window.__galat.length < 5) window.__galat.push({ pesan: String(e.error).slice(0, 200), jejak: e.error.stack || '', sekitar: sekitar() }); }, true);
   window.addEventListener('unhandledrejection', e => { if (e.reason && window.__galat.length < 5) window.__galat.push({ pesan: 'janji: ' + String(e.reason).slice(0, 200), jejak: e.reason.stack || '' }); });
   const c = console.error;
   console.error = function (...a) {
