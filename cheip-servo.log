@@ -1,0 +1,52 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.2
+Servo is up, 117 MB, its own 22 MB (highest 122 MB)
+console Log: Gagal menambahkan portlet: p-tb tidak ditemukan.
+console Log: Pelajari lebih lanjut bagaimana kami membangun situs seluler @ https://www.mediawiki.org/wiki/Special:MyLanguage/Extension:MobileFrontend
+[2026-12-23T08:09:41Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtag/js?id=UA-9801603-6", token: None })
+[2026-12-23T08:09:41Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-WVBRGHV", token: None })
+console Warn: No valid entry type provided to observe().
+console Log: [Skipper] Registering service worker
+console Log: [Skipper] webp is supported
+console Log: Error in API: URL - Unknown, Status - No status available, Response - No response text available
+console Warn: Branch initialization error: (new Error("Error in API: URL - Unknown, Status - No status available, Response - No response text available", "https://lf-web-assets.tokopedia-static.net/obj/tokopedia-web-sg/branch.js", 66))
+[2026-12-23T08:09:42Z ERROR script::dom::workers::workerglobalscope] error loading script blob:https://www.tokopedia.com/bba8702e-2537-4985-a58b-6d25449b5b32 (Blob URL store error: InvalidFileID)
+console Error: NotificationWidget-Log-storepopup:: (new TypeError("can't access property \"apply\", f[e] is undefined", "https://lf-web-assets.tokopedia-static.net/obj/tokopedia-web-sg/phoenix/chunk.homepage-notification-widgets.0cfa817358351a3a.esm.js", 1)) {}
+console Error: NotificationWidget-Log-storepopup:: (new TypeError("can't access property \"apply\", f[e] is undefined", "https://lf-web-assets.tokopedia-static.net/obj/tokopedia-web-sg/phoenix/chunk.homepage-notification-widgets.0cfa817358351a3a.esm.js", 1)) {}
+console Warn: No valid entry type provided to observe().
+console Warn: No valid entry type provided to observe().
+console Warn: No valid entry type provided to observe().
+[2026-12-23T08:09:49Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-PT7PC4", token: None })
+[2026-12-23T08:09:49Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://securepubads.g.doubleclick.net/tag/js/gpt.js", token: None })
+[2026-12-23T08:09:49Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://connect.facebook.net/en_US/fbevents.js", token: None })
+console Log: Oval Custom Tracker is ready
+[2026-12-23T08:09:50Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-P762LC7P", token: None })
+console Error: Error at :0:0 Script error.
+console Error: Error at https://www.kompas.com/:7023:1 redeclaration of non-configurable global property timeAgo
+console Log: start_cookie-consent 2026-12-23T08:09:50
+console Log: start_tnc-consent 2026-12-23T08:09:50
+console Log: start_age-consent 2026-12-23T08:09:50
+console Error: Unhandled promise rejection: (new FirebaseError("Messaging: This browser doesn't support the API's required to use the Firebase SDK. (messaging/unsupported-browser).", "https://asset.kompas.com/kgnotif/2024/11/06/kompascom.js", 2))
+console Error: Unhandled promise rejection: SyntaxError: '.sectionBox:not([class*="--line"):not(:has(.wMoney))' is an invalid selector {}
+[2026-12-23T08:09:50Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-PT7PC4", token: None })
+[2026-12-23T08:09:50Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://securepubads.g.doubleclick.net/tag/js/gpt.js", token: None })
+console Error: Error at https://www.kompas.com/:7075:153 timeAgo.format is not a function
+[2026-12-23T08:09:51Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-PT7PC4", token: None })
+[2026-12-23T08:09:51Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://securepubads.g.doubleclick.net/tag/js/gpt.js", token: None })
+console Warn: [GSI_LOGGER]: Failed to render button because there is no parent or options set.
+console Warn: [GSI_LOGGER]: Your client application uses one of the Google One Tap prompt UI status methods that may stop functioning when FedCM becomes mandatory. Refer to the migration guide to update your code accordingly and opt-in to FedCM to test your changes. Learn more: https://developers.google.com/ident
+console Warn: [GSI_LOGGER]: Failed to load Google logo gradient. Add "data:" to your Content Security Policy (CSP) img-src directive to allow data:image URIs.
+console Warn: [GSI_LOGGER]: Failed to load Google logo gradient. Add "data:" to your Content Security Policy (CSP) img-src directive to allow data:image URIs.
+console Log: e id failure for https://match.adsrvr.org/track/rid?ttd_pid=xuz42kb&fmt=json {"u":"https://match.adsrvr.org/track/rid?ttd_pid=xuz42kb&fmt=json","n":"_jxtdid","njxc":"tdid","f":"TDID","t":"ttd"}
+console Log: {"resp": undefined, "status": 0, "statusText": ""}
+console Error: Unhandled promise rejection: (new TypeError("can't access property \"usermail\", _0x160dbe[_0x2bf4e3(...)] is undefined", "https://asset.kompas.com/data/2025/sso/extender.min.js?v=113", 1))
+console Error: Unhandled promise rejection: (new ReferenceError("fallbackTech_ is not defined", "https://asset.kgnow.com/2026/02/24/js/jxvideo.3.1.2.min.js", 1))
+console Error: (new TypeError("can't access property \"addEventListener\", document[_0x3a0e7(...)](...)[i] is undefined", "https://cdn.oval.id/tracker/p/kompas/oval_web_analytics_latest.js", 1))
+console Log: Ignoring gdpr param, it should be 1 or 0
+console Log: Ignoring gdpr_consent param, it should be a non empty value
+console Log: Invoking image pixel user sync for bidder: "rubicon"
+console Log: Invoking image pixel user sync for bidder: "unruly"
+console Log: Invoking iframe pixel user sync for bidder: "ix"
+console Log: Invoking iframe pixel user sync for bidder: "openx"
+console Log: Invoking iframe pixel user sync for bidder: "pubmatic"
+console Log: Invoking image pixel user sync for bidder: "smartadserver"

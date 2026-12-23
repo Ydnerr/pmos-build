@@ -1,0 +1,38 @@
+ok     the browser opens (0.1 s to its first picture)
+ok     the tab of last time
+ok     it is in the shell's sandbox
+ok     a tap on a link
+ok     back
+ok     the address field opens
+ok     an address typed in the shell
+ok     a new tab is the shell's start page
+ok     the tabs are cards with a picture of the page (240 wide)
+ok     a closed tab goes back to the one before
+ok     the menu
+ok     a tap beside the menu closes it
+ok     a site without its scripts: "Skrip jalan" then "Tanpa skrip"
+ok     and with them again
+ok     a chat field brings it up too: "halo duni"
+ok     a field brings up the keyboard
+ok     typing with the shell's keyboard: "halo duni"
+ok     a list of the page
+ok     the choice reaches the page: "Tiga"
+ok     a question of the page
+ok     one with a field
+ok     the answers reach the page: "true|X"
+ok     scrolling, and it glides on after the finger: 406 then 848
+       while it scrolls: {"count":37,"longest_ms":132.6,"paint_ms":3.2,"rate":11.1,"show_ms":3.2,"work_ms":16.8}
+ok     a field at the bottom stays in sight over the keyboard
+ok     a held word is selected, and more: "cukup panjang supaya berpindah baris"
+ok     copied to the shell's clipboard
+ok     the whole screen for a page: 640 points
+ok     back leaves it
+ok     in the background it is stopped: Some('T')
+ok     back in 89 ms with the page as it was
+ok     an address from another app, in a tab of its own
+ok     closed in 0.0 s
+ok     open again (0.1 s): the tabs and the cookies are there: "kue=enak"
+ok     words go to the search engine that was chosen: "https://www.google.com/search?q=nasi%20goreng"
+ok     WebKit again, from the options: "webkit"
+1977 pictures of the shell drawn
+all is well

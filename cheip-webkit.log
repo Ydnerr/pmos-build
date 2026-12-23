@@ -1,0 +1,9 @@
+wayland: apps connect to wayland-1
+wayland: Cheip OS' own data is hidden from Store apps, hidden from the browser
+dbus-daemon[96]: [session uid=10000 pid=96 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.2' (uid=10000 pid=136 comm="/usr/bin/python3 /usr/bin/cheip-web" label="unconfined")
+dbus-daemon[96]: [session uid=10000 pid=96 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[155]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=10000 pid=158 comm="/usr/bin/xdg-dbus-proxy --args=29" label="unconfined")
+dbus-daemon[155]: Successfully activated service 'org.a11y.atspi.Registry'
+recents: picture of browser 720x1280, lit 99%
+kill: can't kill pid 134: No such process
+recents: picture of browser 720x1280, lit 100%

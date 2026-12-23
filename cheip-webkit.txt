@@ -1,0 +1,14 @@
+ok     WebKit: the browser opens (0.5 s to its first picture)
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+ok     the tab of last time
+ok     the address field opens
+ok     an address typed in the shell
+ok     back
+ok     a new tab is the shell's start page
+ok     the tabs are cards with a picture of the page (240 wide)
+ok     a closed tab goes back to the one before
+ok     a field brings up the keyboard
+ok     home is the start page
+ok     Servo from the options: "servo"
+ok     and it opens (0.1 s)
+all is well
