@@ -1,0 +1,45 @@
+name: Cek setup Android
+
+# Sekali pakai: "cheip-helper android setup" dari Cheip dan dari branch android-setup-once, dengan
+# Waydroid asli di mesin arm64. Yang diukur: berapa MB diunduh, dan image mana yang dipakai.
+on:
+  push:
+    branches: [cek-android]
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {repo: cheipstudio-cmyk/cheip-os, ref: main}
+          - {repo: Ydnerr/cheip-os, ref: android-setup-once}
+    name: ${{ matrix.ref }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+      - run: |
+          curl -fsSL https://repo.waydro.id | sudo bash > /dev/null
+          sudo apt-get install -y -qq waydroid unzip iw "linux-modules-extra-$(uname -r)" > /dev/null || sudo apt-get install -y -qq waydroid unzip iw > /dev/null
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder || echo "tanpa binder"
+          for a in arm arm64; do curl -fsS https://ota.waydro.id/system/lineage/waydroid_$a/VANILLA.json | python3 -c 'import json,sys; r=json.load(sys.stdin)["response"]; print(len(r), "image,", "pertama", r[0]["filename"], r[0]["size"]//2**20, "MB, terakhir", r[-1]["filename"])'; done
+          masuk() { awk '/eth|en/ { s += $2 } END { print int(s / 1048576) }' /proc/net/dev; }
+          a=$(masuk); df -h / | tail -1
+          sudo sh system/cheip-helper android setup
+          for i in $(seq 1 140); do sudo grep -q cheip-exit /run/cheip-android-setup.log && break; sleep 10; done
+          echo "DIUNDUH $(( $(masuk) - a )) MB"
+          sudo grep -v "^\[Downloading\]" /run/cheip-android-setup.log | tail -20 | cut -c1-200
+          sudo grep "images_path\|^arch\|vendor_type\|system_ota" /var/lib/waydroid/waydroid.cfg
+          sudo ls -l /etc/waydroid-extra/images /var/lib/waydroid/images || true
+      - name: Tanpa internet, setup bilang gagal
+        run: |
+          sudo rm -rf /run/cheip-android-setup.* /var/lib/waydroid/cache_http /var/lib/waydroid/images
+          echo "127.0.0.1 ota.waydro.id" | sudo tee -a /etc/hosts > /dev/null
+          sudo sh system/cheip-helper android setup; sleep 8; echo "log: $(sudo cat /run/cheip-android-setup.log | tr '\n' '|')"
