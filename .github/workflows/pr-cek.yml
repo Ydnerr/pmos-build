@@ -63,9 +63,35 @@ jobs:
             CHEIP_ONLY=$f CHEIP_W=1280 CHEIP_H=720 target/debug/cheip-screens ../miring > /dev/null
           done
           ls ../tegak ../miring
+      # sekali pakai: quick settings dengan semua tile terbuka, sesudah dan sebelum perubahannya
+      - name: Foto semua tile
+        if: matrix.cabang == 'quick-settings-handle'
+        working-directory: shell
+        run: |
+          python3 - <<'PY'
+          p = "src/bin/screens.rs"; s = open(p).read(); a = '        ctx.shot("chrome-shade");\n'
+          assert s.count(a) == 1
+          s = s.replace(a, a + """        {
+            use slint::platform::{PointerEventButton, WindowEvent};
+            let position = slint::LogicalPosition::new(180.0, 152.0);
+            ui.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+            ui.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+            ctx.advance(1500);
+            ctx.shot("chrome-shade-open");
+          }
+          """)
+          open(p, "w").write(s)
+          PY
+          foto() { cargo build --no-default-features --features screens --bin cheip-screens 2>&1 | tail -n 2; CHEIP_CHROME=1 target/debug/cheip-screens ../$1 > /dev/null; }
+          foto sesudah
+          git fetch -q --deepen=1 origin && git checkout -q HEAD~1 -- ui/screens.slint
+          foto sebelum
+          ls ../sesudah ../sebelum
       - uses: actions/upload-artifact@v4
         with:
           name: foto-${{ matrix.cabang }}
           path: |
             tegak
             miring
+            sesudah
+            sebelum
