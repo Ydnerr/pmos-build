@@ -15,12 +15,12 @@ as one: without a backend it has no media.
 
 Made for Cheip OS.
 ---
- components/media/servo-media/lib.rs        | 27 ++++++++++++++++++----
+ components/media/servo-media/lib.rs        | 29 +++++++++++++++++-----
  components/script/dom/document/document.rs | 10 +++++---
- 2 files changed, 29 insertions(+), 8 deletions(-)
+ 2 files changed, 30 insertions(+), 9 deletions(-)
 
 diff --git a/components/media/servo-media/lib.rs b/components/media/servo-media/lib.rs
-index b0833ada8..a0d695cf7 100644
+index b0833ada8..e723ae4c0 100644
 --- a/components/media/servo-media/lib.rs
 +++ b/components/media/servo-media/lib.rs
 @@ -10,7 +10,6 @@ pub extern crate servo_media_webrtc as webrtc;
@@ -45,10 +45,11 @@ index b0833ada8..a0d695cf7 100644
  }
  
  impl ServoMedia {
+-    pub fn init<B: BackendInit>() {
+-        thread::spawn(|| INSTANCE.get_or_init(|| Arc::new(ServoMedia(B::init()))));
 +    /// Say which backend to use. It is not started before something needs it: loading a
 +    /// media framework takes time and memory, and most pages play nothing.
-     pub fn init<B: BackendInit>() {
--        thread::spawn(|| INSTANCE.get_or_init(|| Arc::new(ServoMedia(B::init()))));
++    pub fn init<B: BackendInit + 'static>() {
 +        Self::init_with_backend(B::init);
      }
  

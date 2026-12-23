@@ -50,11 +50,11 @@
       this.play();
     }
     finish() {
-      const { endTime, fill } = this.effect.getComputedTiming();
+      const { endTime, fill, pseudoElement } = this.effect.getComputedTiming();
       this.#settle.resolve(this);
       this.#tell("finished", endTime, "finish");
       // most scripts now set the last styles themselves, and cancel
-      if (fill === "forwards" || fill === "both") setTimeout(() => this.playState === "finished" && this.commitStyles());
+      if (/forwards|both/.test(fill) && !pseudoElement) setTimeout(() => this.playState === "finished" && this.commitStyles());
     }
     commitStyles() {
       const { style } = this.effect.target;
@@ -75,7 +75,6 @@
   }
 
   add(window, {
-    Animation,
     ontouchstart: null, // how scripts find out about a touch screen
     requestIdleCallback: (work) => setTimeout(() => work({ didTimeout: false, timeRemaining: () => 30 }), 1),
     cancelIdleCallback: (id) => clearTimeout(id),
