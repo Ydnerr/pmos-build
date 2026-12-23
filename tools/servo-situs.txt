@@ -1,2 +1,1 @@
-# mode: tata
-github-depan=https://github.com/
+# mode: wadah
