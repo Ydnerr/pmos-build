@@ -9,11 +9,12 @@ HEMAT = ["--enable-low-end-device-mode", "--renderer-process-limit=1", "--disabl
 for gaya, tambah in (("chromium", []), ("hemat", HEMAT)):
     for a in alamat:
         nama, url = a.split("=", 1)
-        p = subprocess.Popen(["chromium", "--no-sandbox", "--ozone-platform=wayland", "--use-gl=angle", "--use-angle=gles", "--ignore-gpu-blocklist", "--no-first-run", "--remote-debugging-port=9222", "--remote-allow-origins=*",
+        p = subprocess.Popen(["chromium", "--no-sandbox", "--ozone-platform=wayland", "--no-first-run", "--remote-debugging-port=9222", "--remote-allow-origins=*",
                               f"--user-agent={UA}", "--window-size=360,612", f"--user-data-dir=/tmp/chr-{gaya}-{nama}", *tambah, "about:blank"], start_new_session=True, stdout=open(f"{foto}/{gaya}-{nama}.log", "w"), stderr=subprocess.STDOUT)
         for _ in range(80):
             try: tab = [t for t in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json")) if t["type"] == "page"][0]; break
             except Exception: time.sleep(0.5)
+        else: print(gaya, nama, "tidak mau jalan", p.poll(), open(f"{foto}/{gaya}-{nama}.log").read()[-900:], flush=True); os.killpg(p.pid, signal.SIGKILL); continue
         w, n = websocket.create_connection(tab["webSocketDebuggerUrl"], timeout=60), [0]
 
         def cdp(m, **a):

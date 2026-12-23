@@ -51,8 +51,7 @@ if [ "$1" = chromium ]; then
 	git clone -q --depth 1 https://github.com/cheipstudio-cmyk/cheip-os /tmp/cheip
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
 	apk info -s chromium webkit2gtk-6.0 2>/dev/null | grep -v "^$"
-	python3 /w/tools/servo-banding.py servo $F "$@" -- /w/servo-hasil/cheip-servo | tee $F/angka.txt
-	dbus-run-session -- python3 /w/tools/servo-banding.py webkit $F "$@" -- python3 /tmp/cheip/system/cheip-web/cheip-web | tee -a $F/angka.txt
+	for a in "$@"; do dbus-run-session -- python3 /w/tools/servo-banding.py webkit $F "$a" -- python3 /tmp/cheip/system/cheip-web/cheip-web 2>&1 | tail -n 1 | tee -a $F/angka.txt; done
 	dbus-run-session -- python3 /w/tools/servo-chromium.py $F "$@" | tee -a $F/angka.txt
 	exit
 fi
@@ -60,7 +59,7 @@ fi
 if [ "$1" = jejak ]; then
 	apk add -q ffmpeg && ffmpeg -loglevel error -f lavfi -i testsrc2=s=360x640:r=30 -f lavfi -i sine -t 20 -c:v libx264 -b:v 700k -pix_fmt yuv420p -movflags faststart /tmp/film.mp4
 	HALAMAN="bayang shorts" JEJAK=/tmp/jejak.xml python3 /w/tools/servo-video.py /w/servo-hasil/cheip-servo $F
-	cp /tmp/jejak.xml-* $F/
+	for f in bayang shorts; do cp /tmp/jejak.xml-$f $F/jejak-$f.txt; done
 	exit
 fi
 
