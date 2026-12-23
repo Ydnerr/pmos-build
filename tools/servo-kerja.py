@@ -1,5 +1,5 @@
 """Shorts: kerja tiap thread per geser dan selama film jalan, lama tiap panggilan pemutar, dan berapa lama skripnya tertahan"""
-import http.server, json, os, re, signal, socket, subprocess, sys, threading, time
+import glob, http.server, json, os, re, signal, socket, subprocess, sys, threading, time
 
 mesin, foto, *alamat = sys.argv[1:]
 JS = """(() => { const P = HTMLMediaElement.prototype; window.__t = {}; window.__g = [];
@@ -78,7 +78,12 @@ for a in alamat:
     for i in range(8):
         y = 470; jari("down", 180, y)
         for _ in range(10): time.sleep(1 / 60); y -= 30; jari("move", 180, y)
-        jari("up", 180, y); time.sleep(3.2)
+        tanya({"frames": 1}, "frames"); jari("up", 180, y); t0 = time.time()
+        if i in (3, 5, 7):  # layar weston sendiri, juga waktu skripnya sibuk
+            for n in range(5): subprocess.run(["weston-screenshooter"], cwd=foto); os.rename(max(glob.glob(f"{foto}/wayland-screenshot-*"), key=os.path.getmtime), f"{foto}/geser{i}-{n}-{(time.time() - t0) * 1000:.0f}ms.png")
+        else:
+            time.sleep(0.35); f = tanya({"frames": 1}, "frames"); print(f"  gambar dalam 350 ms: {f['count']}, jeda terpanjang {f['longest_ms']} ms", flush=True)
+        time.sleep(max(0, 3.2 - time.time() + t0))
         r = json.loads(js("JSON.stringify(__r.splice(0))") or "[]")
         for x in r: print("  garis waktu:", " ".join(x)[:1500], flush=True)
     tanya({"shot": f"{foto}/kerja.png"}, "shot")
