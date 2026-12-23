@@ -32,7 +32,7 @@ def utas(pid):
 
 
 for nama in os.environ.get("HALAMAN", "sendiri teks terang bayang buram shorts").split():
-    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/video-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, **({"GALLIUM_TRACE": f"{jejak}-{nama}", "GALLIUM_TRACE_TRIGGER": f"{jejak}-pemicu"} if jejak else {}), "HOME": f"/tmp/video-{nama}", "CHEIP_SERVO_TEST": "1"})
+    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/video-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, **({"GALLIUM_TRACE": f"{jejak}-{nama}"} if jejak else {}), "HOME": f"/tmp/video-{nama}", "CHEIP_SERVO_TEST": "1"})
     time.sleep(3)
     s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.2); isi = b""
 
@@ -53,23 +53,29 @@ for nama in os.environ.get("HALAMAN", "sendiri teks terang bayang buram shorts")
     print(f"{os.environ.get('force_gl_renderer', '-'):7} {nama:8} {sum(beda.values()):4.0f}% satu inti: " + ", ".join(f"{n} {v:.0f}" for n, v in sorted(beda.items(), key=lambda x: -x[1]) if v >= 1) + f" | {f} | detik {tanya({'js': 'a.currentTime'}, 'js')}", flush=True)
     tanya({"shot": f"{foto}/video-{nama}.png"}, "shot")
     if jejak:
-        # satu gambar saja: apa yang digambar, ke mana, berapa kali
-        open(f"{jejak}-pemicu", "w").close(); time.sleep(14)
+        # gambar-gambar terakhir: apa yang digambar, ke mana, berapa kali
         os.killpg(p.pid, signal.SIGTERM); time.sleep(2)
-        try: x = open(f"{jejak}-{nama}", errors="replace").read()
-        except OSError as e: print(e); continue
-        print("   jejak", len(x) // 1024, "KB", {k: v for k, v in sorted(((m, x.count(f"method='{m}'")) for m in set(re.findall(r"method='(\w+)'", x))), key=lambda t: -t[1])[:25]}, flush=True)
-        ke, urut = "?", []
-        for c in re.findall(r"<call.*?</call>", x, re.S):
-            m = re.search(r"method='(\w+)'", c)[1]
+        ke, urut, isi_c, n_c, jumlah = "?", [], [], 0, {}
+        for baris in open(f"{jejak}-{nama}", errors="replace"):
+            if "<call " in baris: isi_c = []
+            isi_c.append(baris[:6000])
+            if "</call>" not in baris: continue
+            c = "".join(isi_c); isi_c = []; m = re.search(r"method='(\w+)'", c)
+            if not m: continue
+            m = m[1]; jumlah[m] = jumlah.get(m, 0) + 1
             if m == "set_framebuffer_state":
-                ke = "x".join(re.findall(r"<member name='(?:width|height)'><uint>(\d+)", c)[:2]) + " " + " ".join(re.findall(r"<member name='texture'><ptr>(\w+)", c)[:1])
-            elif m in ("draw_vbo", "clear", "clear_render_target", "blit", "resource_copy_region", "texture_subdata", "buffer_subdata"):
+                if n_c < 1: print(c[:1500])
+                n_c += 1
+                ke = "x".join(re.findall(r"<member name='(?:width|height)'><uint>(\d+)", c)[:2]) + " " + " ".join(re.findall(r"<ptr>(\w+)", c)[1:2])
+                urut.append([("== ke", ke), 1])
+            elif m in ("draw_vbo", "clear", "clear_render_target", "blit", "resource_copy_region", "flush", "flush_frontbuffer", "texture_unmap"):
                 i = re.findall(r"<member name='instance_count'><uint>(\d+)", c); n = re.findall(r"<member name='count'><uint>(\d+)", c)
-                k = (ke, m, i[:1] and f"x{i[0]}" or "", n[:1] and n[0] or "")
+                k = (m, i and f"x{i[0]}" or "", n and n[0] or "")
                 if urut and urut[-1][0] == k: urut[-1][1] += 1
                 else: urut.append([k, 1])
-        for k, n in urut[:260]: print("    ", *k, f"({n} kali)" if n > 1 else "")
+        print("   jejak", sorted(jumlah.items(), key=lambda t: -t[1])[:30], len(urut), flush=True)
+        urut = urut[-700:]
+        for k, n in urut: print("    ", *k, f"({n} kali)" if n > 1 else "")
     try: os.killpg(p.pid, signal.SIGKILL)
     except OSError: pass
     p.wait(); time.sleep(1)
