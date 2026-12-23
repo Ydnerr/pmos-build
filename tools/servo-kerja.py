@@ -61,7 +61,14 @@ def beda(a, b, bagi, judul):
 
 
 for a in alamat:
-    kirim({"go": a.split("=", 1)[1]}); time.sleep(12); js(JS); jari("down", 180, 300); jari("up", 180, 300); time.sleep(5); print(js(KINI))
+    kirim({"go": a.split("=", 1)[1]}); time.sleep(12); js(JS)
+    for _ in range(3):
+        x = js("(() => { const d = document.querySelector('dialog[open], dialog.modern-dialog'); if (!d) return ''; const b = [...d.querySelectorAll('button')].filter(b => b.getBoundingClientRect().width).map(b => [b.getAttribute('aria-label'), ...['x','y','width','height'].map(k => Math.round(b.getBoundingClientRect()[k]))]); return JSON.stringify(b) })()")
+        print("dialog:", x)
+        if not x: break
+        t = [b for b in json.loads(x) if "lose" in (b[0] or "")] or json.loads(x)[:1]
+        if t: jari("down", t[0][1] + t[0][3] / 2, t[0][2] + t[0][4] / 2); time.sleep(0.05); jari("up", t[0][1] + t[0][3] / 2, t[0][2] + t[0][4] / 2); time.sleep(2)
+    jari("down", 180, 300); jari("up", 180, 300); time.sleep(5); print(js(KINI))
     k = kerja(); time.sleep(10); beda(k, kerja(), 10, "film jalan, per detik"); print(js(KINI)); print("   tertahan", js("JSON.stringify(__g.splice(0))"), "\n   panggilan", js("(() => { const j = JSON.stringify(__t); __t = {}; return j })()"))
     js("""(() => { window.__r = []; const c = () => document.querySelector('#carousel-items'); let t0 = 0, hidup = 0;
       const cat = n => { if (t0) __r[__r.length - 1].push(Math.round(performance.now() - t0) + n) };
