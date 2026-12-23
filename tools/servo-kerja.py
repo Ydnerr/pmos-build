@@ -73,7 +73,7 @@ for a in alamat:
     import bisect, collections, gzip
     utas = max((sum(map(int, open(f"/proc/{p.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[11:13])), t) for t in os.listdir(f"/proc/{p.pid}/task") if open(f"/proc/{p.pid}/task/{t}/comm").read().startswith("Script"))[1]
     awal = next(int(b.split("-")[0], 16) for b in open(f"/proc/{p.pid}/maps") if "/cheip-servo" in b)
-    g = subprocess.Popen(["perf", "record", "-e", "cycles", "-c", "3000000", "-k", "CLOCK_MONOTONIC", "--call-graph", "fp", "-t", utas, "-o", "/tmp/perf.data", "--", "sleep", "25"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    g = subprocess.Popen(["perf", "record", "-k", "CLOCK_MONOTONIC", "--call-graph", "fp", "-e", "cycles/period=3000000/", "-e", "sched:sched_switch", "-t", utas, "-o", "/tmp/perf.data", "--", "sleep", "25"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     time.sleep(1); lepas = []
     for i in range(6):
         y = 470; jari("down", 180, y)
@@ -87,19 +87,25 @@ for a in alamat:
         while k := re.search(r"<([^<>]*)>", n): n = n[:k.start()] + (k[1].split(" as ")[0] if k.start() == 0 or n[k.start() - 1] in " (<&" else "") + n[k.end():]
         return n
     contoh, tumpuk, w = [], [], 0
-    for b in subprocess.run(["perf", "script", "--no-inline", "-i", "/tmp/perf.data", "-F", "time,ip,sym,dso"], capture_output=True, text=True, errors="replace").stdout.split("\n"):
-        if m := re.match(r"\s*([\d.]+):", b): w = float(m[1]); tumpuk = []; contoh.append((w, tumpuk)); continue
+    for b in subprocess.run(["perf", "script", "--no-inline", "-i", "/tmp/perf.data", "-F", "time,event,ip,sym,dso"], capture_output=True, text=True, errors="replace").stdout.split("\n"):
+        if m := re.match(r"\s*([\d.]+):.*?(sched_switch|cycles)", b): w = float(m[1]); tumpuk = [m[2]]; contoh.append((w, tumpuk)); continue
         if m := re.match(r"\s*([0-9a-f]+) (.*) \((.*)\)$", b): tumpuk.append(bersih(peta[bisect.bisect_right(alamat_, int(m[1], 16) - awal) - 1][2]) if "cheip-servo" in m[3] else "JIT" if "executable-memory" in m[3] or "JIT" in m[3] else m[2])
     TUGAS = r"run_once$|fire_timer$|handle_pending_input_events|update_the_rendering|microtask_checkpoint|handle_\w+_msg|handle_\w+message|HTMLMediaElement::\w+|reflow$|HandleEvent_|run_jobs|perform_a_\w+|update_intersection|serialize_and_cache|Garbage|gc::GCRuntime::\w+|evaluate|Document::\w+"
     for n, t in enumerate(lepas):
-        dalam = [(round((w - t) * 1000), tm) for w, tm in contoh if -30 < (w - t) * 1000 < 420]
-        print(f"== geser {n}: {len(dalam)} contoh dalam 420 ms sesudah jari lepas"); lama = []
-        for w, tm in dalam:
-            akar = [re.sub(r"^.*?(\w+::\w+(::run_once)?)$", r"\1", x) for x in reversed(tm) if re.search(TUGAS, x)]
-            k = " > ".join(dict.fromkeys(akar[:7]))
-            if lama and lama[-1][2] == k and w - lama[-1][1] < 12: lama[-1][1] = w; lama[-1][3] += 1
+        d = [((w - t) * 1000, tm) for w, tm in contoh if -5 < (w - t) * 1000 < 330]
+        print(f"== geser {n}: {sum(1 for w, tm in d if tm[0] == 'cycles')} ms kerja")
+        if n not in (1, 2, 4): continue
+        for (w, tm), (w2, _) in zip(d, d[1:]):
+            if tm[0] != "sched_switch" or w2 - w < 4: continue
+            f = [re.sub(r"^.*?(\\w+::\\w+(::run_once)?)$", r"\\1", x) for x in tm[1:] if not re.match(r"schedule|__schedule|futex|do_futex|__arm64|invoke_sys|el0|do_el0|syscall|__futex|std::|start$|__clone|perf_", x)]
+            f = list(dict.fromkeys(f)); print(f"   {w:5.0f}-{w2:<5.0f} menunggu {w2 - w:4.0f} ms: " + " < ".join(f[:14]) + (" ... " + " < ".join(f[-6:]) if len(f) > 20 else ""))
+        lama = []
+        for w, tm in d:
+            if tm[0] != "cycles": continue
+            akar = [re.sub(r"^.*?(\\w+::\\w+(::run_once)?)$", r"\\1", x) for x in reversed(tm[1:]) if re.search(TUGAS, x)]; k = " > ".join(dict.fromkeys(akar[:6]))
+            if lama and lama[-1][2] == k: lama[-1][1] = w; lama[-1][3] += 1
             else: lama.append([w, w, k, 1])
-        if n in (1, 3):
-            for a_, b_, k, x in lama: print(f"   {a_:4}-{b_:<4} {x:3}x {k[:230]}")
+        for a_, b_, k, x in lama:
+            if x > 1: print(f"   {a_:5.0f}-{b_:<5.0f} kerja {x:3} ms: {k[:210]}")
     tanya({"shot": f"{foto}/kerja.png"}, "shot")
 os.killpg(p.pid, signal.SIGKILL)
