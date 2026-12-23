@@ -1,12 +1,8 @@
 android-folders
-quick-settings-handle
-video-volume-keys
-code-terminal-height
 app-names-shown
 fps-overlay-msm
 power-after-wake
 volume-top
-android-setup-once
 linux-app-music
 skia-aarch64
 android-one-screen
