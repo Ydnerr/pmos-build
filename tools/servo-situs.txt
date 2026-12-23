@@ -1,1 +1,2 @@
-# mode: jejak
+# mode: tata
+github-depan=https://github.com/
