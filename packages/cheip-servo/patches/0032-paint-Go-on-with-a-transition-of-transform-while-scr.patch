@@ -14,21 +14,23 @@ Layout now sends the way of such a transition along with the reference frame:
 the transform at every sixtieth of a second. WebRender gets the transform as a
 property that can change without a new display list, as it already does for the
 caret and for pinch zoom, and the painter sets it for every frame until the end.
-A new display list with the same transition does not start it again. Its clock
-starts when the first display list comes, which is when it can be seen.
+A new display list with the same transition does not start it again.
+
+It starts when its first display list is on the screen. The first picture of a
+menu that slides in may take a while, and before that nobody can see it move.
 
 An element whose transform has no inverse is in the display list too while it is
 in a transition: `scale(0)` is how many menus begin.
 
 Made for Cheip OS.
 ---
- components/layout/display_list/mod.rs         |  9 +-
- .../layout/display_list/stacking_context.rs   | 73 ++++++++++++++--
- components/layout/layout_impl.rs              |  9 ++
- components/paint/painter.rs                   | 40 ++++++++-
- components/paint/web_content_animation.rs     | 87 +++++++++++++++++--
- components/shared/paint/display_list.rs       | 21 ++++-
- 6 files changed, 222 insertions(+), 17 deletions(-)
+ components/layout/display_list/mod.rs         |   9 +-
+ .../layout/display_list/stacking_context.rs   |  73 ++++++++++-
+ components/layout/layout_impl.rs              |   9 ++
+ components/paint/painter.rs                   |  48 +++++++-
+ components/paint/web_content_animation.rs     | 116 ++++++++++++++++--
+ components/shared/paint/display_list.rs       |  21 +++-
+ 6 files changed, 257 insertions(+), 19 deletions(-)
 
 diff --git a/components/layout/display_list/mod.rs b/components/layout/display_list/mod.rs
 index ffc59f729..2e28011e7 100644
@@ -263,9 +265,18 @@ index ff401a9e7..29b27e44b 100644
          );
  
 diff --git a/components/paint/painter.rs b/components/paint/painter.rs
-index 70350adb8..9cc114ef4 100644
+index 70350adb8..0b563052c 100644
 --- a/components/paint/painter.rs
 +++ b/components/paint/painter.rs
+@@ -62,7 +62,7 @@ use crate::paint::{RepaintReason, WebRenderDebugOption};
+ use crate::refresh_driver::{AnimationRefreshDriverObserver, BaseRefreshDriver};
+ use crate::render_notifier::RenderNotifier;
+ use crate::screenshot::ScreenshotTaker;
+-use crate::web_content_animation::WebContentAnimator;
++use crate::web_content_animation::{PipelineAnimations, WebContentAnimator};
+ #[cfg(feature = "webgl")]
+ use crate::webrender_external_images::WebGLExternalImages;
+ use crate::webview_renderer::{PinchZoomResult, ScrollResult, UnknownWebView, WebViewRenderer};
 @@ -463,6 +463,7 @@ impl Painter {
          if self.frame_delayer.pending_frame {
              self.generate_frame_for_script();
@@ -274,26 +285,38 @@ index 70350adb8..9cc114ef4 100644
      }
  
      fn clear_background(&self) {
-@@ -622,10 +623,36 @@ impl Painter {
+@@ -509,6 +510,7 @@ impl Painter {
+                 else {
+                     continue;
+                 };
++                pipeline.animations.notify_painted(current_epoch);
+ 
+                 match pipeline.first_paint_metric {
+                     // We need to check whether the current epoch is later, because
+@@ -622,10 +624,40 @@ impl Painter {
  
      /// Queue a new frame in the transaction and increase the pending frames count.
      pub(crate) fn generate_frame(&self, transaction: &mut Transaction, reason: RenderReasons) {
-+        if self.transitions_running() {
++        if self.any_animations(PipelineAnimations::has_transitions) {
 +            self.add_dynamic_properties_to_transaction(transaction);
 +        }
          transaction.generate_frame(0, true /* present */, false /* tracked */, reason);
          self.pending_frames.set(self.pending_frames.get() + 1);
      }
  
-+    /// Whether there are transitions that go on here, without script.
-+    fn transitions_running(&self) -> bool {
-+        let mut running = false;
++    fn any_animations(&self, check: fn(&PipelineAnimations) -> bool) -> bool {
++        let mut any = false;
 +        for webview_renderer in self.webview_renderers.values() {
 +            webview_renderer.for_each_connected_pipeline(&mut |details| {
-+                running |= !webview_renderer.hidden() && details.animations.transitions_running();
++                any |= !webview_renderer.hidden() && check(&details.animations);
 +            });
 +        }
-+        running
++        any
++    }
++
++    /// Whether there are transitions that go on here, without script.
++    fn transitions_running(&self) -> bool {
++        self.any_animations(PipelineAnimations::transitions_running)
 +    }
 +
 +    /// The next frame of the transitions that go on here, if none is on its way. It does not wait
@@ -311,7 +334,7 @@ index 70350adb8..9cc114ef4 100644
      pub(crate) fn hit_test_at_point_with_api_and_document(
          webrender_api: &RenderApi,
          webrender_document: DocumentId,
-@@ -662,7 +689,7 @@ impl Painter {
+@@ -662,7 +694,7 @@ impl Painter {
      fn add_dynamic_properties_to_transaction(&self, transaction: &mut Transaction) {
          transaction.reset_dynamic_properties();
          let colors = self.web_content_animator.values(&self.webview_renderers);
@@ -320,7 +343,7 @@ index 70350adb8..9cc114ef4 100644
              .webview_renderers
              .values()
              .filter_map(|webview_renderer| {
-@@ -675,6 +702,11 @@ impl Painter {
+@@ -675,6 +707,11 @@ impl Painter {
                  })
              })
              .collect();
@@ -332,31 +355,32 @@ index 70350adb8..9cc114ef4 100644
          transaction.append_dynamic_properties(DynamicProperties {
              transforms,
              floats: Vec::new(),
-@@ -1117,6 +1149,9 @@ impl Painter {
+@@ -1117,6 +1154,9 @@ impl Painter {
              display_list_info.caret_property_binding,
              &self.web_content_animator,
          );
 +        details
 +            .animations
-+            .handle_new_transitions(&details.scroll_tree);
++            .handle_new_transitions(epoch, &details.scroll_tree);
  
          let mut transaction = Transaction::new();
          let is_root_pipeline = Some(pipeline_id.into()) == webview_renderer.root_pipeline_id;
-@@ -1588,7 +1623,8 @@ impl Painter {
+@@ -1588,7 +1628,9 @@ impl Painter {
              self.refresh_cursor()
          }
  
 -        if repaint_needed || self.animation_callbacks_running() {
-+        // A transition that hardly moves any more still has to get to its end.
++        // A transition starts with a picture that is there already, and it has to get to its end
++        // when it hardly moves any more.
 +        if repaint_needed || self.animation_callbacks_running() || self.transitions_running() {
              self.set_needs_repaint(RepaintReason::NewWebRenderFrame);
          }
  
 diff --git a/components/paint/web_content_animation.rs b/components/paint/web_content_animation.rs
-index 7d514c934..7b2887249 100644
+index 7d514c934..4d55efac5 100644
 --- a/components/paint/web_content_animation.rs
 +++ b/components/paint/web_content_animation.rs
-@@ -6,12 +6,14 @@ use std::cell::{Cell, RefCell};
+@@ -6,13 +6,15 @@ use std::cell::{Cell, RefCell};
  use std::rc::Rc;
  use std::sync::Arc;
  use std::sync::atomic::{AtomicBool, Ordering};
@@ -368,17 +392,21 @@ index 7d514c934..7b2887249 100644
  use rustc_hash::FxHashMap;
  use servo_base::id::WebViewId;
  use servo_config::prefs;
+-use webrender_api::{ColorF, PropertyBindingKey, PropertyValue};
 +use webrender_api::units::LayoutTransform;
- use webrender_api::{ColorF, PropertyBindingKey, PropertyValue};
++use webrender_api::{ColorF, Epoch, PropertyBindingKey, PropertyValue};
  
  use crate::refresh_driver::TimerRefreshDriver;
-@@ -23,12 +25,10 @@ use crate::webview_renderer::WebViewRenderer;
+ use crate::webview_renderer::WebViewRenderer;
+@@ -23,12 +25,12 @@ use crate::webview_renderer::WebViewRenderer;
  /// TODO: This should be controlled by system settings.
  pub(crate) const CARET_BLINK_TIMEOUT: Duration = Duration::from_secs(30);
  
 -/// A struct responsible for managing paint-side animations. Currently this only handles text caret
 -/// blinking, but the idea is that in the future this would handle other types of paint-side
 -/// animations as well.
++const ONE_FRAME: Duration = Duration::from_millis(16);
++
 +/// A struct responsible for managing the blinking of the text caret.
  ///
 -/// Note: This does not control animations requiring layout (all CSS transitions and animations
@@ -388,7 +416,7 @@ index 7d514c934..7b2887249 100644
  pub(crate) struct WebContentAnimator {
      event_loop_waker: Box<dyn EventLoopWaker>,
      timer_refresh_driver: Rc<TimerRefreshDriver>,
-@@ -119,11 +119,12 @@ impl WebContentAnimator {
+@@ -119,11 +121,12 @@ impl WebContentAnimator {
      }
  }
  
@@ -403,7 +431,7 @@ index 7d514c934..7b2887249 100644
  }
  
  impl PipelineAnimations {
-@@ -169,6 +170,76 @@ impl PipelineAnimations {
+@@ -169,6 +172,101 @@ impl PipelineAnimations {
              None => None,
          }
      }
@@ -411,7 +439,7 @@ index 7d514c934..7b2887249 100644
 +    /// Take over the transitions of a new display list. The ones that run already go on from where
 +    /// they are. The ones that are not in it any more are kept until the next one, as WebRender
 +    /// shows the old display list for a while.
-+    pub(crate) fn handle_new_transitions(&self, scroll_tree: &ScrollTree) {
++    pub(crate) fn handle_new_transitions(&self, epoch: Epoch, scroll_tree: &ScrollTree) {
 +        let mut running = self.transitions.borrow_mut();
 +        running.retain_mut(|old| !std::mem::replace(&mut old.gone, true));
 +        for node in &scroll_tree.nodes {
@@ -430,12 +458,30 @@ index 7d514c934..7b2887249 100644
 +            } else {
 +                running.push(RunningTransition {
 +                    transition: new,
-+                    started: Instant::now(),
++                    epoch,
++                    came: Instant::now(),
++                    started: None,
 +                    ended: Cell::new(false),
 +                    gone: false,
 +                });
 +            }
 +        }
++    }
++
++    /// The display list with this epoch is on the screen. A transition starts when it can be seen,
++    /// and still ends when script expects it, or it takes half of its time.
++    pub(crate) fn notify_painted(&self, epoch: Epoch) {
++        for new in self.transitions.borrow_mut().iter_mut() {
++            if new.started.is_none() && new.epoch <= epoch {
++                let late = new.came.elapsed().as_secs_f64();
++                new.transition.remaining -= late.min(new.transition.remaining / 2.);
++                new.started = Some(Instant::now());
++            }
++        }
++    }
++
++    pub(crate) fn has_transitions(&self) -> bool {
++        !self.transitions.borrow().is_empty()
 +    }
 +
 +    pub(crate) fn transitions_running(&self) -> bool {
@@ -453,8 +499,11 @@ index 7d514c934..7b2887249 100644
 +/// A transition that goes on by the clock of `Paint`. Script may be busy for longer than it takes.
 +struct RunningTransition {
 +    transition: TransformTransition,
-+    /// When its display list came: only now can it be seen.
-+    started: Instant,
++    /// Of the first display list that has it, and when that came.
++    epoch: Epoch,
++    came: Instant,
++    /// When that display list was painted.
++    started: Option<Instant>,
 +    /// Whether WebRender knows its end, which stays until script says something else.
 +    ended: Cell<bool>,
 +    /// Whether the latest display list does not have it any more.
@@ -464,7 +513,11 @@ index 7d514c934..7b2887249 100644
 +impl RunningTransition {
 +    fn value(&self) -> PropertyValue<LayoutTransform> {
 +        let transforms = &self.transition.transforms;
-+        let progress = self.started.elapsed().as_secs_f64() / self.transition.remaining;
++        // Where it is when the frame with this value is on the screen.
++        let time = self
++            .started
++            .map_or(Duration::ZERO, |started| started.elapsed() + ONE_FRAME);
++        let progress = time.as_secs_f64() / self.transition.remaining;
 +        self.ended.set(progress >= 1.);
 +        let place = progress.min(1.) * (transforms.len() - 1) as f64;
 +        let [from, to] =
