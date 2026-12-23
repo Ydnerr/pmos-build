@@ -7,8 +7,7 @@ P=$(for p in /proc/[0-9]*; do [ "$(readlink "$p/exe" 2>/dev/null)" = "$S" ] && e
 echo "== $(date '+%d/%m %H:%M') $(apk info -v 2>/dev/null | grep -E '^(cheip-servo|gstreamer)-[0-9]' | tr '\n' ' ')"
 for s in /proc/asound/card*/pcm*p/sub*/status; do [ -f "$s" ] && echo "suara $s: $(tr -s ' \n' ' ' < "$s" | cut -c1-90)"; done
 for t in /proc/"$P"/task/*; do grep -q '^State:.*D' "$t/status" && echo "di kernel: $(cat "$t/comm" "$t/wchan" "$t/stack" 2>/dev/null | tr '\n' ' ')"; done
-timeout -k 5 90 gdb -p "$P" -batch -x /dev/stdin 2>&1 <<'E2' | grep '^[|]' | cut -c1-900 | sort | uniq -c
-python
+timeout -k 5 90 gdb -p "$P" -batch -ex "python import sys; exec(sys.stdin.read())" 2>&1 <<'E' | grep '^[|]' | cut -c1-900 | sort | uniq -c
 awal = int(open(f"/proc/{gdb.selected_inferior().pid}/maps").read().split("-")[0], 16)
 for t in gdb.selected_inferior().threads():
     t.switch(); f, r = gdb.newest_frame(), []
@@ -18,6 +17,5 @@ for t in gdb.selected_inferior().threads():
     except gdb.error as e: r.append(str(e)[:40])
     if not t.name.startswith(("Script", "cheip-servo")): r = [x for i, x in enumerate(r) if not x[0].isdigit() or not r[i - 1][0].isdigit()]
     print("|", t.name + ":", " < ".join(r))
-end
-E2
+E
 echo "== selesai"
