@@ -1,5 +1,5 @@
 """Shorts: CPU per thread waktu memuat, sesudah diam, dan sesudah diketuk; apa yang dilakukan pemutarnya"""
-import json, os, signal, socket, subprocess, sys, time
+import json, os, signal, socket, subprocess, sys, time, urllib.error, urllib.request
 
 mesin, foto, *alamat = sys.argv[1:]
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
@@ -20,7 +20,7 @@ TANYA = """(() => { const v = [...document.querySelectorAll('video')]; return lo
 for a in alamat:
     nama, url = a.split("=", 1)
     os.makedirs(f"/tmp/lama-{nama}", exist_ok=True)
-    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/lama-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": f"/tmp/lama-{nama}", "CHEIP_SERVO_TEST": "1"})
+    p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/lama-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": f"/tmp/lama-{nama}", "CHEIP_SERVO_TEST": "1", "RUST_LOG": "error,script::dom::html::embedded_content::htmlmediaelement=debug,servo_media_gstreamer=debug"})
     time.sleep(3)
     s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.2)
     isi = b""
@@ -44,6 +44,14 @@ for a in alamat:
         kini = utas(p.pid); f = tanya({"frames": 1}, "frames")
         print(f"{detik:4} s  " + ", ".join(f"{n} {d - lalu.get(n, 0):.1f}" for n, d in sorted(kini.items(), key=lambda t: lalu.get(t[0], 0) - t[1])[:6]) + f"  frame {f}\n       {tanya({'js': TANYA}, 'js')}", flush=True)
         kini = utas(p.pid); lalu = kini
+        if detik in (6, 14, 36):
+            for v in tanya({"js": "[...document.querySelectorAll('video')].map(v => v.currentSrc || v.src).join(' ')"}, "js").split():
+                for n in ("", "bytes=0-1000"):
+                    q = urllib.request.Request(v, headers={"User-Agent": "Mozilla/5.0 (Android 10; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0", "Referer": "https://m.youtube.com/", **({"Range": n} if n else {})})
+                    try: r = urllib.request.urlopen(q, timeout=15); h, k = r.headers, r.status
+                    except urllib.error.HTTPError as e: h, k = e.headers, e.code
+                    except Exception as e: print("       langsung:", e); continue
+                    print("       langsung", n, k, {x: h[x] for x in ("Content-Type", "Content-Length", "Content-Range", "Access-Control-Allow-Origin", "Location", "Cross-Origin-Resource-Policy") if h[x]}, " ".join(x for x in v.split("?")[-1].split("&") if x.split("=")[0] in ("itag", "mime", "c", "clen", "dur", "n", "pot", "ratebypass")), flush=True)
         tanya({"shot": f"{foto}/{nama}-{detik}.png"}, "shot")
         if apa in ("ketuk", "tutup"):
             x, y = (180, 300) if apa == "ketuk" else (281, 78)
