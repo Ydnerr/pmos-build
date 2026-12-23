@@ -1,3 +1,4 @@
-video-volume-keys
-code-terminal-height code
-app-names-shown
+fps-overlay-msm
+power-after-wake
+volume-top
+linux-app-music playing
