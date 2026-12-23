@@ -36,7 +36,7 @@ for nama, alamat, buka, tutup in SITUS:
     kirim({"go": alamat}); time.sleep(14); layar(f"{nama}-0-awal")
     js("""(() => { window.__e = []; for (const e of ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel']) addEventListener(e, x => __e.push(Math.round(performance.now()) + ' ' + e.slice(10) + ' ' + x.propertyName + ' ' + (x.target.id || x.target.className || x.target.tagName).toString().slice(0, 30)), true); return 'ok' })()""")
     for langkah, cari in (("buka", buka), ("tutup", tutup)):
-        t = js(f"(() => {{ const b = {cari}; if (!b) return ''; let r = b.getBoundingClientRect(); if (r.y > 560 && r.height < 200) { b.scrollIntoView({block: 'center'}); r = b.getBoundingClientRect() } return [Math.min(340, r.x + r.width / 2 + (r.height > 1000 ? 150 : 0)), r.height > 1000 ? 400 : r.y + r.height / 2] }})()")
+        t = js(f"(() => {{ const b = {cari}; if (!b) return ''; let r = b.getBoundingClientRect(); if (r.y > 560 && r.height < 200) {{ b.scrollIntoView({{block: 'center'}}); r = b.getBoundingClientRect() }} return [Math.min(340, r.x + r.width / 2 + (r.height > 1000 ? 150 : 0)), r.height > 1000 ? 400 : r.y + r.height / 2] }})()")
         print("==", nama, langkah, t, flush=True)
         if not t: continue
         x, y = map(float, t.split(","))
