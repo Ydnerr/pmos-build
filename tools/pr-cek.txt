@@ -1,1 +1,3 @@
-quick-settings-handle
+video-volume-keys
+code-terminal-height code
+app-names-shown
