@@ -1,3 +1,2 @@
-# mode: lama
-github=https://github.com/
-wiki=https://id.m.wikipedia.org/wiki/Indonesia
+# mode: tata
+github-depan=https://github.com/

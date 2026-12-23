@@ -1,0 +1,148 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:38:17 +0700
+Subject: [PATCH] script: Style what is deeper inside of an inline SVG
+
+The picture of an inline SVG is made of a copy in which every element carries its
+computed style. But the children of an SVG have no boxes, and a restyle does not go
+deeper than that: the stops of a gradient and everything in a `<g>` had no style. What
+got its color there from a stylesheet, or from `var()`, was black.
+
+Ask layout for the styles of those elements when the copy is made.
+---
+ components/layout/layout_impl.rs           | 46 +++++++++++++++++++++-
+ components/script/dom/svg/svgsvgelement.rs | 20 ++++++++--
+ components/shared/layout/lib.rs            |  8 ++++
+ 3 files changed, 69 insertions(+), 5 deletions(-)
+
+diff --git a/components/layout/layout_impl.rs b/components/layout/layout_impl.rs
+index f841085fe..ff401a9e7 100644
+--- a/components/layout/layout_impl.rs
++++ b/components/layout/layout_impl.rs
+@@ -58,6 +58,7 @@ use servo_url::ServoUrl;
+ use style::animation::DocumentAnimationSet;
+ use style::context::{
+     QuirksMode, RegisteredSpeculativePainter, RegisteredSpeculativePainters, SharedStyleContext,
++    StyleContext, ThreadLocalStyleContext,
+ };
+ use style::device::Device;
+ use style::device::servo::{FontMetricsProvider, MediaData};
+@@ -76,8 +77,8 @@ use style::selector_parser::{PseudoElement, SnapshotMap};
+ use style::servo::media_features::PointerCapabilities;
+ use style::shared_lock::{SharedRwLock, StylesheetGuards};
+ use style::stylesheets::{DocumentStyleSheet, Origin, Stylesheet};
+-use style::stylist::Stylist;
+-use style::traversal::DomTraversal;
++use style::stylist::{RuleInclusion, Stylist};
++use style::traversal::{DomTraversal, UndisplayedStyleCache, resolve_style};
+ use style::traversal_flags::TraversalFlags;
+ use style::values::computed::font::GenericFontFamily;
+ use style::values::computed::{
+@@ -573,6 +574,47 @@ impl Layout for LayoutThread {
+         })
+     }
+ 
++    #[servo_tracing::instrument(skip_all)]
++    fn query_styles_of_unstyled_descendants(
++        &self,
++        node: TrustedNodeAddress,
++        animations: DocumentAnimationSet,
++        animation_timeline_value: f64,
++    ) -> Vec<ServoArc<ComputedValues>> {
++        with_layout_state(|| {
++            let node = unsafe { ServoLayoutNode::new(&node).dangerous_style_node() };
++            let document = node.owner_doc();
++            let shared_locks = document.shared_style_locks();
++            let guards = StylesheetGuards {
++                author: &shared_locks.author.read(),
++                ua_or_user: &shared_locks.ua_or_user.read(),
++            };
++            let snapshot_map = SnapshotMap::new();
++            let shared = self.build_shared_style_context(
++                guards,
++                &snapshot_map,
++                animation_timeline_value,
++                &animations,
++                TraversalFlags::empty(),
++            );
++            let mut context = StyleContext {
++                shared: &shared,
++                thread_local: &mut ThreadLocalStyleContext::new(),
++            };
++            let mut cache = UndisplayedStyleCache::default();
++            node.dom_descendants()
++                .filter_map(|node| node.as_element())
++                .filter(|element| element.borrow_data().is_none())
++                .map(|element| {
++                    let rules = RuleInclusion::All;
++                    resolve_style(&mut context, element, rules, None, Some(&mut cache))
++                        .primary()
++                        .clone()
++                })
++                .collect()
++        })
++    }
++
+     fn query_accesskit_node(&self, node: TrustedNodeAddress) -> Option<Node> {
+         with_layout_state(|| {
+             let node = unsafe { ServoLayoutNode::new(&node) };
+diff --git a/components/script/dom/svg/svgsvgelement.rs b/components/script/dom/svg/svgsvgelement.rs
+index 82396c4af..039d38f43 100644
+--- a/components/script/dom/svg/svgsvgelement.rs
++++ b/components/script/dom/svg/svgsvgelement.rs
+@@ -159,6 +159,17 @@ impl SVGSVGElement {
+             ("word-spacing", LonghandId::WordSpacing),
+         ];
+ 
++        // The children of an SVG have no boxes, so a restyle does not go deeper than that.
++        let document = self.owner_document();
++        let mut unstyled = self
++            .owner_window()
++            .layout()
++            .query_styles_of_unstyled_descendants(
++                self.upcast::<Node>().to_trusted_node_address(),
++                document.animation_manager().sets(),
++                document.current_animation_timeline_value(),
++            )
++            .into_iter();
+         let original_nodes: Vec<DomRoot<Node>> = self
+             .upcast::<Node>()
+             .traverse_preorder(ShadowIncluding::No)
+@@ -172,12 +183,15 @@ impl SVGSVGElement {
+             let Some(cloned_element) = cloned_node.downcast::<Element>() else {
+                 continue;
+             };
++            let Some(style) = original_element
++                .style_without_reflow()
++                .or_else(|| unstyled.next())
++            else {
++                continue;
++            };
+             if original_element.namespace() != &ns!(svg) {
+                 continue;
+             }
+-            let Some(style) = original_element.style_without_reflow() else {
+-                continue;
+-            };
+ 
+             // Layout applies the opacity of the root to the picture that is made of it.
+             let is_root = std::ptr::eq(&**original_node, self.upcast::<Node>());
+diff --git a/components/shared/layout/lib.rs b/components/shared/layout/lib.rs
+index 324d05e9d..336a342db 100644
+--- a/components/shared/layout/lib.rs
++++ b/components/shared/layout/lib.rs
+@@ -401,6 +401,14 @@ pub trait Layout {
+         animation_timeline_value: f64,
+     ) -> String;
+ 
++    /// The styles of all elements below `node` that a restyle leaves out, in tree order.
++    fn query_styles_of_unstyled_descendants(
++        &self,
++        node: TrustedNodeAddress,
++        animations: DocumentAnimationSet,
++        animation_timeline_value: f64,
++    ) -> Vec<ServoArc<ComputedValues>>;
++
+     fn query_accesskit_node(&self, node: TrustedNodeAddress) -> Option<accesskit::Node>;
+ 
+     fn query_resolved_font_style(
