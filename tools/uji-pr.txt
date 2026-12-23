@@ -11,3 +11,4 @@ linux-app-music
 skia-aarch64
 android-one-screen
 android-home
+notification-light
