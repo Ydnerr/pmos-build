@@ -11,26 +11,25 @@ than that, so the thread was busy for as long as the page was open.
 Updates that no paint asked for get a third of the time, but come five times a
 second at least. Input still gets the next one.
 ---
- components/script/event_loop/script_thread.rs | 30 +++++++++++++++++--
- 1 file changed, 28 insertions(+), 2 deletions(-)
+ components/script/event_loop/script_thread.rs | 29 +++++++++++++++++--
+ 1 file changed, 27 insertions(+), 2 deletions(-)
 
 diff --git a/components/script/event_loop/script_thread.rs b/components/script/event_loop/script_thread.rs
-index be6202515..5423369ac 100644
+index be6202515..b4d0eac2d 100644
 --- a/components/script/event_loop/script_thread.rs
 +++ b/components/script/event_loop/script_thread.rs
-@@ -285,6 +285,11 @@ pub struct ScriptThread {
+@@ -285,6 +285,10 @@ pub struct ScriptThread {
  
      /// <https://html.spec.whatwg.org/multipage/#last-render-opportunity-time>
      last_render_opportunity_time: Cell<Option<Instant>>,
 +
 +    /// How long the last "update the rendering" took.
-+    #[no_trace]
 +    last_rendering_update_duration: Cell<Duration>,
 +
      /// State that is common to `WebView`s to be shared with all of their `Pipeline`s. Each
      /// is stored as a `Weak` and pruned lazily so that there does not need to be any
      /// management when `WebView`s are closed.
-@@ -978,6 +983,7 @@ impl ScriptThread {
+@@ -978,6 +982,7 @@ impl ScriptThread {
                      webview_states: Default::default(),
                      documents: DomRefCell::new(DocumentCollection::default()),
                      last_render_opportunity_time: Default::default(),
@@ -38,7 +37,7 @@ index be6202515..5423369ac 100644
                      window_proxies: Default::default(),
                      incomplete_loads: DomRefCell::new(vec![]),
                      incomplete_parser_contexts: IncompleteParserContexts(RefCell::new(vec![])),
-@@ -1346,6 +1352,21 @@ impl ScriptThread {
+@@ -1346,6 +1351,21 @@ impl ScriptThread {
              Duration::from_millis(20)
          };
  
@@ -60,7 +59,7 @@ index be6202515..5423369ac 100644
          let time_since_last_rendering_opportunity = self
              .last_render_opportunity_time
              .get()
-@@ -1461,8 +1482,13 @@ impl ScriptThread {
+@@ -1461,8 +1481,13 @@ impl ScriptThread {
                  .perform_a_dom_garbage_collection_checkpoint();
          }
  
