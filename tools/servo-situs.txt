@@ -1,4 +1,2 @@
 # mode: selidik
 github-depan=https://github.com/
-github-depan-ts=https://github.com/
-yt-shorts=https://m.youtube.com/shorts/

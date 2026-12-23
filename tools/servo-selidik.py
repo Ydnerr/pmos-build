@@ -7,11 +7,13 @@ jalan, kalau keburu), dan jawabannya ditanya lagi beberapa kali. Nama yang berak
 """
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
 import sys
 import time
+import urllib.request
 
 mesin, foto, *alamat = sys.argv[1:]
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
@@ -28,6 +30,24 @@ def utas(pid):
         isi = isi.split()
         jumlah[nama] = jumlah.get(nama, 0) + (int(isi[11]) + int(isi[12])) / os.sysconf("SC_CLK_TCK")
     return jumlah
+
+
+berkas = {}
+
+
+def kode(url, baris, kolom):
+    """Kode di sekitar satu tempat di sebuah skrip"""
+    if url not in berkas:
+        try:
+            minta = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            berkas[url] = urllib.request.urlopen(minta, timeout=20).read().decode("utf-8", "replace").split("\n")
+        except Exception as e:
+            berkas[url] = [f"({e})"]
+    isi = berkas[url]
+    if baris > len(isi):
+        return isi[0][:200]
+    b = isi[baris - 1]
+    return b[max(0, kolom - 420):kolom] + " <<<DI SINI>>> " + b[kolom:kolom + 260]
 
 
 def coba(nama, url, jalan):
@@ -83,6 +103,18 @@ def coba(nama, url, jalan):
         lalu = kini
         print(f"-- {detik} s, loading {status.get('loading')}, {status.get('progress')}, CPU sejak tadi: " + ", ".join(f"{n} {d:.1f}" for n, d in sibuk if d >= 0.1))
         print(tanya("window.__selidik ? __selidik() : 'belum terpasang'"), flush=True)
+    try:
+        galat = json.loads(tanya("JSON.stringify(window.__galat || [])"))
+    except ValueError:
+        galat = []
+    sudah = set()
+    for g in galat:
+        print(f"## GALAT {g['pesan']}\n{g['jejak'][:1800]}")
+        for tempat in re.findall(r"(https?://[^\s]+?\.js[^\s:]*):(\d+):(\d+)", g["jejak"])[:14]:
+            if tempat not in sudah and "react-dom" not in tempat[0]:
+                sudah.add(tempat)
+                print(f"-- {tempat[0].rsplit('/', 1)[-1]}:{tempat[1]}:{tempat[2]}\n{kode(tempat[0], int(tempat[1]), int(tempat[2]))}")
+    sys.stdout.flush()
     s.sendall((json.dumps({"shot": f"{foto}/{nama}.png"}) + "\n").encode())
     batas = time.time() + 20
     while time.time() < batas and not any("shot" in m for m in baca()):

@@ -32,6 +32,10 @@
   }
   for (const n of ['resize', 'scroll', 'error', 'loadstart', 'progress', 'suspend', 'stalled', 'animationiteration', 'animationend', 'transitionend', 'visibilitychange', 'popstate'])
     window.addEventListener(n, e => { catat('kejadian ' + n + ' ' + (e.target && (e.target.localName || e.target.nodeName) || 'window')); }, true);
+  // galat yang tidak ditangkap, dengan jejak lengkapnya: servo-selidik.py mencetak kode di sekitarnya
+  window.__galat = [];
+  window.addEventListener('error', e => { if (e.error && window.__galat.length < 5) window.__galat.push({ pesan: String(e.error).slice(0, 200), jejak: e.error.stack || '' }); }, true);
+  window.addEventListener('unhandledrejection', e => { if (e.reason && window.__galat.length < 5) window.__galat.push({ pesan: 'janji: ' + String(e.reason).slice(0, 200), jejak: e.reason.stack || '' }); });
   const c = console.error;
   console.error = function (...a) {
     if (galat.length < 6) galat.push(a.map(x => x && x.stack ? String(x) .slice(0, 200) + ' @ ' + x.stack.split('\n').slice(0, 22).map(b => b.replace(/https:\/\/[^ ]*\/assets\//, '')).join(' < ') : String(x).slice(0, 900)).join(' | '));
