@@ -13,6 +13,7 @@ def utas(pid):
     return j
 
 
+TANYA_SIAP = """[document.readyState, document.fonts.status, 'animasi ' + (document.getAnimations ? document.getAnimations().length : '?'), 'svg ' + document.querySelectorAll('svg').length, 'gambar belum ' + [...document.images].filter(i => !i.complete).length].join(', ')"""
 TANYA = """(() => { const v = [...document.querySelectorAll('video')]; return location.pathname + ' elemen ' + document.querySelectorAll('*').length + ' | ' +
   v.map(v => ['net', v.networkState, 'siap', v.readyState, v.paused ? 'diam' : 'jalan', v.muted ? 'bisu' : 'suara', v.videoWidth + 'x' + v.videoHeight, v.currentTime, (v.currentSrc || v.src).slice(0, 60), v.error?.message].join(' ')).join(' || ') +
   ' | pesan: ' + [...document.querySelectorAll('.ytp-error, .ytp-error-content, yt-player-error-message-renderer, .player-error, [class*=error]')].map(e => e.innerText).filter(Boolean).slice(0, 3).join(' / ') +
@@ -39,10 +40,11 @@ for a in alamat:
 
     print(f"== {nama} {url}", flush=True)
     lalu = utas(p.pid); kirim({"go": url}); mulai = time.time()
-    for detik, apa in ((6, ""), (12, "tutup"), (14, "ketuk"), (20, ""), (30, ""), (31, "geser"), (36, ""), (46, "")):
+    for detik, apa in (((6, ""), (12, "tutup"), (14, "ketuk"), (20, ""), (30, ""), (31, "geser"), (36, ""), (46, "")) if "youtube" in url else ((6, ""), (12, ""), (20, ""), (30, ""))):
         time.sleep(max(0, detik - (time.time() - mulai)))
         kini = utas(p.pid); f = tanya({"frames": 1}, "frames")
         print(f"{detik:4} s  " + ", ".join(f"{n} {d - lalu.get(n, 0):.1f}" for n, d in sorted(kini.items(), key=lambda t: lalu.get(t[0], 0) - t[1])[:6]) + f"  frame {f}\n       {tanya({'js': TANYA}, 'js')}", flush=True)
+        print("       siap:", tanya({"js": TANYA_SIAP}, "js"), flush=True)
         kini = utas(p.pid); lalu = kini
         if detik in (12, 36):
             print("       berat:", tanya({"js": """[...document.querySelectorAll('*')].map(e => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); const a = ['filter','backdropFilter','mixBlendMode','maskImage','webkitMaskImage','clipPath','opacity','willChange','animationName','transform','boxShadow'].filter(k => s[k] && !['none','normal','1','auto','0'].includes(s[k])).map(k => k + '=' + String(s[k]).slice(0, 90)); return a.length && r.width > 40 && r.height > 40 ? e.localName + '.' + String(e.getAttribute('class') || '').slice(0, 50) + ' ' + [r.x, r.y, r.width, r.height].map(Math.round) + ' ' + s.position + ' ' + a.join('; ') : '' }).filter(Boolean).join('\\n         ')"""}, "js"), flush=True)
@@ -54,7 +56,7 @@ for a in alamat:
                     except urllib.error.HTTPError as e: h, k = e.headers, e.code
                     except Exception as e: print("       langsung:", e); continue
                     print("       langsung", n, k, {x: h[x] for x in ("Content-Type", "Content-Length", "Content-Range", "Access-Control-Allow-Origin", "Location", "Cross-Origin-Resource-Policy") if h[x]}, " ".join(x for x in v.split("?")[-1].split("&") if x.split("=")[0] in ("itag", "mime", "c", "clen", "dur", "n", "pot", "ratebypass")), flush=True)
-        tanya({"shot": f"{foto}/{nama}-{detik}.png"}, "shot")
+        t = time.time(); r = tanya({"shot": f"{foto}/{nama}-{detik}.png"}, "shot"); print(f"       foto {r} sesudah {time.time() - t:.1f} s", flush=True)
         if apa in ("ketuk", "tutup"):
             x, y = (180, 300) if apa == "ketuk" else (281, 78)
             kirim({"finger": ["down", x, y, 0]}); time.sleep(0.06); kirim({"finger": ["up", x, y, 0]})
