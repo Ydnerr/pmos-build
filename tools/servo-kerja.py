@@ -88,14 +88,19 @@ for a in alamat:
             n = re.sub(r"::h[0-9a-f]{16}$|\\.llvm\\.\\d+|\\{shim:[^}]*\\}", "", n)
             while k := re.search(r"<([^<>]*)>", n): n = n[:k.start()] + (k[1].split(" as ")[0] if k.start() == 0 or n[k.start() - 1] in " (<&" else "") + n[k.end():]
             return n[:140]
-        diri, ikut, jumlah, tumpuk = collections.Counter(), collections.Counter(), 0, []
+        diri, ikut, jumlah, tumpuk, aneh = collections.Counter(), collections.Counter(), 0, [], 0
 
         def tutup():
             global jumlah
             if tumpuk: jumlah += 1; diri[tumpuk[0]] += 1; ikut.update(set(tumpuk)); tumpuk.clear()
-        for b in subprocess.Popen(["perf", "script", "-i", "/tmp/perf.data", "-F", "time,ip,sym,dso"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout:
+        q = subprocess.run(["perf", "script", "--no-inline", "-i", "/tmp/perf.data", "-F", "time,ip,sym,dso"], capture_output=True, text=True, errors="replace"); isi = q.stdout.split("\n")
+        print("perf script", q.returncode, len(isi), "baris", sum(1 for b in isi if re.match(r"\\s*[\\d.]+:\\s*$", b)), "contoh", q.stderr[-300:]); print("\n".join(isi[:40]))
+        for b in isi:
             m = re.match(r"\s+([0-9a-f]+) (.*) \((.*)\)$", b)
-            if not m: tutup(); continue
+            if not m:
+                if not b.strip() or b.rstrip().endswith(":"): tutup()
+                elif aneh < 12: aneh += 1; print("aneh:", b[:200])
+                continue
             if "cheip-servo" in m[3]: tumpuk.append(bersih(peta[bisect.bisect_right(alamat_, int(m[1], 16) - awal) - 1][2]))
             else: tumpuk.append("JIT" if "anon" in m[3] or m[3] == "[unknown]" else m[2].split("+")[0] + " (" + m[3].split("/")[-1] + ")")
         tutup(); print(f"== perf: {jumlah} contoh, 1 ms per contoh, 6 geser")
