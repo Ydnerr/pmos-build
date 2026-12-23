@@ -44,7 +44,7 @@ if [ "$1" = shorts ]; then
 	ffmpeg -loglevel error -f lavfi -i testsrc2=s=360x640:r=30 -f lavfi -i sine=r=44100 -ac 2 -t 20 -c:v libx264 -b:v 700k -pix_fmt yuv420p -movflags faststart /tmp/film.mp4
 	# suara seperti di HP: satu kartu, satu pemakai (50-rolex.conf)
 	printf 'pcm.!default {\n type plug\n slave {\n pcm "hw:0,0"\n format S16_LE\n }\n}\nctl.!default {\n type hw\n card 0\n}\n' > /etc/asound.conf
-	cat /proc/asound/cards; aplay -l 2>&1 | head -3
+	grep -q '\[' /proc/asound/cards 2>/dev/null || { echo 'tidak ada kartu suara'; rm /etc/asound.conf; }
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
 	python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/shorts.txt
 	exit
