@@ -11,7 +11,7 @@ done
 echo "thread: $(for t in /proc/"$P"/task/*; do echo "$(cat "$t/comm")=$(sed -n 's/^State:[[:space:]]*\(.\).*/\1/p' "$t/status"):$(cat "$t/wchan")"; done 2>/dev/null | sort | uniq -c | tr -s ' \n' ' ')"
 command -v gdb > /dev/null || { echo "gdb belum ada, pasang dulu: sudo apk add gdb"; exit 1; }
 timeout -k 5 300 gdb -p "$P" -batch -ex "python import sys; exec(sys.stdin.read())" > /tmp/macet.gdb 2>&1 <<'E'
-p = gdb.selected_inferior(); awal = next(int(b.split("-")[0], 16) for b in open(f"/proc/{p.pid}/maps") if gdb.current_progspace().filename in b)
+p = gdb.selected_inferior(); awal = next(int(b.split("-")[0], 16) for b in open(f"/proc/{p.pid}/maps") if "/cheip-servo" in b)
 for t in p.threads():
     t.switch(); f, r = gdb.newest_frame(), []
     try:
