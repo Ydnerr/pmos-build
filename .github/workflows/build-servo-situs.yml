@@ -27,6 +27,8 @@ jobs:
             --jq '[.artifacts[] | select((.name | startswith("servo-biner-")) and (.expired | not))] | sort_by(.created_at) | last | "\(.workflow_run.id) \(.name)"' > terakhir
           sed -n 's/^# biner: //p' tools/servo-situs.txt | grep . > terakhir || gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
             --jq '[.artifacts[] | select((.name | startswith("servo-biner-")) and (.expired | not))] | sort_by(.created_at) | last | "\(.workflow_run.id) \(.name)"' > terakhir
+          # "# biner: RUN NAMA" di tools/servo-situs.txt memilih yang lain
+          sed -n 's/^# biner: //p' tools/servo-situs.txt | grep . > pilih && cp pilih terakhir || true
           read -r R N < terakhir; echo "$N dari run $R"
           gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$N" -D servo-hasil
           chmod +x servo-hasil/cheip-servo

@@ -1,3 +1,4 @@
 # mode: laci
+# biner: 51365296593 servo-biner-99f2accb
 # kerja: garis
 shorts=https://m.youtube.com/shorts/

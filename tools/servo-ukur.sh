@@ -56,7 +56,6 @@ if [ "$1" = shorts ]; then
 fi
 
 if [ "$1" = laci ]; then
-	python3 /w/tools/servo-laci2.py /w/servo-hasil/cheip-servo $F | tee $F/laci2.txt
 	python3 /w/tools/servo-laci.py /w/servo-hasil/cheip-servo $F | tee $F/laci.txt
 	exit
 fi
