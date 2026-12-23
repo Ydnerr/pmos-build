@@ -1,2 +1,2 @@
-linux-sandbox
-ended-apps
+quick-settings-smooth
+quick-settings-handle
