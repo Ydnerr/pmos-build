@@ -11,9 +11,10 @@ shadow took two and a half seconds for one frame, where a single one takes 60 ms
 
 Hold back what script asks for until the last frame has been painted.
 ---
- components/paint/paint.rs   | 19 ++++++++++---------
- components/paint/painter.rs | 24 ++++++++++++++++++++++--
- 2 files changed, 32 insertions(+), 11 deletions(-)
+ components/paint/paint.rs      | 19 ++++++++++---------
+ components/paint/painter.rs    | 24 ++++++++++++++++++++++--
+ components/paint/screenshot.rs |  4 ++++
+ 3 files changed, 36 insertions(+), 11 deletions(-)
 
 diff --git a/components/paint/paint.rs b/components/paint/paint.rs
 index d8c298c7c..ef8df48e9 100644
@@ -59,7 +60,7 @@ index d8c298c7c..ef8df48e9 100644
  
      #[servo_tracing::instrument(skip_all)]
 diff --git a/components/paint/painter.rs b/components/paint/painter.rs
-index 891fa91a5..c71129d77 100644
+index 891fa91a5..70350adb8 100644
 --- a/components/paint/painter.rs
 +++ b/components/paint/painter.rs
 @@ -337,6 +337,10 @@ impl Painter {
@@ -90,14 +91,14 @@ index 891fa91a5..c71129d77 100644
 +    /// Whether the frame that script wants can be asked for. WebRender draws every frame, also
 +    /// those that nobody gets to see. When they come faster than they can be drawn there are more
 +    /// of them each time, and in the end nothing is shown any more. So the next one waits until
-+    /// this one has been painted.
++    /// this one has been painted, except for screenshots, which wait until none is wanted.
 +    fn can_generate_frame_for_script(&self) -> bool {
-+        self.frame_delayer.needs_new_frame() &&
-+            self.pending_frames.get() == 0 &&
-+            !self
-+                .needs_repaint
++        let frame_is_unpainted = self.pending_frames.get() != 0 ||
++            self.needs_repaint
 +                .get()
-+                .contains(RepaintReason::NewWebRenderFrame)
++                .contains(RepaintReason::NewWebRenderFrame);
++        self.frame_delayer.needs_new_frame() &&
++            (!frame_is_unpainted || self.screenshot_taker.has_requests())
 +    }
 +
      pub(crate) fn generate_frame_for_script(&mut self) {
@@ -117,3 +118,18 @@ index 891fa91a5..c71129d77 100644
              self.frame_delayer.set_pending_frame(false);
              self.generate_frame(&mut txn, RenderReasons::SCENE);
              let waiting_pipelines = self.frame_delayer.take_waiting_pipelines();
+diff --git a/components/paint/screenshot.rs b/components/paint/screenshot.rs
+index 72e88d1aa..78712ad6b 100644
+--- a/components/paint/screenshot.rs
++++ b/components/paint/screenshot.rs
+@@ -64,6 +64,10 @@ pub(crate) struct ScreenshotTaker {
+ }
+ 
+ impl ScreenshotTaker {
++    pub(crate) fn has_requests(&self) -> bool {
++        !self.requests.borrow().is_empty()
++    }
++
+     pub(crate) fn request_screenshot(
+         &self,
+         webview_id: WebViewId,
