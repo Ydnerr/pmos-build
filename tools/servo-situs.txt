@@ -1,4 +1,6 @@
-# mode: shorts
-# kerja: perf
+# mode: gulir
 # skala: 1
-shorts=https://m.youtube.com/shorts/ pelan cepat panas
+# biner2: 51378792519 servo-biner-c44354f6
+github=https://github.com/servo/servo
+detik=https://www.detik.com/
+wiki=https://id.m.wikipedia.org/wiki/Indonesia
