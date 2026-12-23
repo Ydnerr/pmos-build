@@ -32,9 +32,10 @@ if [ "$1" = geser ]; then
 	exit
 fi
 
-if [ "$1" = selidik ]; then
+if [ "$1" = selidik ] || [ "$1" = ringkas ]; then
+	R=; [ "$1" = selidik ] || R=ringkas
 	set -f; set -- $(grep -v '^#' /w/tools/servo-situs.txt)
-	python3 /w/tools/servo-selidik.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/selidik.txt
+	python3 /w/tools/servo-selidik.py /w/servo-hasil/cheip-servo $F $R "$@" | tee $F/selidik.txt
 	exit
 fi
 

@@ -16,6 +16,8 @@ import time
 import urllib.request
 
 mesin, foto, *alamat = sys.argv[1:]
+ringkas = alamat[:1] == ["ringkas"]
+alamat = alamat[ringkas:]
 sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
 PASANG = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "servo-selidik.js")).read()
 
@@ -96,6 +98,27 @@ def coba(nama, url, jalan):
     if nama == "fitur":  # fitur=ALAMAT: apa saja yang tidak ada di mesin ini (servo-fitur.js)
         time.sleep(3)
         return print("== fitur\n" + tanya(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "servo-fitur.js")).read(), 20), flush=True)
+    if ringkas:  # cuma galatnya: dipakai untuk banyak situs sekaligus
+        tanya(PASANG)
+        while time.time() - kirim < 16:
+            baca()
+        sibuk = sorted(utas(jalan.pid).items(), key=lambda t: -t[1])[:3]
+        print(f"== {nama} {url}  {'masih memuat' if status.get('loading') else 'selesai'}, {str(status.get('title'))[:50]!r}, " + ", ".join(f"{n} {d:.1f}" for n, d in sibuk), flush=True)
+        try:
+            galat = json.loads(tanya("JSON.stringify(window.__galat || [])"))
+        except ValueError:
+            galat = []
+        for g in galat:
+            print(f"   {g['pesan'][:180]}  @ {re.sub('https?://[^ ]*/', '', (g['jejak'].splitlines() or [''])[0])[:120]}")
+        isi = tanya("window.__selidik ? __selidik() : ''")
+        for b in isi.split("dilempar: ")[-1].split("\ngalat: ")[0].split("\n")[:5]:
+            if b.strip():
+                print("   dilempar " + re.sub(r"https?://[^ ]*/", "", b.strip())[:260])
+        s.sendall((json.dumps({"shot": f"{foto}/{nama}.png"}) + "\n").encode())
+        batas = time.time() + 8
+        while time.time() < batas and not any("shot" in m for m in baca()):
+            pass
+        return
     print(f"== {nama} {url}\ndipasang pada {time.time() - kirim:.1f} s: {tanya(PASANG)}", flush=True)
     lalu = utas(jalan.pid)
     for detik in (5, 12, 25, 45):
@@ -156,3 +179,6 @@ for a in alamat:
             except ProcessLookupError:
                 pass
             jalan.wait()
+    if ringkas:
+        for b in list(dict.fromkeys(b.strip()[:220] for b in open(f"{foto}/selidik-{nama}.log") if "Error" in b))[:4]:
+            print("   log " + b, flush=True)

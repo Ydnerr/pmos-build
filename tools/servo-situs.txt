@@ -1,2 +1,21 @@
-# mode: selidik
-fitur=https://example.com/
+# mode: ringkas
+claude-com=https://claude.com/
+anthropic=https://www.anthropic.com/
+duckai=https://duck.ai/
+gemini=https://gemini.google.com/app
+mistral=https://chat.mistral.ai/chat
+huggingface=https://huggingface.co/chat/
+instagram=https://www.instagram.com/
+facebook=https://m.facebook.com/
+x=https://x.com/
+tiktok=https://www.tiktok.com/
+whatsapp=https://web.whatsapp.com/
+shopee=https://shopee.co.id/
+tokopedia=https://www.tokopedia.com/
+reddit=https://www.reddit.com/
+discord=https://discord.com/login
+spotify=https://open.spotify.com/
+linkedin=https://www.linkedin.com/
+medium=https://medium.com/
+stackoverflow=https://stackoverflow.com/questions
+kompas=https://www.kompas.com/
