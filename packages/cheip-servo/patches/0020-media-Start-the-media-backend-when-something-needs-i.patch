@@ -1,0 +1,117 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 08:07:23 +0700
+Subject: [PATCH] media: Start the media backend when something needs it
+
+Servo starts its media backend together with everything else. With
+GStreamer that loads the framework and its registry of plugins, which is
+built on the first start by opening every one of them, and opens a
+connection to the sound server, for pages that mostly play nothing. On a
+phone with one or two gigabytes of memory that is a lot.
+
+Keep only the choice of the backend, and start it on the first call of
+ServoMedia::get(). A document that is suspended or resumed no longer counts
+as one: without a backend it has no media.
+
+Made for Cheip OS.
+---
+ components/media/servo-media/lib.rs        | 27 ++++++++++++++++++----
+ components/script/dom/document/document.rs | 10 +++++---
+ 2 files changed, 29 insertions(+), 8 deletions(-)
+
+diff --git a/components/media/servo-media/lib.rs b/components/media/servo-media/lib.rs
+index b0833ada8..a0d695cf7 100644
+--- a/components/media/servo-media/lib.rs
++++ b/components/media/servo-media/lib.rs
+@@ -10,7 +10,6 @@ pub extern crate servo_media_webrtc as webrtc;
+ 
+ use std::ops::Deref;
+ use std::sync::{Arc, Mutex, OnceLock};
+-use std::thread;
+ 
+ use audio::context::{AudioContext, AudioContextOptions};
+ use audio::sink::AudioSinkError;
+@@ -28,6 +27,9 @@ use webrtc::{WebRtcController, WebRtcSignaller};
+ 
+ pub struct ServoMedia(Box<dyn Backend>);
+ 
++type BackendFactory = Box<dyn Fn() -> Box<dyn Backend> + Send + Sync>;
++
++static FACTORY: OnceLock<BackendFactory> = OnceLock::new();
+ static INSTANCE: OnceLock<Arc<ServoMedia>> = OnceLock::new();
+ 
+ pub trait BackendInit {
+@@ -96,19 +98,34 @@ pub enum SupportsMediaType {
+ }
+ 
+ impl ServoMedia {
++    /// Say which backend to use. It is not started before something needs it: loading a
++    /// media framework takes time and memory, and most pages play nothing.
+     pub fn init<B: BackendInit>() {
+-        thread::spawn(|| INSTANCE.get_or_init(|| Arc::new(ServoMedia(B::init()))));
++        Self::init_with_backend(B::init);
+     }
+ 
+     pub fn init_with_backend<F>(backend_factory: F)
+     where
+-        F: Fn() -> Box<dyn Backend> + Send + 'static,
++        F: Fn() -> Box<dyn Backend> + Send + Sync + 'static,
+     {
+-        thread::spawn(move || INSTANCE.get_or_init(|| Arc::new(ServoMedia(backend_factory()))));
++        let _ = FACTORY.set(Box::new(backend_factory));
+     }
+ 
+     pub fn get() -> Arc<ServoMedia> {
+-        INSTANCE.wait().clone()
++        INSTANCE
++            .get_or_init(|| {
++                let factory = FACTORY
++                    .get()
++                    .expect("A media backend is chosen when Servo starts");
++                Arc::new(ServoMedia(factory()))
++            })
++            .clone()
++    }
++
++    /// The backend if it has been started already. For work that is only about media that
++    /// exists, such as suspending it.
++    pub fn get_if_started() -> Option<Arc<ServoMedia>> {
++        INSTANCE.get().cloned()
+     }
+ }
+ 
+diff --git a/components/script/dom/document/document.rs b/components/script/dom/document/document.rs
+index b3a25a4ba..a977d7ff4 100644
+--- a/components/script/dom/document/document.rs
++++ b/components/script/dom/document/document.rs
+@@ -1173,7 +1173,7 @@ impl Document {
+ 
+         // Set the document's activity level, reflow if necessary, and suspend or resume timers.
+         self.activity.set(activity);
+-        let media = ServoMedia::get();
++        let media = ServoMedia::get_if_started();
+         let pipeline_id = self.window().pipeline_id();
+         let client_context_id =
+             ClientContextId::build(pipeline_id.namespace_id.0, pipeline_id.index.0.get());
+@@ -1182,7 +1182,9 @@ impl Document {
+             if !self.window_detached() {
+                 self.window().suspend(cx);
+             }
+-            media.suspend(&client_context_id);
++            if let Some(media) = media {
++                media.suspend(&client_context_id);
++            }
+             return;
+         }
+ 
+@@ -1194,7 +1196,9 @@ impl Document {
+         self.notify_embedder_favicon();
+         self.dirty_all_nodes(cx.no_gc());
+         self.window().resume(cx);
+-        media.resume(&client_context_id);
++        if let Some(media) = media {
++            media.resume(&client_context_id);
++        }
+ 
+         if self.ready_state.get() != DocumentReadyState::Complete {
+             return;

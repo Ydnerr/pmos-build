@@ -7,7 +7,7 @@
 set -eu
 if [ "$(id -u)" = 0 ]; then
 	apk upgrade -q
-	apk add -q bubblewrap mesa-dri-gallium mesa-egl mesa-gles dbus font-dejavu gstreamer gst-plugins-base fontconfig freetype \
+	apk add -q bubblewrap mesa-dri-gallium mesa-egl mesa-gles dbus font-dejavu gstreamer gst-plugins-base gst-plugins-bad fontconfig freetype \
 		libxkbcommon eudev-libs libinput-libs mesa-gbm libdrm xkeyboard-config libstdc++ ca-certificates python3 \
 		wayland-libs-client wayland-libs-cursor wayland-libs-egl
 	[ $# = 0 ] || apk add -q webkit2gtk-6.0 gtk4.0 py3-gobject3 adwaita-icon-theme xdg-dbus-proxy

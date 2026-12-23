@@ -5,7 +5,7 @@
 set -eu
 cd /w/servo-src
 apk upgrade -q
-apk add -q build-base cargo clang clang-dev llvm lld cmake python3 perl m4 bash linux-headers zlib-dev pkgconf curl fontconfig-dev freetype-dev libxkbcommon-dev wayland-dev mesa-dev
+apk add -q build-base cargo clang clang-dev llvm lld cmake python3 perl m4 bash linux-headers zlib-dev pkgconf curl fontconfig-dev freetype-dev libxkbcommon-dev wayland-dev mesa-dev gstreamer-dev gst-plugins-base-dev gst-plugins-bad-dev
 export CC=clang CXX=clang++ CARGO_TARGET_DIR=/w/target CARGO_HOME=/w/cargo
 export CFLAGS="-O2 -mcpu=cortex-a53" CXXFLAGS="-O2 -mcpu=cortex-a53"
 export RUSTFLAGS="-C target-cpu=cortex-a53 -C link-arg=-fuse-ld=lld"

@@ -215,9 +215,12 @@ cek("skripnya balik lagi", m.sampai(title="Skrip", scripts=True) and m.js(hasil)
 
 # ---- halaman yang membuat HP ngos-ngosan ----
 m.suruh(go=f"{SITUS}/film")
-galat = "['#a', '#b'].map(v => document.querySelector(v)).map(v => v.networkState + ',' + (v.error || {}).code).join('|') + '|' + window.sumber"
-cek("video yang tidak bisa diputar tidak ditunggu", m.sampai(title="Film", lama=8) and m.js(galat) == "3,4|3,undefined|gagal", (m.keadaan, m.js(galat)))
-cek("dan tidak diunduh", not minta("/film.mp4"), minta("/film.mp4"))
+cek("video yang rusak tidak ditunggu", m.sampai(title="Film", lama=15) and m.js("document.querySelector('#b').error?.code") == "4", m.keadaan)
+m.js("document.querySelector('#a').play()")
+time.sleep(3)
+film = m.js("(v => v.videoWidth + ',' + v.currentTime)(document.querySelector('#a'))").split(",")
+cek("video diputar", film[0] == "640" and float(film[1]) > 1, film)
+m.foto("video")
 m.suruh(go=f"{SITUS}/animasi")
 m.sampai(title="Animasi")
 time.sleep(1)
@@ -236,7 +239,7 @@ def gerak(lama):
 
 m.suruh(go=f"{SITUS}/gerak")
 m.sampai(title="Gerak")
-time.sleep(2)
+time.sleep(4.5)  # sentuhan terakhir masih berlaku 4 detik
 diam = gerak(3)
 m.jari("down", 180, 500)
 disentuh = gerak(2)
@@ -298,6 +301,13 @@ t = m.tunggu(lambda m: "selection" in m, 5)
 cek("batal pilih", bool(t) and t["selection"] == "", t)
 
 # ---- isian ----
+m.suruh(go=f"{SITUS}/tulis")
+m.sampai(title="Tulis")
+m.ketuk("#tulis")
+time.sleep(0.5)
+m.kirim({"type": "halo"})
+time.sleep(0.3)
+cek("mengetik di kolom chat", m.js("window.data + '|' + document.querySelector('#tulis').textContent") == "halo|halo", m.js("document.querySelector('#tulis').innerHTML"))
 m.suruh(go=f"{SITUS}/isian")
 m.sampai(title="Isian")
 m.ketuk("#kolom")

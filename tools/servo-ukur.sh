@@ -1,7 +1,6 @@
 #!/bin/sh
 # servo-ukur.sh tes      cheip-servo disetir shell tiruan: tes.txt, keluar 1 kalau ada yang gagal
 # servo-ukur.sh situs    foto dan memori situs-situs di tools/servo-situs.txt
-# servo-ukur.sh selidik  apa yang dipanggil situs-situs itu terus-menerus (tools/servo-selidik.py)
 # servo-ukur.sh geser    kerja CPU per frame waktu halaman digeser, dengan beberapa setelan
 # servo-ukur.sh memori   memorinya di beberapa situs, disandingkan dengan Cheip Web (WebKit): angka.txt
 # Dijalankan di container alpine:edge oleh build-servo.yml: /w = repo, /w/servo-hasil/cheip-servo =
@@ -9,7 +8,7 @@
 set -u
 F=/w/servo-foto; mkdir -p $F
 apk upgrade -q
-apk add -q weston weston-shell-kiosk weston-backend-headless mesa-dri-gallium mesa-egl mesa-gles font-dejavu fontconfig freetype libstdc++ libxkbcommon wayland-libs-client wayland-libs-cursor wayland-libs-egl ca-certificates python3 dbus || exit 1
+apk add -q weston weston-shell-kiosk weston-backend-headless mesa-dri-gallium mesa-egl mesa-gles font-dejavu fontconfig freetype libstdc++ libxkbcommon wayland-libs-client wayland-libs-cursor wayland-libs-egl ca-certificates python3 dbus gst-plugins-good gst-plugins-bad gst-libav || exit 1
 export XDG_RUNTIME_DIR=/tmp/run; mkdir -m 700 $XDG_RUNTIME_DIR
 # dalam titik: 360x612 skala 2 = bagian layar yang didapat sebuah app
 weston --backend=headless --renderer=pixman --width=360 --height=612 --scale=2 --shell=kiosk --socket=servo --idle-time=0 > $F/weston.log 2>&1 &
@@ -19,6 +18,7 @@ export WAYLAND_DISPLAY=servo XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1
 export force_gl_renderer=FD306A
 
 if [ "$1" = tes ]; then
+	apk add -q ffmpeg && ffmpeg -loglevel error -f lavfi -i testsrc=s=640x360:r=30 -f lavfi -i sine -t 6 -c:v libx264 -pix_fmt yuv420p /tmp/film.mp4
 	# laporan yang dipakai di HP, dicoba pada mesin yang sedang dites (busybox yang sama)
 	(sleep 3; CHEIP_SERVO=/w/servo-hasil/cheip-servo LAMA=3 sh /w/tools/servo-hp.sh > $F/hp.txt 2>&1) &
 	hp=$!
@@ -29,13 +29,6 @@ fi
 
 if [ "$1" = geser ]; then
 	python3 /w/tools/servo-geser.py /w/servo-hasil/cheip-servo $F | tee $F/geser.txt
-	exit
-fi
-
-if [ "$1" = selidik ] || [ "$1" = ringkas ]; then
-	R=; [ "$1" = selidik ] || R=ringkas
-	set -f; set -- $(grep -v '^#' /w/tools/servo-situs.txt)
-	python3 /w/tools/servo-selidik.py /w/servo-hasil/cheip-servo $F $R "$@" | tee $F/selidik.txt
 	exit
 fi
 

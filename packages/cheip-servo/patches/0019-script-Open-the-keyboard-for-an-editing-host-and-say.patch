@@ -1,0 +1,240 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 07:59:28 +0700
+Subject: [PATCH] script: Open the keyboard for an editing host, and say what
+ is typed
+
+Text that is typed in an element with contenteditable already gets there
+as an editing command, but on a phone nobody could type any: only text
+controls ask the embedder for an input method when they get the focus, so
+no keyboard opened. Ask for one for editing hosts as well, and let go of it
+when the focus leaves.
+
+Editors that insert the text themselves (Lexical, Slate) take it from the
+data of the beforeinput event, which was always null. That is what the
+execCommand specification wants for commands of scripts, so tell those from
+the commands of the user: for typed text the events carry it, and they are
+trusted and composed like those of text controls.
+
+Made for Cheip OS.
+---
+ components/script/dom/document/document.rs    |  4 +-
+ components/script/dom/document/editing.rs     |  4 +-
+ components/script/dom/document/focus.rs       |  9 ++++
+ .../contenteditable/htmlelement.rs            | 43 ++++++++++++++++++-
+ .../script/dom/execcommand/execcommands.rs    | 28 +++++++++++-
+ 5 files changed, 81 insertions(+), 7 deletions(-)
+
+diff --git a/components/script/dom/document/document.rs b/components/script/dom/document/document.rs
+index 42455a1c2..b3a25a4ba 100644
+--- a/components/script/dom/document/document.rs
++++ b/components/script/dom/document/document.rs
+@@ -171,7 +171,7 @@ use crate::dom::element::{CustomElementCreationMode, Element, ElementCreator};
+ use crate::dom::event::{Event, EventBubbles, EventCancelable};
+ use crate::dom::eventtarget::EventTarget;
+ use crate::dom::execcommand::basecommand::{CommandName, DefaultSingleLineContainerName};
+-use crate::dom::execcommand::execcommands::DocumentExecCommandSupport;
++use crate::dom::execcommand::execcommands::{CommandSource, DocumentExecCommandSupport};
+ use crate::dom::focusevent::FocusEvent;
+ use crate::dom::globalscope::GlobalScope;
+ use crate::dom::hashchangeevent::HashChangeEvent;
+@@ -7486,7 +7486,7 @@ impl DocumentMethods<crate::DomTypeHolder> for Document {
+             }
+         };
+ 
+-        Ok(self.exec_command_for_command_id(cx, command_id, value))
++        Ok(self.exec_command_for_command_id(cx, command_id, value, CommandSource::Script))
+     }
+ 
+     /// <https://w3c.github.io/editing/docs/execCommand/#querycommandenabled()>
+diff --git a/components/script/dom/document/editing.rs b/components/script/dom/document/editing.rs
+index de62c890b..d2bda8337 100644
+--- a/components/script/dom/document/editing.rs
++++ b/components/script/dom/document/editing.rs
+@@ -27,7 +27,7 @@ use servo_base::generic_channel::GenericCallback;
+ 
+ use crate::dom::clipboardevent::ClipboardEventType;
+ use crate::dom::event::{EventBubbles, EventCancelable};
+-use crate::dom::execcommand::execcommands::DocumentExecCommandSupport;
++use crate::dom::execcommand::execcommands::{CommandSource, DocumentExecCommandSupport};
+ use crate::dom::inputevent::HitTestResult;
+ use crate::dom::selection_range::{RootedSelectionBoundary, SelectionRange};
+ use crate::dom::text_control::TextControlElement;
+@@ -441,7 +441,7 @@ impl Document {
+             ),
+         };
+ 
+-        self.exec_command_for_command_id(cx, command, argument)
++        self.exec_command_for_command_id(cx, command, argument, CommandSource::User)
+     }
+ 
+     fn handle_mousedown_event(
+diff --git a/components/script/dom/document/focus.rs b/components/script/dom/document/focus.rs
+index 9e4ca6aab..47951dad9 100644
+--- a/components/script/dom/document/focus.rs
++++ b/components/script/dom/document/focus.rs
+@@ -547,6 +547,14 @@ impl DocumentFocusHandler {
+         // Note: `old_focus_chain` might be empty!
+         let last_old_focus_chain_entry = old_focus_chain.len().saturating_sub(1);
+         for (index, entry) in old_focus_chain.iter().enumerate() {
++            // Text controls do this themselves when they receive the "blur" event.
++            if let Some(html_element) = entry
++                .element()
++                .and_then(|element| element.downcast::<HTMLElement>())
++            {
++                html_element.hide_input_method_for_contenteditable();
++            }
++
+             // Step 2.1: If entry is an input element, and the change event applies to the element,
+             // and the element does not have a defined activation behavior, and the user has
+             // changed the element's value or its list of selected files while the control was
+@@ -621,6 +629,7 @@ impl DocumentFocusHandler {
+                     .and_then(|element| element.downcast::<HTMLElement>())
+             {
+                 html_element.handle_focus_state_for_contenteditable(cx);
++                html_element.show_input_method_for_contenteditable(cx);
+             }
+ 
+             self.set_has_focus(!new_focus_chain_was_empty);
+diff --git a/components/script/dom/execcommand/contenteditable/htmlelement.rs b/components/script/dom/execcommand/contenteditable/htmlelement.rs
+index 1ba0fc21d..489177f90 100644
+--- a/components/script/dom/execcommand/contenteditable/htmlelement.rs
++++ b/components/script/dom/execcommand/contenteditable/htmlelement.rs
+@@ -2,6 +2,7 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
++use embedder_traits::{EmbedderControlRequest, InputMethodRequest, InputMethodType};
+ use html5ever::local_name;
+ use js::context::JSContext;
+ use script_bindings::codegen::GenericBindings::RangeBinding::RangeMethods;
+@@ -14,7 +15,8 @@ use crate::dom::bindings::codegen::Bindings::HTMLElementBinding::HTMLElementMeth
+ use crate::dom::bindings::codegen::Bindings::NodeBinding::NodeMethods;
+ use crate::dom::bindings::codegen::Bindings::SelectionBinding::SelectionMethods;
+ use crate::dom::bindings::inheritance::{ElementTypeId, HTMLElementTypeId, NodeTypeId};
+-use crate::dom::bindings::root::DomRoot;
++use crate::dom::bindings::root::{Dom, DomRoot};
++use crate::dom::document_embedder_controls::ControlElement;
+ use crate::dom::element::Element;
+ use crate::dom::execcommand::basecommand::{CommandName, CssPropertyName};
+ use crate::dom::execcommand::contenteditable::node::move_preserving_ranges;
+@@ -266,4 +268,43 @@ impl HTMLElement {
+         let _ = range.SetEnd(cx.no_gc(), &selected_node, selected_offset);
+         selection.AddRange(cx.no_gc(), &range);
+     }
++
++    /// An editing host takes text just like a text control does, so on focus the embedder is
++    /// asked for the same input method, which is a virtual keyboard on many devices.
++    pub(crate) fn show_input_method_for_contenteditable(&self, cx: &mut JSContext) {
++        if !self.is_editing_host() {
++            return;
++        }
++        self.owner_document()
++            .embedder_controls()
++            .show_embedder_control(
++                cx,
++                ControlElement::Ime(Dom::from_ref(self)),
++                EmbedderControlRequest::InputMethod(InputMethodRequest {
++                    input_method_type: match &*self.InputMode().str() {
++                        "email" => InputMethodType::Email,
++                        "tel" => InputMethodType::Tel,
++                        "url" => InputMethodType::Url,
++                        "numeric" | "decimal" => InputMethodType::Number,
++                        "search" => InputMethodType::Search,
++                        _ => InputMethodType::Text,
++                    },
++                    text: String::from(self.upcast::<Node>().GetTextContent().unwrap_or_default()),
++                    insertion_point: None,
++                    multiline: true,
++                    // As for text controls: only once the user has interacted with the page.
++                    allow_virtual_keyboard: self.owner_window().has_sticky_activation(),
++                }),
++                None,
++            );
++    }
++
++    pub(crate) fn hide_input_method_for_contenteditable(&self) {
++        if !self.is_editing_host() {
++            return;
++        }
++        self.owner_document()
++            .embedder_controls()
++            .hide_embedder_control_for_element(self.upcast());
++    }
+ }
+diff --git a/components/script/dom/execcommand/execcommands.rs b/components/script/dom/execcommand/execcommands.rs
+index c2481d222..e3d0fbf94 100644
+--- a/components/script/dom/execcommand/execcommands.rs
++++ b/components/script/dom/execcommand/execcommands.rs
+@@ -197,9 +197,22 @@ pub(crate) trait DocumentExecCommandSupport {
+         cx: &mut JSContext,
+         command_id: DOMString,
+         value: DOMString,
++        source: CommandSource,
+     ) -> bool;
+ }
+ 
++/// Where an editing command comes from.
++#[derive(Clone, Copy, PartialEq)]
++pub(crate) enum CommandSource {
++    /// `document.execCommand()`
++    Script,
++    /// The user, who types in an editing host.
++    ///
++    /// <https://w3c.github.io/input-events/#overview>
++    /// > data: holds the plain text to be inserted by an `insertText` input.
++    User,
++}
++
+ impl DocumentExecCommandSupport for Document {
+     /// <https://w3c.github.io/editing/docs/execCommand/#querycommandsupported()>
+     fn is_command_supported(&self, command_id: DOMString) -> bool {
+@@ -270,12 +283,18 @@ impl DocumentExecCommandSupport for Document {
+         cx: &mut JSContext,
+         command_id: DOMString,
+         value: DOMString,
++        source: CommandSource,
+     ) -> bool {
+         let window = self.window();
+         // Step 3. If command is not supported or not enabled, return false.
+         let Some((command, mut selection)) = self.check_support_and_enabled(cx, &command_id) else {
+             return false;
+         };
++        // The specification has no data in the events of a command from a script. For text that
++        // is typed, editors that insert it themselves go by it.
++        let data = (source == CommandSource::User && command == CommandName::InsertText)
++            .then(|| value.clone());
++
+         // Step 4. If command is not in the Miscellaneous commands section:
+         let affected_editing_host = if !is_command_listed_in_miscellaneous_section(command) {
+             // Step 4.1. Let affected editing host be the editing host that is an inclusive ancestor
+@@ -300,10 +319,14 @@ impl DocumentExecCommandSupport for Document {
+                 InputEventFlags::BUBBLES | InputEventFlags::CANCELABLE,
+                 Some(window),
+                 0,
+-                None,
++                data.clone(),
+                 mapped_value_of_command(command),
+             );
+             let event = event.upcast::<Event>();
++            if source == CommandSource::User {
++                event.set_trusted(true);
++                event.set_composed(true);
++            }
+             // Step 4.3. If the value returned by the previous step is false, return false.
+             if !event.fire(cx, affected_editing_host.upcast()) {
+                 return false;
+@@ -351,11 +374,12 @@ impl DocumentExecCommandSupport for Document {
+                 InputEventFlags::BUBBLES,
+                 Some(window),
+                 0,
+-                None,
++                data,
+                 mapped_value_of_command(command),
+             );
+             let event = event.upcast::<Event>();
+             event.set_trusted(true);
++            event.set_composed(source == CommandSource::User);
+             event.fire(cx, affected_editing_host.upcast());
+         }
+ 

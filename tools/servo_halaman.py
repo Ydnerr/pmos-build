@@ -47,11 +47,11 @@ HALAMAN = {
     "/skrip": halaman("Skrip", """<p id=hasil>Tanpa skrip</p><script>document.querySelector("#hasil").textContent = "Skrip jalan"</script><script src=/skrip.js></script>
 <style>@keyframes putar { to { opacity: .5 } } #hasil { animation: putar 1s infinite }</style>
 <noscript><p id=ganti>Ini gantinya.</p></noscript><p><button id=tombol onclick="document.querySelector('#hasil').textContent = 'Tombol jalan'">Tombol</button></p>"""),
-    # dua video yang tidak bisa diputar, seperti di halaman depan GitHub
-    "/film": halaman("Film", '<video id=a src=/film.mp4 preload=metadata></video><video id=b autoplay><source src=/film.mp4></video>'
-                             "<script>document.querySelector('source').onerror = () => window.sumber = 'gagal'</script>"),
+    "/film": halaman("Film", "<video id=a src=/film.mp4 width=320 muted loop></video><video id=b src=/rusak.mp4></video>"),
     "/gerak": halaman("Gerak", "<div id=roda></div><p>Berputar terus.</p>", """<style>@keyframes putar { to { transform: rotate(1turn) } }
 #roda{width:300px;height:300px;background:conic-gradient(teal,gold,teal);animation:putar 3s linear infinite}</style>"""),
+    # kolom tulis yang bukan <input>: claude.ai, WhatsApp, X
+    "/tulis": halaman("Tulis", """<div id=tulis contenteditable=true style="min-height:90px;border:1px solid" onbeforeinput="window.data = event.data"></div>"""),
     # yang tidak ada di Servo dan kita tambahkan (src/missing.js)
     "/animasi": halaman("Animasi", """<p id=satu>Satu</p><script>
 const a = document.querySelector('#satu').animate([{ opacity: 0 }, { opacity: 1, color: 'red' }], { duration: 200, fill: 'forwards' });
@@ -92,6 +92,12 @@ class Server(http.server.BaseHTTPRequestHandler):
             isi, jenis = ZIP, "application/zip"
         elif url.path == "/ambil":
             isi, jenis = ZIP[:100000], "application/vnd.android.package-archive"
+        elif url.path == "/film.mp4":
+            film, dari = open("/tmp/film.mp4", "rb").read(), int(self.headers.get("Range", "bytes=0-")[6:].split("-")[0])
+            isi, jenis, kode = film[dari:], "video/mp4", 206
+            kepala["Content-Range"] = f"bytes {dari}-{len(film) - 1}/{len(film)}"
+        elif url.path == "/rusak.mp4":
+            isi, jenis = b"bukan film" * 999, "video/mp4"
         elif url.path == "/skrip.js":
             isi, jenis = b"window.luar = 1", "text/javascript"
         elif url.path == "/iklan.js":

@@ -467,6 +467,16 @@ fn main() {
     p.check("and with them again", back == "Skrip jalan" && !web.get_plain());
 
     // ---- typing in the page ----
+    p.go("/tulis", "Tulis");
+    p.touch("#tulis");
+    let open = p.until(4.0, |ui| ui.global::<Shell>().get_wl_kb());
+    p.typed("halo dunia");
+    p.typed(&slint::SharedString::from(slint::platform::Key::Backspace));
+    p.wait(0.4);
+    let text = p.js("document.querySelector('#tulis').textContent");
+    p.check(&format!("a chat field brings it up too: {text:?}"), open && text == "halo duni");
+    shell.set_wl_kb(false);
+    p.wait(0.6);
     p.go("/isian", "Isian");
     p.touch("#kolom");
     let open = p.until(4.0, |ui| ui.global::<Shell>().get_wl_kb());
