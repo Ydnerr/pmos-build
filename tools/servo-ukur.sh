@@ -45,6 +45,24 @@ if [ "$1" = lama ]; then
 	exit
 fi
 
+if [ "$1" = chromium ]; then
+	unset force_gl_renderer
+	apk add -q chromium py3-websocket-client git webkit2gtk-6.0 gtk4.0 py3-gobject3 adwaita-icon-theme bubblewrap xdg-dbus-proxy || exit 1
+	git clone -q --depth 1 https://github.com/cheipstudio-cmyk/cheip-os /tmp/cheip
+	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
+	apk info -s chromium webkit2gtk-6.0 2>/dev/null | grep -v "^$"
+	python3 /w/tools/servo-banding.py servo $F "$@" -- /w/servo-hasil/cheip-servo | tee $F/angka.txt
+	dbus-run-session -- python3 /w/tools/servo-banding.py webkit $F "$@" -- python3 /tmp/cheip/system/cheip-web/cheip-web | tee -a $F/angka.txt
+	dbus-run-session -- python3 /w/tools/servo-chromium.py $F "$@" | tee -a $F/angka.txt
+	exit
+fi
+
+if [ "$1" = jejak ]; then
+	apk add -q ffmpeg && ffmpeg -loglevel error -f lavfi -i testsrc2=s=360x640:r=30 -f lavfi -i sine -t 20 -c:v libx264 -b:v 700k -pix_fmt yuv420p -movflags faststart /tmp/film.mp4
+	HALAMAN="bayang shorts" JEJAK=/tmp/jejak.xml python3 /w/tools/servo-video.py /w/servo-hasil/cheip-servo $F
+	exit
+fi
+
 if [ "$1" = video ]; then
 	apk add -q ffmpeg && ffmpeg -loglevel error -f lavfi -i testsrc2=s=360x640:r=30 -f lavfi -i sine -t 20 -c:v libx264 -b:v 700k -pix_fmt yuv420p -movflags faststart /tmp/film.mp4
 	python3 /w/tools/servo-video.py /w/servo-hasil/cheip-servo $F | tee $F/video.txt
