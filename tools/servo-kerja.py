@@ -1,0 +1,83 @@
+"""Shorts: kerja tiap thread per geser dan selama film jalan, lama tiap panggilan pemutar, dan berapa lama skripnya tertahan"""
+import http.server, json, os, re, signal, socket, subprocess, sys, threading, time
+
+mesin, foto, *alamat = sys.argv[1:]
+JS = """(() => { const P = HTMLMediaElement.prototype; window.__t = {}; window.__g = [];
+ const ukur = (n, f) => function (...a) { const t = performance.now(); try { return f.apply(this, a) } finally { const d = performance.now() - t, x = (__t[n] ??= [0, 0, 0]); x[0]++; x[1] += d; x[2] = Math.max(x[2], d) } };
+ for (const n of ['load', 'play', 'pause']) P[n] = ukur(n, P[n]);
+ for (const n of ['src', 'srcObject', 'currentTime', 'muted', 'volume', 'playbackRate', 'loop', 'preload', 'buffered', 'seekable']) { const d = Object.getOwnPropertyDescriptor(P, n); if (!d) continue;
+  Object.defineProperty(P, n, {...d, get: d.get && ukur('baca ' + n, d.get), set: d.set && ukur('isi ' + n, n == 'src' ? function (v) { d.set.call(this, /googlevideo/.test(v) ? 'http://127.0.0.1:8123/film.mp4?' + (window.__f = (window.__f || 0) + 1) : v) } : d.set)}) }
+ let l = performance.now(); setInterval(() => { const s = performance.now(); if (s - l > 45) __g.push(Math.round(s - l)); l = s }, 15); return 'siap' })()"""
+KINI = "(() => { const v = document.querySelector('video'); return location.pathname.slice(-11) + (v ? ' t=' + v.currentTime.toFixed(1) + ' ready=' + v.readyState + ' paused=' + v.paused : ' tanpa video') })()"
+
+
+class Film(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    log_message = lambda *a: None
+
+    def do_GET(self):
+        film, dari = open("/tmp/film.mp4", "rb").read(), int(self.headers.get("Range", "bytes=0-")[6:].split("-")[0])
+        self.send_response(206)
+        for k, v in {"Content-Type": "video/mp4", "Content-Length": len(film) - dari, "Accept-Ranges": "bytes", "Content-Range": f"bytes {dari}-{len(film) - 1}/{len(film)}", "Access-Control-Allow-Origin": "*"}.items(): self.send_header(k, str(v))
+        self.end_headers()
+        try:
+            for i in range(dari, len(film), 32768): self.wfile.write(film[i:i + 32768]); time.sleep(0.06)
+        except OSError: pass
+
+
+threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8123), Film).serve_forever, daemon=True).start()
+sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
+p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/kerja.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": "/tmp/shorts", "CHEIP_SERVO_TEST": "1"})
+time.sleep(3); s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.3); sisa = [b""]
+kirim = lambda m: s.sendall(json.dumps(m).encode() + b"\n")
+
+
+def tanya(m, kunci):
+    kirim(m); batas = time.time() + 30
+    while time.time() < batas:
+        try: sisa[0] += s.recv(1 << 20)
+        except TimeoutError: continue
+        *b, sisa[0] = sisa[0].split(b"\n")
+        for x in map(json.loads, b):
+            if kunci in x: return x[kunci]
+
+
+js = lambda k: tanya({"js": k}, "js"); jari = lambda a, x, y: kirim({"finger": [a, x, y, 0]})
+
+
+def kerja():
+    h = {}
+    for t in os.listdir(f"/proc/{p.pid}/task"):
+        try: a = open(f"/proc/{p.pid}/task/{t}/stat").read()
+        except OSError: continue
+        n = re.sub(r"[#\d:]+.*", "", a[a.index("(") + 1:a.rindex(")")]) or "?"; w = a.rsplit(")", 1)[1].split(); h[n] = h.get(n, 0) + (int(w[11]) + int(w[12])) * 10
+    semua = open(f"/proc/{p.pid}/stat").read().rsplit(")", 1)[1].split(); h["SEMUA"] = (int(semua[11]) + int(semua[12])) * 10
+    return h
+
+
+def beda(a, b, bagi, judul):
+    d = sorted(((b[k] - a.get(k, 0)) / bagi, k) for k in b if k != "SEMUA")[::-1]
+    print(f"== {judul}: SEMUA {(b['SEMUA'] - a['SEMUA']) / bagi:.0f} ms | " + ", ".join(f"{k} {v:.0f}" for v, k in d if v >= 3), flush=True)
+
+
+for a in alamat:
+    kirim({"go": a.split("=", 1)[1]}); time.sleep(12); js(JS); jari("down", 180, 300); jari("up", 180, 300); time.sleep(5); print(js(KINI))
+    k = kerja(); time.sleep(10); beda(k, kerja(), 10, "film jalan, per detik"); print(js(KINI)); print("   tertahan", js("JSON.stringify(__g.splice(0))"), "\n   panggilan", js("(() => { const j = JSON.stringify(__t); __t = {}; return j })()"))
+    k = kerja(); n = 12
+    for i in range(n):
+        y = 470; jari("down", 180, y)
+        for _ in range(10): time.sleep(1 / 60); y -= 30; jari("move", 180, y)
+        jari("up", 180, y); time.sleep(3)
+        if i % 3 == 2: print("  ", js(KINI), "tertahan", js("JSON.stringify(__g.splice(0))"), flush=True)
+    beda(k, kerja(), n, "per geser (3 detik)")
+    t = json.loads(js("JSON.stringify(__t)"))
+    for nama, (x, d, m) in sorted(t.items(), key=lambda v: -v[1][1]): print(f"   {nama}: {x / n:.1f} kali per geser, {d / n:.1f} ms per geser, terlama {m:.0f} ms")
+    if os.environ.get("PERF"):
+        g = subprocess.Popen(["perf", "record", "-F", "499", "-g", "-p", str(p.pid), "-o", "/tmp/perf.data", "--", "sleep", "20"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for i in range(6):
+            y = 470; jari("down", 180, y)
+            for _ in range(10): time.sleep(1 / 60); y -= 30; jari("move", 180, y)
+            jari("up", 180, y); time.sleep(3)
+        g.wait()
+    tanya({"shot": f"{foto}/kerja.png"}, "shot")
+os.killpg(p.pid, signal.SIGKILL)
