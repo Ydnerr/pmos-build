@@ -32,10 +32,17 @@ jobs:
           chmod +x servo-hasil/cheip-servo
 
       - name: tools/servo-ukur.sh situs
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p servo-foto
           # baris pertama tools/servo-situs.txt boleh memilih yang lain: "# mode: geser"
           M=$(sed -n '1s/^# mode: //p' tools/servo-situs.txt)
+          if [ "$M" = simbol ]; then
+            # laporan servo-macet.sh dari HP di tools/laporan.txt: alamat jadi nama fungsi
+            gh run download 51291350109 -R "$GITHUB_REPOSITORY" -n "$(sed -n 's/^# r2: //p' tools/servo-situs.txt)" -D r2; sha256sum r2/cheip-servo servo-hasil/cheip-servo
+            zcat servo-hasil/simbol.gz | python3 tools/servo-simbol.py tools/laporan.txt; exit
+          fi
           if [ "$M" = shorts ]; then
             sudo apt-get update -qq; sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" > /dev/null || true
             sudo modprobe snd-dummy || true

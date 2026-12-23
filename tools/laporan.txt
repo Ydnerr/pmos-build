@@ -1,0 +1,60 @@
+== 23/12 14:09 gstreamer-1.28.10-r0 
+      1 | BackgroundHangM: __syscall6 < syscall < 68fea08 < 6739a68 < 673a3d0 < 2f9521c < 2fa8808 < 6903054 < start
+      2 | CacheStorageThr: __syscall6 < syscall < 68fea08 < 2efdb54 < 2f012a0 < 2e3489c < 2ef7be8 < 2ea0714 < 2e42f68
+      1 | Canvas: __syscall6 < syscall < 68fea08 < 6739a68 < 673a3d0 < 2f76660 < 2f93db8 < 6903054 < start
+      2 | ClientStorageTh: __syscall6 < syscall < 68fea08 < 2efdb54 < 2f01bd0 < 2e34a5c < 2eb0ad8 < 2ea05f8 < 2e42dd8
+      1 | Constellation: __syscall6 < syscall < 68fea08 < 6739a68 < 673a3d0 < 673a0a8 < 2cb9654 < 2cd87c8 < 2d9bd5c
+      1 | FetchThread: __syscall6 < syscall < 68fea08 < 57e5c74 < 57e8d08 < 57e1d5c < 57bfad0 < 57dff18 < 57e098c
+      1 | GlobalPool#0: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 648c864 < 6486890 < 6903054
+      1 | GlobalPool#1: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 648c864 < 6486890 < 6903054
+      1 | GlobalPool#2: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 648c864 < 6486890 < 6903054
+      1 | GlobalPool#3: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 648c864 < 6486890 < 6903054
+      1 | GstPlay: __syscall_cp_asm < __syscall_cp_c < ppoll < libglib-2.0 < g_main_loop_run < libgstplay-1.0 < libglib-2.0 < start < __clone
+      2 | IndexedDBManage: __syscall6 < syscall < 68fea08 < 2efdb54 < 2f031f0 < 2e34df0 < 2e775ec < 2e2d48c < 2ea03fc
+      4 | JS Helper: __syscall_cp_asm < __syscall_cp_c < __futex4_cp < __timedwait_cp < __pthread_cond_timedwait < 4f941c8 < 4d1bf88 < 4d1bd2c < 4d1ef74
+      1 | MemoryProfiler: __syscall6 < syscall < 68fea08 < 2fe4934 < 2fe5810 < 2fe322c < 2ffa8e8 < 2fe1654 < 2ffe248
+      1 | PaintTimerThrea: __syscall6 < syscall < 68fea08 < 302e694 < 3032734 < 307e5ec < 3065a6c < 3072288 < 6903054
+      1 | ResourceManager: __syscall6 < syscall < 68fea08 < 6739a68 < 673a3d0 < 673a0a8 < 559bef0 < 5487e78 < 53b10ac
+      1 | Script#1: __syscall6 < syscall < 68fd4e0 < 6739a30 < 673a3d0 < 6739ef0 < 39338d4 < 3e416e4 < 3e59a9c < 4295af0 < 4304030 < 6903054 < start < __clone
+      1 | Script#2: __syscall6 < syscall < 68fea08 < 6739a68 < 673a3d0 < 673a0a8 < 3933964 < 3e416e4 < 3e59a9c < 4295af0 < 4304030 < 6903054 < start < __clone
+      1 | StyleThread#1: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 63d4494 < 6142280 < 6903054
+      1 | StyleThread#2: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 63d4494 < 6142280 < 6903054
+      1 | SystemFontServi: __syscall6 < syscall < 68fea08 < 5232c44 < 5235510 < 522fb1c < 527f814 < 5237914 < 527e9e8
+      1 | WRRenderBackend: __syscall6 < syscall < 68fea08 < malloc_usable_size < 6903054 < start < __clone
+      1 | WRSceneBuilder#: __syscall6 < syscall < 68fea08 < malloc_usable_size < 6903054 < start < __clone
+      1 | WRWorker#0: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 648c864 < 6486890 < 6903054
+      1 | WRWorker#1: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 648c864 < 6486890 < 6903054
+      1 | WRWorker#2: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 648c864 < 6486890 < 6903054
+      1 | WRWorker#3: __syscall6 < syscall < 68e5e50 < 648c394 < 6489f38 < 6489724 < 648c864 < 6486890 < 6903054
+      2 | WebStorageManag: __syscall6 < syscall < 68fea08 < 2efdb54 < 2f024e0 < 2e34c1c < 2eda458 < 2e2d294 < 2ea0354
+      1 | appsrc1:src: __syscall6 < syscall < g_cond_wait < gst_data_queue_push < libgstcoreelements < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < gst_base_parse_push_frame < libgstvideoparsersbad < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < libgstisomp4 < libgstreamer-1.0 < gst_pad_push < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < libglib-2.0 < start < __clone
+      1 | aqueue:src: __syscall6 < syscall < g_cond_wait < libgstaudio-1.0 < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstcoreelements < libgstreamer-1.0 < libglib-2.0 < start < __clone
+      1 | audiosink-ringb: __syscall_cp_asm < __syscall_cp_c < poll < snd1_pcm_wait_nocheck < snd_pcm_wait < libgstalsa < libgstaudio-1.0 < libglib-2.0 < start < __clone
+      1 | av:h264:df0: __syscall_cp_asm < __syscall_cp_c < __futex4_cp < __timedwait_cp < __pthread_cond_timedwait < libavcodec < start < __clone
+      1 | av:h264:df1: __syscall_cp_asm < __syscall_cp_c < __futex4_cp < __timedwait_cp < __pthread_cond_timedwait < libavcodec < start < __clone
+      1 | av:h264:df2: __syscall_cp_asm < __syscall_cp_c < __futex4_cp < __timedwait_cp < __pthread_cond_timedwait < libavcodec < start < __clone
+      1 | av:h264:df3: __syscall_cp_asm < __syscall_cp_c < __futex4_cp < __timedwait_cp < __pthread_cond_timedwait < libavcodec < start < __clone
+      1 | cheip-s:disk$0: __syscall_cp_asm < __syscall_cp_c < __futex4_cp < __timedwait_cp < __pthread_cond_timedwait < libgallium-26.3.2 < start < __clone
+      1 | cheip-servo: __cp_end < __syscall_cp_c < do_sigtimedwait < sigtimedwait < sigwait < 2b231c4 < 2b2225c < 2a164c8 < 2a26834 < 2a1a0dc < 6903054 < start < __clone
+      1 | cheip-servo: __syscall_cp_asm < __syscall_cp_c < __futex4_cp < __timedwait_cp < __pthread_cond_timedwait < libgallium-26.3.2 < malloc_usable_size < 305ffa8 < 304f138 < 3015914 < 2ca8c10 < 2af9d10 < 2b1de88 < 2aa8684 < 2aa5688 < 2a0d1b4 < 2b1602c < 2b2223c < 2ab25e0 < 68faae4 < 2b1fa04 < libc_start_main_stage2 < -ab6b6e0c0000
+      4 | cheip-servo: __syscall_cp_asm < __syscall_cp_c < __futex4_cp < __timedwait_cp < __pthread_cond_timedwait < libgallium-26.3.2 < start < __clone
+      1 | llvmpipe-0: 5431c5b76474 < 5431c810b018
+      1 | llvmpipe-1: 5431c18edb50
+      1 | llvmpipe-2: 5431c5b54768
+      1 | llvmpipe-3: 5431c18edda0
+      1 | multiqueue1:src: __syscall6 < syscall < g_cond_wait < libgstcoreelements < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstplayback < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstvideo-1.0 < gst_video_decoder_finish_frame < libgstlibav < libgstvideo-1.0 < libgstreamer-1.0 < gst_pad_push < libgstcoreelements < libgstreamer-1.0 < libglib-2.0 < start < __clone
+      1 | multiqueue1:src: __syscall6 < syscall < g_cond_wait < libgstcoreelements < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstplayback < libgstreamer-1.0 < gst_pad_push < libgstcoreelements < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstaudio-1.0 < libgstlibav < libgstaudio-1.0 < libgstreamer-1.0 < gst_pad_push < libgstcoreelements < libgstreamer-1.0 < libglib-2.0 < start < __clone
+      2 | multiqueue2:src: __syscall6 < syscall < g_cond_wait < gst_data_queue_push < libgstcoreelements < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstcoreelements < libgstreamer-1.0 < libglib-2.0 < start < __clone
+      1 | pool-spawner: __syscall6 < syscall < g_cond_wait < libglib-2.0 < start < __clone
+      1 | router-proxy: __cp_end < __syscall_cp_c < epoll_pwait < 68901e4 < 5f7e378 < 5f8eabc < 5f826b0 < 5f900dc < 5f90174
+      1 | shell: __syscall_cp_asm < __syscall_cp_c < __alt_socketcall < accept4 < 68e7ce8 < 6905ddc < 2b222d0 < 2a1a22c < 6903054
+      1 | shell: __syscall_cp_asm < __syscall_cp_c < __alt_socketcall < recvfrom < 69047d8 < 2a48288 < 2b1e6c0 < 2b2288c < 2a1a5e8
+      1 | smithay-clipboa: 2c9c6c4 < 2c9c474 < 2c9b094 < 2c3a7a4 < 2c1ee94 < 2c42780 < 2c47ffc < 6903054 < start
+      1 | threaded-ml: __syscall_cp_asm < __syscall_cp_c < poll < libpulse < pa_mainloop_poll < pa_mainloop_iterate < pa_mainloop_run < libpulse < libpulsecommon-17.0
+      1 | tokio-runtime-0: __syscall6 < syscall < 68e5e50 < 688c91c < 687f544 < 68800cc < 6888168 < 6889b24 < 6880d2c
+      1 | tokio-runtime-1: __syscall6 < syscall < 68e5d78 < 686ff8c < 6882ddc < 687bd78 < 6903054 < start < __clone
+      1 | tokio-runtime-1: __syscall6 < syscall < 68e5e50 < 688c91c < 687f544 < 68800cc < 6888168 < 6889b24 < 6880d2c
+      1 | tokio-runtime-2: __cp_end < __syscall_cp_c < epoll_pwait < 68901e4 < 687701c < 6869be0 < 687f500 < 68800cc < 6888168
+      1 | tokio-runtime-3: __syscall6 < syscall < 68e5e50 < 688c91c < 687f544 < 68800cc < 6888168 < 6889b24 < 6880d2c
+      1 | vqueue:src: __syscall6 < syscall < libgstreamer-1.0 < gst_clock_id_wait < gst_base_sink_wait_clock < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < libgstbase-1.0 < libgstreamer-1.0 < gst_pad_push < gst_proxy_pad_chain_default < libgstreamer-1.0 < gst_pad_push < libgstcoreelements < libgstreamer-1.0 < libglib-2.0 < start < __clone
+== selesai

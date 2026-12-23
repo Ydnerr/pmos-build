@@ -1,2 +1,2 @@
-# mode: shorts
-shorts=https://m.youtube.com/shorts/
+# mode: simbol
+# r2: servo-biner-cfd12680
