@@ -55,7 +55,7 @@ if [ "$1" = chromium ]; then
 		sleep 3
 	}
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
-	for a in "$@"; do layar; python3 /w/tools/servo-chromium.py $F "$a" 2>&1 | tail -n 4 | cut -c1-900; done
+	for a in "$@"; do layar; python3 /w/tools/servo-banding.py servo $F "$a" -- /w/servo-hasil/cheip-servo 2>&1 | tail -n 3 | cut -c1-900; done; exit
 	for a in "$@"; do layar; dbus-run-session -- python3 /w/tools/servo-banding.py webkit $F "$a" -- python3 /tmp/cheip/system/cheip-web/cheip-web 2>&1 | tail -n 1; done
 	exit
 fi

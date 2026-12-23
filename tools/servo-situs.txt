@@ -1,1 +1,4 @@
-# mode: video
+# mode: chromium
+github=https://github.com/
+claude=https://claude.ai/
+shorts=https://m.youtube.com/shorts/
