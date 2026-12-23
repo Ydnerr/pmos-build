@@ -36,12 +36,12 @@ for nama, alamat, buka, tutup in SITUS:
     kirim({"go": alamat}); time.sleep(14); layar(f"{nama}-0-awal")
     js("""(() => { window.__e = []; for (const e of ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel']) addEventListener(e, x => __e.push(Math.round(performance.now()) + ' ' + e.slice(10) + ' ' + x.propertyName + ' ' + (x.target.id || x.target.className || x.target.tagName).toString().slice(0, 30)), true); return 'ok' })()""")
     for langkah, cari in (("buka", buka), ("tutup", tutup)):
-        t = js(f"(() => {{ const b = {cari}; if (!b) return ''; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }})()")
+        t = js(f"(() => {{ const b = {cari}; if (!b) return ''; let r = b.getBoundingClientRect(); if (r.y > 560 && r.height < 200) { b.scrollIntoView({block: 'center'}); r = b.getBoundingClientRect() } return [Math.min(340, r.x + r.width / 2 + (r.height > 1000 ? 150 : 0)), r.height > 1000 ? 400 : r.y + r.height / 2] }})()")
         print("==", nama, langkah, t, flush=True)
         if not t: continue
         x, y = map(float, t.split(","))
         jari("down", x, y); time.sleep(0.05); jari("up", x, y); t0 = time.time()
-        for n in range(4): layar(f"{nama}-{langkah}-{n}-x"); os.rename(f"{foto}/{nama}-{langkah}-{n}-x.png", f"{foto}/{nama}-{langkah}-{n}-{(time.time() - t0) * 1000:04.0f}ms.png")
+        for n in range(9): layar(f"{nama}-{langkah}-{n}-x"); os.rename(f"{foto}/{nama}-{langkah}-{n}-x.png", f"{foto}/{nama}-{langkah}-{n}-{(time.time() - t0) * 1000:04.0f}ms.png")
         time.sleep(2.5); layar(f"{nama}-{langkah}-9-akhir")
         for e in json.loads(js("JSON.stringify(__e.splice(0))") or "[]")[:14]: print("   ", e, flush=True)
 os.killpg(p.pid, signal.SIGKILL)

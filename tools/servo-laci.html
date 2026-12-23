@@ -1,0 +1,36 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Laci</title>
+<style>
+body{margin:0;font:10px sans-serif} .r{position:relative;height:44px;border-bottom:1px solid #ccc} .r b{position:absolute;right:2px;top:2px;font-weight:400}
+.a,.b{position:absolute;left:0;width:20px;height:20px;transition:all 2s linear} .a{top:0;background:#00a000} .b{top:22px;background:#a000a0}
+.on .geser{transform:translateX(200px)} .on .persen{transform:translateX(1000%)} .on .b{left:200px}
+.skala{transform:scale(0);transform-origin:0 0;width:200px} .on .skala{transform:scale(1)} .on .bs{left:0;width:200px} .bs{width:0}
+.putar{left:90px!important;width:40px;height:10px;top:15px} .on .putar{transform:rotate(180deg)}
+.luar,.dalam{transition:transform 2s linear} .on .luar{transform:translateX(100px)} .on .dalam{transform:translateX(100px)}
+.tunda{transition-delay:.5s!important} .on .pudar{transform:translateX(200px);opacity:.5}
+.keluar{transform:translateX(200px)} .on .keluar{transform:none} .on .bk{left:0} .bk{left:200px}
+.kurva{transition-timing-function:cubic-bezier(0,0,.2,1)!important} iframe{border:0;width:300px;height:43px}
+</style><body>
+<div class=r><div class="a geser"></div><div class=b></div><b>translate</b></div>
+<div class=r><div class="a persen"></div><div class=b></div><b>persen</b></div>
+<div class=r><div class="a skala"></div><div class="b bs"></div><b>scale(0)</b></div>
+<div class=r><div class="a putar"></div><b>rotate</b></div>
+<div class=r><div class=luar style="position:absolute;left:0;top:0"><div class=dalam style="width:20px;height:20px;background:#00a000"></div></div><div class=b></div><b>dua lapis</b></div>
+<div class=r><div class="a geser tunda"></div><div class="b tunda"></div><b>ditunda</b></div>
+<div class=r><div class="a pudar"></div><div class=b></div><b>dan opacity</b></div>
+<div class=r><div class="a keluar"></div><div class="b bk"></div><b>ke none</b></div>
+<div class=r><div class="a geser kurva"></div><div class="b kurva"></div><b>kurva</b></div>
+<div class=r id=balik><div class="a geser"></div><div class=b></div><b>dibalik di tengah</b></div>
+<div class=r id=batal><div class="a geser"></div><div class=b></div><b>dihentikan di tengah</b></div>
+<div class=r><iframe id=bingkai></iframe><b>iframe</b></div>
+<script>
+bingkai.srcdoc = document.querySelector('style').outerHTML + '<body><div class=r><div class="a geser"></div><div class=b></div></div>';
+let lain = 0; const catat = []; addEventListener('transitionend', e => catat.push(Math.round(performance.now() - mulai) + ' ' + e.target.className + ' ' + e.propertyName));
+let mulai = 0;
+function jalan(sibuk) {
+  mulai = performance.now(); document.body.classList.toggle('on'); bingkai.contentDocument.body.classList.toggle('on');
+  setTimeout(() => balik.style.cssText = 'display:block', 900);
+  setTimeout(() => { for (const e of balik.children) { e.style.transform = 'none'; e.style.left = '0' } }, 1000);
+  setTimeout(() => { for (const e of batal.children) { e.style.transition = 'none' } }, 1000);
+  if (sibuk) setTimeout(() => { const t = performance.now(); while (performance.now() - t < 1500); }, 60);
+}
+</script>
