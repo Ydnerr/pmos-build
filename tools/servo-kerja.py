@@ -94,7 +94,12 @@ for a in alamat:
       const cat = n => { if (t0) __r[__r.length - 1].push(Math.round(performance.now() - t0) + n) };
       addEventListener('touchstart', () => { t0 = 0 }, true);
       addEventListener('touchend', () => { t0 = performance.now(); __r.push([]); const f = () => { if (!t0 || performance.now() - t0 > 7000) return; cat(':' + Math.round(c()?.getBoundingClientRect().top ?? 0)); requestAnimationFrame(f) }; requestAnimationFrame(f) }, true);
-      for (const e of ['transitionstart', 'transitionend', 'transitioncancel', 'loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'waiting', 'play', 'playing', 'pause']) addEventListener(e, x => { if (x.target === c() || e[0] != 't') cat('=' + e) }, true); return 'ok' })()""")
+      for (const e of ['transitionstart', 'transitionend', 'transitioncancel', 'loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'waiting', 'play', 'playing', 'pause']) addEventListener(e, x => { if (x.target === c() || e[0] != 't') cat('=' + e) }, true);
+      const st = c().style, asli = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(st), 'transform') || Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'transform');
+      const catat = (n, v) => { if (!t0) return; const j = (new Error().stack || '').split('\\n').slice(2, 40).map(x => x.split('@')[0].split('/').pop()).filter(Boolean); cat('=' + n + '[' + String(v).replace(/ /g, '') + '] dari ' + j.slice(0, 3).join('<') + '...' + j.slice(-3).join('<')) };
+      for (const n of ['transform', 'transition']) { const d = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, n); if (d) Object.defineProperty(st, n, { get() { return d.get.call(st) }, set(v) { catat(n, v); d.set.call(st, v) }, configurable: true }) }
+      const sp = st.setProperty; st.setProperty = function (n, v, p) { catat('set-' + n, v); return sp.call(st, n, v, p) };
+      return 'ok ' + !!asli })()""")
     import bisect, collections, gzip
     from PIL import Image
 
