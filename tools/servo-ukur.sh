@@ -39,6 +39,12 @@ if [ "$1" = tata ]; then
 	exit
 fi
 
+if [ "$1" = lama ]; then
+	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
+	python3 /w/tools/servo-lama.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/lama.txt
+	exit
+fi
+
 if [ "$1" = situs ]; then
 	# nama=alamat per baris, lihat build-servo-situs.yml
 	set -f; set -- $(grep -v '^#' /w/tools/servo-situs.txt)
