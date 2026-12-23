@@ -1,3 +1,2 @@
-# mode: lama
-# biner: 51226325465 servo-biner-f4c193d2
-github=https://github.com/
+# mode: tata
+github-depan=https://github.com/

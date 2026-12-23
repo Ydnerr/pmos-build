@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:20:25 +0700
+Subject: [PATCH] script: Leave time for others on a page that is never done
+
+While a script animates something, the next "update the rendering" came twenty
+milliseconds after the last one began, however long it took and however seldom
+the page was painted. On a phone one update of GitHub's front page takes longer
+than that, so the thread was busy for as long as the page was open.
+
+Updates that no paint asked for get a third of the time, but come five times a
+second at least. Input still gets the next one.
+---
+ components/script/event_loop/script_thread.rs | 29 +++++++++++++++++--
+ 1 file changed, 27 insertions(+), 2 deletions(-)
+
+diff --git a/components/script/event_loop/script_thread.rs b/components/script/event_loop/script_thread.rs
+index be6202515..b4d0eac2d 100644
+--- a/components/script/event_loop/script_thread.rs
++++ b/components/script/event_loop/script_thread.rs
+@@ -285,6 +285,10 @@ pub struct ScriptThread {
+ 
+     /// <https://html.spec.whatwg.org/multipage/#last-render-opportunity-time>
+     last_render_opportunity_time: Cell<Option<Instant>>,
++
++    /// How long the last "update the rendering" took.
++    last_rendering_update_duration: Cell<Duration>,
++
+     /// State that is common to `WebView`s to be shared with all of their `Pipeline`s. Each
+     /// is stored as a `Weak` and pruned lazily so that there does not need to be any
+     /// management when `WebView`s are closed.
+@@ -978,6 +982,7 @@ impl ScriptThread {
+                     webview_states: Default::default(),
+                     documents: DomRefCell::new(DocumentCollection::default()),
+                     last_render_opportunity_time: Default::default(),
++                    last_rendering_update_duration: Default::default(),
+                     window_proxies: Default::default(),
+                     incomplete_loads: DomRefCell::new(vec![]),
+                     incomplete_parser_contexts: IncompleteParserContexts(RefCell::new(vec![])),
+@@ -1346,6 +1351,21 @@ impl ScriptThread {
+             Duration::from_millis(20)
+         };
+ 
++        // A page that is never done with its updates gets a third of the time for them, or on a
++        // slow device there is none left for anything else. Input does not have to wait.
++        let has_pending_input_events = self
++            .documents
++            .borrow()
++            .iter()
++            .any(|(_, document)| document.event_handler().has_pending_input_events());
++        let animation_delay = if has_pending_input_events {
++            self.cancel_scheduled_update_the_rendering();
++            animation_delay
++        } else {
++            (self.last_rendering_update_duration.get() * 3)
++                .clamp(animation_delay, Duration::from_millis(200))
++        };
++
+         let time_since_last_rendering_opportunity = self
+             .last_render_opportunity_time
+             .get()
+@@ -1461,8 +1481,13 @@ impl ScriptThread {
+                 .perform_a_dom_garbage_collection_checkpoint();
+         }
+ 
+-        let built_any_display_lists =
+-            self.needs_rendering_update.load(Ordering::Relaxed) && self.update_the_rendering(cx);
++        let mut built_any_display_lists = false;
++        if self.needs_rendering_update.load(Ordering::Relaxed) {
++            let start_time = Instant::now();
++            built_any_display_lists = self.update_the_rendering(cx);
++            self.last_rendering_update_duration
++                .set(start_time.elapsed());
++        }
+ 
+         self.maybe_fulfill_font_ready_promises(cx);
+         self.maybe_resolve_pending_screenshot_readiness_requests(cx);

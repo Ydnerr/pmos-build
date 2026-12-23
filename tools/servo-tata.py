@@ -36,8 +36,8 @@ def servo(nama, url):
     if not r: print("servo tidak menjawab", "".join(open(f"{foto}/tata-{nama}.log"))[-1500:], flush=True); os.killpg(p.pid, signal.SIGKILL); return 0, 0, []
     hasil = json.loads(r); print("-- titik Servo\n" + str(tanya({"js": TITIK}, "js")), flush=True)
     for i in range(6):
-        tanya({"js": f"scrollTo(0, {i * 612})"}, "js"); time.sleep(1.5)
-        tanya({"shot": f"{foto}/{nama}-servo-{i}.png"}, "shot")
+        tanya({"js": f"scrollTo(0, {i * 612})"}, "js"); time.sleep(2.5)
+        t = time.time(); r = tanya({"shot": f"{foto}/{nama}-servo-{i}.png"}, "shot"); print("foto", i, r, f"{time.time() - t:.1f} s", flush=True)
     os.killpg(p.pid, signal.SIGKILL)
     return hasil
 
