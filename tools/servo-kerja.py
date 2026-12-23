@@ -76,7 +76,7 @@ for a in alamat:
         import bisect, collections, gzip
         utas = max((sum(map(int, open(f"/proc/{p.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[11:13])), t) for t in os.listdir(f"/proc/{p.pid}/task") if open(f"/proc/{p.pid}/task/{t}/comm").read().startswith("Script"))[1]
         awal = next(int(b.split("-")[0], 16) for b in open(f"/proc/{p.pid}/maps") if "/cheip-servo" in b)
-        g = subprocess.Popen(["perf", "record", "-F", "999", "--call-graph", "dwarf,16384", "-t", utas, "-o", "/tmp/perf.data", "--", "sleep", "19"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        g = subprocess.Popen(["perf", "record", "-e", "cpu-clock", "-c", "1000000", "--call-graph", "dwarf,24576", "-t", utas, "-o", "/tmp/perf.data", "--", "sleep", "19"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         for i in range(6):
             y = 470; jari("down", 180, y)
             for _ in range(10): time.sleep(1 / 60); y -= 30; jari("move", 180, y)
@@ -93,8 +93,9 @@ for a in alamat:
         def tutup():
             global jumlah
             if tumpuk: jumlah += 1; diri[tumpuk[0]] += 1; ikut.update(set(tumpuk)); tumpuk.clear()
-        q = subprocess.run(["perf", "script", "--no-inline", "-i", "/tmp/perf.data", "-F", "time,ip,sym,dso"], capture_output=True, text=True, errors="replace"); isi = q.stdout.split("\n")
-        print("perf script", q.returncode, len(isi), "baris", sum(1 for b in isi if re.match(r"\\s*[\\d.]+:\\s*$", b)), "contoh", q.stderr[-300:]); print("\n".join(isi[:40]))
+        for k in ("perf evlist -v -i /tmp/perf.data", "perf script -i /tmp/perf.data -F time | wc -l", "perf script --no-inline -i /tmp/perf.data -F time,ip,sym,dso | grep -c ':'", "perf report -i /tmp/perf.data --stdio --no-children -g none --sort dso 2>/dev/null | grep % | head -12"):
+            print("$", k); print(subprocess.run(k, shell=True, capture_output=True, text=True).stdout[:1500], flush=True)
+        isi = subprocess.run(["perf", "script", "--no-inline", "-i", "/tmp/perf.data", "-F", "time,ip,sym,dso"], capture_output=True, text=True, errors="replace").stdout.split("\n")
         for b in isi:
             m = re.match(r"\s+([0-9a-f]+) (.*) \((.*)\)$", b)
             if not m:
