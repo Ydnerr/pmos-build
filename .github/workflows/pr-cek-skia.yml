@@ -1,0 +1,40 @@
+name: Cek shell 64-bit dengan Skia
+
+# Langkah yang sama dengan job shell-aarch64 di release.yml Cheip, dari branch fork di tools/pr-cek-skia.txt.
+# Tanpa kunci Telegram, dan binernya tidak disimpan.
+on:
+  push:
+    branches: [pr-cek]
+    paths: [tools/pr-cek-skia.txt, .github/workflows/pr-cek-skia.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  shell-aarch64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        fitur: [device-skia, device]
+    env:
+      CHEIP_ARCH: aarch64
+      CHEIP_FEATURES: ${{ matrix.fitur }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "CABANG=$(cat tools/pr-cek-skia.txt)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          repository: Ydnerr/cheip-os
+          ref: ${{ env.CABANG }}
+      - run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+      - run: sh scripts/cross-shell.sh sysroot cheip-shell-aarch64 strip
+      - name: Isinya
+        run: |
+          ls -l cheip-shell-aarch64
+          for t in 'Using Skia OpenGL renderer' skia-mdp femtovg; do echo "$t: $(grep -ac "$t" cheip-shell-aarch64)"; done
+          readelf -d cheip-shell-aarch64 | grep NEEDED
