@@ -1,0 +1,76 @@
+ok     tab terakhir kebuka lagi
+ok     digambar seperti di GPU HP
+ok     shell gelap, halaman biasa: teksnya tetap hitam
+ok     nama browsernya HP
+ok     halaman yang bisa gelap: teksnya terang
+ok     gambar besar tidak melebarkan halaman
+GAGAL  isi sebuah wadah ikut ukurannya  -> (None, None)
+GAGAL  warna SVG dari var()  -> None
+GAGAL  alamat yang diketik  -> {'url': 'http://127.0.0.1:8000/lebar', 'title': '', 'progress': 1.0, 'loading': False, 'can_back': True, 'can_forward': True, 'secure': False, 'tabs': [{'title': 'http://127.0.0.1:8000/lebar', 'url': 'http://127.0.0.1:8000/lebar'}], 'cur': 0, 'lite': True, 'scripts': True, 'full': False}
+GAGAL  mundur  -> {'url': 'http://127.0.0.1:8000/lebar', 'title': '', 'progress': 1.0, 'loading': False, 'can_back': True, 'can_forward': True, 'secure': False, 'tabs': [{'title': 'http://127.0.0.1:8000/lebar', 'url': 'http://127.0.0.1:8000/lebar'}], 'cur': 0, 'lite': True, 'scripts': True, 'full': False}
+GAGAL  maju  -> {'url': 'http://127.0.0.1:8000/lebar', 'title': '', 'progress': 1.0, 'loading': False, 'can_back': True, 'can_forward': True, 'secure': False, 'tabs': [{'title': 'http://127.0.0.1:8000/lebar', 'url': 'http://127.0.0.1:8000/lebar'}], 'cur': 0, 'lite': True, 'scripts': True, 'full': False}
+GAGAL  muat ulang  -> {'url': 'http://127.0.0.1:8000/lebar', 'title': '', 'progress': 1.0, 'loading': False, 'can_back': True, 'can_forward': True, 'secure': False, 'tabs': [{'title': 'http://127.0.0.1:8000/lebar', 'url': 'http://127.0.0.1:8000/lebar'}], 'cur': 0, 'lite': True, 'scripts': True, 'full': False}
+ok     tab baru
+ok     tab ketiga (yang pertama dilepas dari memori)
+GAGAL  balik ke tab yang sudah dilepas  -> {'url': 'http://127.0.0.1:8000/lebar', 'title': 'Lebar', 'progress': 1.0, 'loading': False, 'can_back': False, 'can_forward': False, 'secure': False, 'tabs': [{'title': 'Lebar', 'url': 'http://127.0.0.1:8000/lebar'}, {'title': 'Satu', 'url': 'http://127.0.0.1:8000/satu'}, {'title': 'Isian', 'url': '
+ok     tutup tab
+ok     skrip jalan seperti biasa
+ok     situs ini tanpa skrip
+ok     animasinya cuma sekali
+ok     tombolnya diam, skripnya tidak diunduh
+ok     skripnya balik lagi
+ok     video tidak diambil sebelum diputar
+ok     skrip tidak bisa memutarnya sendiri
+ok     diketuk: diputar, dan yang rusak bilang begitu
+ok     animasi di halamannya tidak menahan video (31.3 gambar/detik)
+ok     animate(), jari dan crypto.subtle ada
+ok     animasi yang tidak disentuh berbagi CPU (9.0 gambar/detik, 0.34 inti)
+ok     begitu disentuh tidak ditahan (59.5 gambar/detik, 2.24 inti)
+ok     skrip dan gaya halaman mengalah
+ok     ketuk tautan
+ok     tautan ke tab baru
+ok     tahan satu kata
+ok     geser: teksnya nambah
+ok     salin: pilihannya dilepas
+ok     tahan sebuah tautan: katanya kepilih, tidak kebuka
+ok     ketuk tempat kosong: pilihannya hilang
+ok     pilih semua
+ok     batal pilih
+ok     mengetik di kolom chat
+ok     mengetik
+ok     situs minta berkas
+ok     berkasnya sampai
+ok     daftar pilihan
+ok     pilihannya dipakai
+ok     pertanyaan situs
+ok     pertanyaan dengan isian
+ok     jawabannya sampai
+ok     layar penuh
+ok     mundur keluar dari layar penuh
+ok     tautan ke berkas: ditanya mau ke mana
+ok     tautan ke berkas: berkasnya utuh
+ok     halamannya tetap
+ok     situs tahu dari mana
+ok     alamat berkas yang diketik: ditanya mau ke mana
+ok     alamat berkas yang diketik: berkasnya utuh
+ok     yang baru ketahuan setelah dibuka: ditanya mau ke mana
+ok     yang baru ketahuan setelah dibuka: berkasnya utuh
+ok     lalu balik ke halamannya
+ok     batal: tidak ada berkas
+ok     alamatnya .zip tapi halaman: dibuka
+ok     iklan tidak diminta
+ok     kotak iklan disembunyikan
+ok     Lite mati: semuanya dimuat
+ok     jendela yang tidak diminta tidak kebuka
+ok     ikon situs disimpan
+ok     baris aneh tidak menghentikannya
+ok     dibuka dua kali: alamatnya ke yang sudah jalan
+ok     berhenti waktu disuruh (0.1 s)
+ok     tabnya masih ada
+ok     kuenya juga
+ok     ditutup dan langsung dibuka lagi: yang baru nunggu yang lama
+ok     disiapkan duluan: belum memuat apa-apa
+ok     dibangunkan
+       memori: 241 MB, its own 85 MB (highest 241 MB)
+
+7 gagal

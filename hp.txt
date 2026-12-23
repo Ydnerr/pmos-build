@@ -1,0 +1,18 @@
+== 23/12 07:31, HP nyala 2 menit
+mesa-egl-26.3.2-r0 
+memori Servo: 265 MB, miliknya sendiri 107 MB, di swap 0 MB
+suhu:         
+>> sekarang geser-geser halamannya di layar, 3 detik ...
+CPU selagi digeser (100 = satu inti penuh, ada 4):
+  Servo 0: 
+  shell 0: 
+>> sekarang jangan disentuh, 6 detik ...
+CPU selagi diam: Servo 0, shell 0, ? frame dalam 4 detik
+GPU sekarang: Hz
+suhu sesudah: 
+              total        used        free      shared  buff/cache   available
+Mem:          15941         956       13014          51        1972       14688
+Swap:          3072           0        3072
+== log browser
+== kernel
+== selesai

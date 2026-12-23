@@ -1,0 +1,58 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.2
+Servo is up, 139 MB, its own 25 MB (highest 140 MB)
+
+thread 'Script#1' (165) panicked at components/script_bindings/cell.rs:55:18:
+cell is mutably borrowed: BorrowError
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+a script of ours: InternalError
+a script of ours: InternalError
+a script of ours: InternalError
+[2026-12-23T07:32:57Z ERROR servo_constellation::constellation] Error sending message to (1,3): Disconnected
+a page broke: Send failed (Disconnected)
+[2026-12-23T07:33:17Z ERROR servo_constellation::pipeline] Could not spawn Pipeline in EventLoop: Disconnected
+[2026-12-23T07:33:17Z ERROR servo_constellation::constellation] Error sending message to (1,6): Disconnected
+[2026-12-23T07:35:38Z ERROR script::dom::html::embedded_content::htmlmediaelement] Player error: "Error from element /GstPlayBin3:playbin3/GstURIDecodeBin3:uridecodebin3/GstURISourceBin:urisourcebin0/GstParseBin:parsebin1: The stream is of a different type than handled by this element.\nThis appears to be a text file\n../gst/playback/gstparsebin.c(2445): type_found (): /GstPlayBin3:playbin3/GstURIDecodeBin3:uridecodebin3/GstURISourceBin:urisourcebin0/GstParseBin:parsebin1:\nParseBin cannot parse plain text files"
+console Error: Unhandled promise rejection: NotSupportedError: Media source is not supported {}
+
+(cheip-servo:116): GStreamer-CRITICAL **: 07:35:47.679: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+[2026-12-23T07:36:05Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "http://ads.doubleclick.net:8000/iklan.js", token: None })
+[2026-12-23T07:36:05Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "http://cdn.taboola.com:8000/iklan.js", token: None })
+[2026-12-23T07:36:05Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed HTTP failure: client error (Connect): received corrupt message of type InvalidContentType (UrlWithBlobClaim { url: "http://ads.doubleclick.net:8000/iklan.js", token: None })
+[2026-12-23T07:36:05Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "http://ads.doubleclick.net:8000/iklan.js", token: None })
+[2026-12-23T07:36:05Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "http://cdn.taboola.com:8000/iklan.js", token: None })
+a page wanted to open a window by itself
+a page wanted to open a window by itself
+a line from the shell: EOF while parsing an object at line 1 column 1
+a line from the shell: EOF while parsing a value at line 1 column 0
+a line from the shell: expected value at line 1 column 1
+
+(cheip-servo:116): GStreamer-CRITICAL **: 07:36:10.212: gst_bus_set_flushing: assertion 'GST_IS_BUS (bus)' failed
+[2026-12-23T07:36:10Z ERROR servo_constellation::event_loop] Did not successfully request EventLoop exit: Disconnected
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.2
+Servo is up, 114 MB, its own 21 MB (highest 119 MB)
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.2
+Servo is up, 115 MB, its own 21 MB (highest 118 MB)
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.2
+Servo is up, 117 MB, its own 21 MB (highest 118 MB)
+  memory  2611 MB  = vsize
+  memory   194 MB  = resident
+  memory    98 MB  = jemalloc-heap-mapped
+  memory    88 MB  = jemalloc-heap-active
+  memory    84 MB  = jemalloc-heap-allocated
+  memory    47 MB  = resident-according-to-smaps / anonymous (rw-p)
+  memory    46 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r-xp)
+  memory    41 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r-xp)
+  memory    21 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r--p)
+  memory    13 MB  = resident-according-to-smaps / other
+  memory    11 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.2.so (r-xp)
+  memory     6 MB  = resident-according-to-smaps / /memfd:mesa-shared (deleted) (rw-s)
+  memory     3 MB  url(http://127.0.0.1:8000/satu) / js / gc-heap
+  memory     2 MB  url(http://127.0.0.1:8000/satu) / js / malloc-heap
+  memory     2 MB  = resident-according-to-smaps / /tmp/rumah-mesin/.cache/mesa_shader_cache/index (rw-s)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libstdc++.so.6.0.34 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.2.so (r--p)
