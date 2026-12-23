@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 09:01:09 +0700
+Subject: [PATCH] media: Make the player only once a video is played
+
+It asks for data as soon as it is there, and does not ask twice: with one
+made while the page loads, nothing would start when the video is played.
+
+Made for Cheip OS.
+---
+ .../html/embedded_content/htmlmediaelement.rs | 102 +++++++++---------
+ 1 file changed, 48 insertions(+), 54 deletions(-)
+
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index 4b2da5b4c..40191b797 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -207,8 +207,9 @@ pub(crate) struct HTMLMediaElement {
+     playback_rate: Cell<f64>,
+     /// <https://html.spec.whatwg.org/multipage/#attr-media-autoplay>
+     autoplaying: Cell<bool>,
+-    /// Whether the resource is only fetched once it is played.
+-    waits_for_play: Cell<bool>,
++    /// The resource that is fetched once it is played.
++    #[no_trace]
++    waits_for_play: DomRefCell<Option<ServoUrl>>,
+     /// <https://html.spec.whatwg.org/multipage/#delaying-the-load-event-flag>
+     delaying_the_load_event_flag: DomRefCell<Option<LoadBlocker>>,
+     /// <https://html.spec.whatwg.org/multipage/#list-of-pending-play-promises>
+@@ -843,10 +844,6 @@ impl HTMLMediaElement {
+         // the media element's resource selection algorithm.
+         if self.network_state.get() == NetworkState::Empty {
+             self.invoke_resource_selection_algorithm(cx);
+-        } else if self.waits_for_play.take() {
+-            // Steps 5.remote.1.5-5.remote.1.7 of the resource fetch algorithm.
+-            self.network_state.set(NetworkState::Loading);
+-            self.fetch_request(cx, None, None);
+         }
+ 
+         // Step 2. If the playback has ended and the direction of playback is forwards, seek to the
+@@ -870,6 +867,12 @@ impl HTMLMediaElement {
+             // Step 3.1. Change the value of paused to false.
+             self.paused.set(false);
+ 
++            // Steps 5.remote.1.5-5.remote.1.7 of the resource fetch algorithm.
++            if let Some(url) = self.waits_for_play.take() {
++                self.network_state.set(NetworkState::Loading);
++                self.resource_fetch_algorithm(cx, Resource::Url(url));
++            }
++
+             // Step 3.2. If the show poster flag is true, set the element's show poster flag to
+             // false and run the time marches on steps.
+             if self.show_poster.get() {
+@@ -1642,6 +1645,44 @@ impl HTMLMediaElement {
+ 
+     /// <https://html.spec.whatwg.org/multipage/#concept-media-load-resource>
+     fn resource_fetch_algorithm(&self, cx: &JSContext, resource: Resource) {
++        // Step 5.remote.1. Optionally, run the following substeps. This is the expected behavior
++        // if the user agent intends to not attempt to fetch the resource until the user requests
++        // it explicitly (e.g. as a way to implement the preload attribute's none keyword).
++        //
++        // That is for every value of the attribute here: the first picture of a large video
++        // alone takes hundreds of megabytes. There is no player before that either.
++        if let Resource::Url(url) = &resource &&
++            self.Paused() &&
++            !(self.Autoplay() && self.may_start())
++        {
++            *self.waits_for_play.borrow_mut() = Some(url.clone());
++
++            // Step 5.remote.1.1. Set the networkState to NETWORK_IDLE.
++            self.network_state.set(NetworkState::Idle);
++
++            // Step 5.remote.1.2. Queue a media element task given the media element to fire an
++            // event named suspend at the element.
++            self.queue_media_element_task_to_fire_event(atom!("suspend"));
++
++            // Step 5.remote.1.3. Queue a media element task given the media element to set the
++            // element's delaying-the-load-event flag to false. This stops delaying the load
++            // event.
++            let this = Trusted::new(self);
++            let generation_id = self.generation_id.get();
++            self.owner_global()
++                .task_manager()
++                .media_element_task_source()
++                .queue(task!(queue_delay_load_event: move |cx| {
++                    let this = this.root();
++                    if generation_id == this.generation_id.get() {
++                        this.delay_load_event(cx, false);
++                    }
++                }));
++
++            // Steps 5.remote.1.4-5.remote.1.7. The rest follows in the internal play steps.
++            return;
++        }
++
+         if let Err(e) = self.create_media_player(&resource) {
+             error!("Create media player error {:?}", e);
+             self.resource_selection_algorithm_failure_steps(cx);
+@@ -1658,53 +1699,6 @@ impl HTMLMediaElement {
+         // Step 5. Run the appropriate steps from the following list:
+         match resource {
+             Resource::Url(url) => {
+-                // Step 5.remote.1. Optionally, run the following substeps. This is the expected
+-                // behavior if the user agent intends to not attempt to fetch the resource until the
+-                // user requests it explicitly (e.g. as a way to implement the preload attribute's
+-                // none keyword).
+-                //
+-                // Until it is played, for every value of that attribute: the first picture of a
+-                // large video alone takes hundreds of megabytes.
+-                if self.Paused() && !(self.Autoplay() && self.may_start()) {
+-                    *self.resource_url.borrow_mut() = Some(url);
+-                    self.waits_for_play.set(true);
+-
+-                    // Step 5.remote.1.1. Set the networkState to NETWORK_IDLE.
+-                    self.network_state.set(NetworkState::Idle);
+-
+-                    // Step 5.remote.1.2. Queue a media element task given the media element to fire
+-                    // an event named suspend at the element.
+-                    self.queue_media_element_task_to_fire_event(atom!("suspend"));
+-
+-                    // Step 5.remote.1.3. Queue a media element task given the media element to set
+-                    // the element's delaying-the-load-event flag to false. This stops delaying the
+-                    // load event.
+-                    let this = Trusted::new(self);
+-                    let generation_id = self.generation_id.get();
+-
+-                    self.owner_global()
+-                        .task_manager()
+-                        .media_element_task_source()
+-                        .queue(task!(queue_delay_load_event: move |cx| {
+-                            let this = this.root();
+-                            if generation_id != this.generation_id.get() {
+-                                return;
+-                            }
+-
+-                            this.delay_load_event(cx, false);
+-                        }));
+-
+-                    // TODO Steps 5.remote.1.4. Wait for the task to be run.
+-                    // FIXME(nox): Somehow we should wait for the task from previous
+-                    // step to be ran before continuing.
+-
+-                    // TODO Steps 5.remote.1.5-5.remote.1.7.
+-                    // FIXME(nox): Wait for an implementation-defined event and
+-                    // then continue with the normal set of steps instead of just
+-                    // returning.
+-                    return;
+-                }
+-
+                 *self.resource_url.borrow_mut() = Some(url);
+ 
+                 // Steps 5.remote.2-5.remote.8
+@@ -1943,7 +1937,7 @@ impl HTMLMediaElement {
+         // Step 9. Set the error attribute to null and the can autoplay flag to true.
+         self.error.set(None);
+         self.autoplaying.set(true);
+-        self.waits_for_play.set(false);
++        self.waits_for_play.take();
+ 
+         // Step 10. Invoke the media element's resource selection algorithm.
+         self.invoke_resource_selection_algorithm(cx);
