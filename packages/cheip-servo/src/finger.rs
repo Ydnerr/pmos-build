@@ -55,6 +55,7 @@ pub struct Finger {
 
 impl Engine {
     pub fn touch(&self, phase: TouchPhase, id: i32, at: DevicePoint) {
+        self.pace.touched();
         let view = self.view();
         let mut finger = self.finger.get();
         let ours = finger.id == id && finger.step != Step::Free;

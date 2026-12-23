@@ -22,9 +22,9 @@ libc = { workspace = true }
 mime_guess = { workspace = true }
 net = { workspace = true }
 serde_json = { workspace = true }
-# What Servo's C API is built with, and nothing more: no WebGPU, WebXR,
-# Bluetooth, developer tools or media yet
-servo = { workspace = true, features = ["aws-lc-rs", "baked-in-resources", "bundled_freetype", "harfrust", "js_jit"] }
+# What Servo's C API is built with, and crypto.subtle, which logins and checks
+# for robots ask for. No WebGPU, WebXR, Bluetooth, developer tools or media yet
+servo = { workspace = true, features = ["aws-lc-rs", "baked-in-resources", "bundled_freetype", "harfrust", "js_jit", "subtlecrypto"] }
 servo-allocator = { workspace = true, features = ["use-jemalloc"] }
 servo-base = { workspace = true }
 smithay-clipboard = "0.7"

@@ -212,6 +212,41 @@ cek("tombolnya diam, skripnya tidak diunduh", m.js(hasil) == "Tanpa skrip|0|true
 m.foto("tanpa-skrip")
 m.suruh(scripts=True)
 cek("skripnya balik lagi", m.sampai(title="Skrip", scripts=True) and m.js(hasil) == "Skrip jalan|1|false", m.js(hasil))
+
+# ---- halaman yang membuat HP ngos-ngosan ----
+m.suruh(go=f"{SITUS}/film")
+galat = "['#a', '#b'].map(v => document.querySelector(v)).map(v => v.networkState + ',' + (v.error || {}).code).join('|') + '|' + window.sumber"
+cek("video yang tidak bisa diputar tidak ditunggu", m.sampai(title="Film", lama=8) and m.js(galat) == "3,4|3,undefined|gagal", (m.keadaan, m.js(galat)))
+cek("dan tidak diunduh", not minta("/film.mp4"), minta("/film.mp4"))
+m.suruh(go=f"{SITUS}/animasi")
+m.sampai(title="Animasi")
+time.sleep(1)
+cek("animate(), jari dan crypto.subtle ada", m.js("window.hasil") == "finished|red|5|true|32", m.js("window.hasil"))
+
+
+def gerak(lama):
+    """Gambar per detik, dan bagian dari satu inti CPU yang dipakainya"""
+    m.suruh(frames=1)
+    m.tunggu(lambda t: "frames" in t)
+    time.sleep(lama)
+    m.suruh(frames=1)
+    f = (m.tunggu(lambda t: "frames" in t) or {}).get("frames") or {"count": 0, "work_ms": 0}
+    return round(f["count"] / lama, 1), round(f["count"] * f["work_ms"] / lama / 1000, 2)
+
+
+m.suruh(go=f"{SITUS}/gerak")
+m.sampai(title="Gerak")
+time.sleep(2)
+diam = gerak(3)
+m.jari("down", 180, 500)
+disentuh = gerak(2)
+m.jari("up", 180, 500)
+cek(f"animasi yang tidak disentuh berbagi CPU ({diam[0]} gambar/detik, {diam[1]} inti)", 4 <= diam[0] and diam[1] < 0.6, diam)
+cek(f"begitu disentuh tidak ditahan ({disentuh[0]} gambar/detik, {disentuh[1]} inti)", disentuh[0] > diam[0] * 1.2, (diam, disentuh))
+nama = {}
+for t in os.listdir(f"/proc/{m.proses.pid}/task"):
+    nama[open(f"/proc/{m.proses.pid}/task/{t}/comm").read().strip()] = open(f"/proc/{m.proses.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[16]
+cek("skrip dan gaya halaman mengalah", {n: v for n, v in nama.items() if n.startswith(("Script", "Style"))} and all((v == "5") == n.startswith(("Script", "Style", "JS H", "Parse", "WW")) for n, v in nama.items()), nama)
 m.suruh(go=f"{SITUS}/satu")
 m.sampai(title="Satu")
 

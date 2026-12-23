@@ -163,7 +163,7 @@ jobs:
         if: steps.biner.outputs.ada != 'ya'
         run: |
           sudo rm -rf servo-src/ports/cheip; sudo mkdir -p servo-src/ports/cheip
-          sudo cp -r packages/cheip-servo/Cargo.toml packages/cheip-servo/src servo-src/ports/cheip/
+          sudo cp -r packages/cheip-servo/Cargo.toml packages/cheip-servo/build.rs packages/cheip-servo/src servo-src/ports/cheip/
 
       - name: Build (Alpine edge, Cortex-A53)
         id: build

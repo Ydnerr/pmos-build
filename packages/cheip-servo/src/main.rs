@@ -20,6 +20,8 @@ mod finger;
 mod keys;
 mod lite;
 mod measure;
+mod memory;
+mod pace;
 mod plain;
 mod settings;
 mod shell;

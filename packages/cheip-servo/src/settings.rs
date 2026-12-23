@@ -32,10 +32,14 @@ pub fn preferences(desk: bool) -> Preferences {
     // What Servo has and leaves off, because it is not finished. Without these
     // the scripts of many sites stop, or their pages come out wrong
     prefs.dom_async_clipboard_enabled = true;
+    prefs.dom_composition_event_enabled = true;
     prefs.dom_exec_command_enabled = true;
     prefs.dom_fontface_enabled = true;
     prefs.dom_indexeddb_enabled = true;
     prefs.dom_intersection_observer_enabled = true;
+    prefs.dom_offscreen_canvas_enabled = true;
+    prefs.dom_permissions_enabled = true;
+    prefs.dom_storage_manager_api_enabled = true;
     prefs.dom_visual_viewport_enabled = true;
     prefs.layout_css_aspect_ratio_enabled = true;
     prefs.layout_css_columns_enabled = true;

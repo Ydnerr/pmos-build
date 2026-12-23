@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use servo::profile_traits::mem::{MemoryReportResult, ReportKind};
 
+use crate::pace::worked;
+
 /// jemalloc for a small memory: two arenas and not four for every core, and what
 /// is freed goes back to the system within a second. At once was too soon: every
 /// frame of a page that scrolls frees what the next one takes again
@@ -69,16 +71,6 @@ pub struct Frames {
     last: Option<Instant>,
     /// What all threads had worked before the first of them
     worked: Duration,
-}
-
-/// The time of the processor that this process has had, on all of its threads
-fn worked() -> Duration {
-    let text = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
-    // the name before it can hold anything, a bracket too
-    let after = text.rsplit(')').next().unwrap_or_default();
-    let ticks: u64 = after.split_whitespace().skip(11).take(2).filter_map(|n| n.parse::<u64>().ok()).sum();
-    // hundredths of a second, on every Linux there is
-    Duration::from_millis(ticks * 10)
 }
 
 impl Default for Frames {

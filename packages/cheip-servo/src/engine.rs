@@ -21,7 +21,7 @@ use euclid::Scale;
 use gleam::gl;
 use http::header::{self, HeaderMap, HeaderValue};
 use serde_json::{Value, json};
-use servo::user_contents::UserStyleSheet;
+use servo::user_contents::{UserScript, UserStyleSheet};
 use servo::{
     ClipboardDelegate, ConsoleLogLevel, CookieSource, CreateNewWebViewRequest, DevicePoint,
     EmbedderControl, EmbedderControlId, EventLoopWaker, FilePicker, ImeEvent, InputEvent,
@@ -44,10 +44,11 @@ use winit::window::{ImePurpose, Window};
 use crate::address::{self, HOME};
 use crate::download::{self, Told, Wanted};
 use crate::finger::Finger;
+use crate::pace::Pace;
+use crate::plain::Plain;
 use crate::shell::{Heard, Shell};
 use crate::tabs::{Tab, Tabs};
-use crate::plain::Plain;
-use crate::{keys, lite, measure, settings};
+use crate::{keys, lite, measure, pace, settings};
 
 /// What reaches the window's thread from the others
 pub enum Wake {
@@ -105,6 +106,9 @@ const SITE: Duration = Duration::from_secs(20);
 /// So long the shell has to say where a download goes, then it is Downloads
 const ANSWER: Duration = Duration::from_secs(60);
 
+/// What pages count on and Servo does not have
+const MISSING: &str = include_str!("missing.js");
+
 /// What Servo writes where it cannot show a file (servoparser/mod.rs)
 const NOT_SHOWN: &str = r#"(function () {
   const all = document.body;
@@ -139,6 +143,8 @@ pub struct Engine {
     clipboard: RefCell<Option<Clipboard>>,
     window: Window,
     context: Rc<WindowRenderingContext>,
+    /// How often a page that moves by itself is drawn
+    pub(crate) pace: Rc<Pace>,
     servo: RefCell<Option<Servo>>,
     rules: RefCell<Option<Rc<UserContentManager>>>,
     hide: Rc<UserStyleSheet>,
@@ -200,10 +206,12 @@ impl Engine {
                 .with_decorations(false)
                 .with_inner_size(LogicalSize::new(360.0, 560.0)),
         )?;
-        let context = WindowRenderingContext::new(
+        let pace = Rc::new(Pace::default());
+        let context = WindowRenderingContext::new_with_refresh_driver(
             window.display_handle()?,
             window.window_handle()?,
             window.inner_size(),
+            pace.clone(),
         )
         .map_err(|e| format!("no window with OpenGL ES 3.0: {e:?}"))?;
         let _ = context.make_current();
@@ -242,6 +250,7 @@ impl Engine {
         rules.add_stylesheet(hide.clone());
         let look = UserStyleSheet::new(settings::LOOK.into(), Url::parse("about:cheip-look")?);
         rules.add_stylesheet(Rc::new(look));
+        rules.add_script(Rc::new(UserScript::new(MISSING.into(), None)));
         let plain = Plain::load(folder.join("plain"));
         plain.tell(&servo, &rules);
 
@@ -254,6 +263,7 @@ impl Engine {
             clipboard: RefCell::new(clipboard),
             window,
             context: Rc::new(context),
+            pace,
             servo: RefCell::new(Some(servo)),
             rules: RefCell::new(Some(rules)),
             hide,
@@ -333,6 +343,7 @@ impl Engine {
             if self.ended.get() {
                 return None;
             }
+            self.pace.turn();
             if let Some(servo) = self.servo() {
                 servo.spin_event_loop();
             }
@@ -353,7 +364,7 @@ impl Engine {
         if self.changed.take() {
             self.tell_state();
         }
-        Some(self.alarms.borrow().iter().map(|(at, _)| *at).min())
+        Some(self.alarms.borrow().iter().map(|(at, _)| *at).chain(self.pace.next()).min())
     }
 
     fn ring(&self, alarm: Alarm) {
@@ -445,6 +456,7 @@ impl Engine {
         // is drawn at all
         self.window.pre_present_notify();
         self.context.present();
+        self.pace.drew(began.elapsed());
         self.frames.borrow_mut().add(began, painted);
     }
 
@@ -471,6 +483,7 @@ impl Engine {
     }
 
     fn key(&self, event: &KeyEvent) {
+        self.pace.touched();
         let held = self.held_keys.get();
         let alt = held.alt_key() && !held.control_key();
         match event.logical_key {
@@ -494,6 +507,7 @@ impl Engine {
 
     fn type_text(&self, text: String) {
         self.tapped();
+        self.pace.touched();
         self.view().notify_input_event(InputEvent::Ime(ImeEvent::Commit(text)));
     }
 
@@ -1124,6 +1138,7 @@ impl WebViewDelegate for Engine {
             LoadStatus::HeadParsed => (tab.asked, tab.loading, tab.progress) = (false, true, 0.5),
             LoadStatus::Complete | LoadStatus::Stopped => tab.rest(),
         });
+        pace::pages_go_last();
         match status {
             LoadStatus::Started => {
                 self.icon_for.take();

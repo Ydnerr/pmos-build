@@ -47,6 +47,19 @@ HALAMAN = {
     "/skrip": halaman("Skrip", """<p id=hasil>Tanpa skrip</p><script>document.querySelector("#hasil").textContent = "Skrip jalan"</script><script src=/skrip.js></script>
 <style>@keyframes putar { to { opacity: .5 } } #hasil { animation: putar 1s infinite }</style>
 <noscript><p id=ganti>Ini gantinya.</p></noscript><p><button id=tombol onclick="document.querySelector('#hasil').textContent = 'Tombol jalan'">Tombol</button></p>"""),
+    # dua video yang tidak bisa diputar, seperti di halaman depan GitHub
+    "/film": halaman("Film", '<video id=a src=/film.mp4 preload=metadata></video><video id=b autoplay><source src=/film.mp4></video>'
+                             "<script>document.querySelector('source').onerror = () => window.sumber = 'gagal'</script>"),
+    "/gerak": halaman("Gerak", "<div id=roda></div><p>Berputar terus.</p>", """<style>@keyframes putar { to { transform: rotate(1turn) } }
+#roda{width:300px;height:300px;background:conic-gradient(teal,gold,teal);animation:putar 3s linear infinite}</style>"""),
+    # yang tidak ada di Servo dan kita tambahkan (src/missing.js)
+    "/animasi": halaman("Animasi", """<p id=satu>Satu</p><script>
+const a = document.querySelector('#satu').animate([{ opacity: 0 }, { opacity: 1, color: 'red' }], { duration: 200, fill: 'forwards' });
+a.pause(); a.play();
+a.finished.then(async () => {
+  const sidik = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('cheip')));
+  setTimeout(() => window.hasil = [a.playState, document.querySelector('#satu').style.color, navigator.maxTouchPoints, 'ontouchstart' in window, sidik.length].join('|'), 50);
+});</script>"""),
     "/panjang": halaman("Panjang", "".join(f"<p>{i}. {KALIMAT}</p>" for i in range(1, 31))
                         + '<p><input id=bawah placeholder="Kolom paling bawah"></p>'),
 }

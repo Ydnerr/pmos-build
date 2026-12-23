@@ -33,6 +33,9 @@ mb() { echo "$1: $(($(stat -c %s $H/cheip-servo) / 1048576)) MB"; }
 	cp /w/target/release/cheip-servo $H/; mb "biner"
 	strip $H/cheip-servo; mb "biner tanpa simbol"
 } | tee $H/hasil.txt
+# satu pengatur memori untuk semuanya, juga untuk Mesa (src/memory.rs): malloc kita harus kelihatan dari luar
+llvm-nm -D --defined-only $H/cheip-servo | grep -E ' T (malloc|calloc|realloc|free|aligned_alloc|memalign|posix_memalign|malloc_usable_size)$' | sort -k 3 > $H/malloc.txt
+[ "$(wc -l < $H/malloc.txt)" = 8 ] || { echo "malloc kita tidak lengkap:"; cat $H/malloc.txt; exit 1; }
 scanelf --needed --nobanner --format '%n#p' $H/cheip-servo | tee $H/library.txt
 cp Cargo.lock $H/
 cargo test --release -p cheip-servo > $H/tes-unit.txt 2>&1 || { cat $H/tes-unit.txt; exit 1; }
