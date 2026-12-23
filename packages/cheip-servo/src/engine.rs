@@ -25,7 +25,8 @@ use servo::user_contents::{UserScript, UserStyleSheet};
 use servo::{
     ClipboardDelegate, ConsoleLogLevel, CookieSource, CreateNewWebViewRequest, DevicePoint,
     EmbedderControl, EmbedderControlId, EventLoopWaker, FilePicker, ImeEvent, InputEvent,
-    InputEventId, InputEventResult, InputMethodType, JSValue, LoadStatus, NavigationRequest, Opts,
+    InputEventId, InputEventResult, InputMethodType, JSValue, LoadStatus, MediaSessionEvent,
+    MediaSessionPlaybackState, NavigationRequest, Opts,
     PixelFormat, RenderingContext, SelectElement, SelectElementOptionOrOptgroup, Servo,
     ServoBuilder, SimpleDialog, StringRequest, Theme, UserContentManager, WebResourceLoad,
     WebResourceResponse, WebView, WebViewBuilder, WebViewDelegate, WebViewId, WindowRenderingContext,
@@ -1141,6 +1142,7 @@ impl WebViewDelegate for Engine {
         pace::pages_go_last();
         match status {
             LoadStatus::Started => {
+                self.pace.plays.set(false);
                 self.icon_for.take();
                 self.remember_pages();
                 // what was touched was the page before this one
@@ -1154,6 +1156,12 @@ impl WebViewDelegate for Engine {
                 }
             }),
             _ => {}
+        }
+    }
+
+    fn notify_media_session_event(&self, _: WebView, event: MediaSessionEvent) {
+        if let MediaSessionEvent::PlaybackStateChange(state) = event {
+            self.pace.plays.set(matches!(state, MediaSessionPlaybackState::Playing));
         }
     }
 

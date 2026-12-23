@@ -23,6 +23,8 @@ pub struct Pace {
     worked: Cell<Duration>,
     drew: Cell<Duration>,
     awake_until: Cell<Instant>,
+    /// A video plays: it needs its thirty pictures a second
+    pub plays: Cell<bool>,
 }
 
 /// The time of the processor that all threads of this process have had
@@ -50,7 +52,7 @@ impl Default for Pace {
     fn default() -> Self {
         let now = Cell::new(Instant::now());
         let none = Cell::default();
-        Self { next: RefCell::default(), last: now.clone(), worked: none.clone(), drew: none, awake_until: now }
+        Self { next: RefCell::default(), last: now.clone(), worked: none.clone(), drew: none, awake_until: now, plays: Cell::default() }
     }
 }
 
@@ -84,7 +86,8 @@ impl RefreshDriver for Pace {
         let took = (worked - self.worked.replace(worked)).max(self.drew.get());
         let rested = now - self.last.replace(now) > LONGEST * 2;
         let free = rested || now < self.awake_until.get();
-        let wait = if free { STEP } else { (took * 3).clamp(STEP, LONGEST) };
+        let longest = if self.plays.get() { STEP * 4 } else { LONGEST };
+        let wait = if free { STEP } else { (took * 3).clamp(STEP, longest) };
         self.next.replace(Some((now + wait, start)));
     }
 }

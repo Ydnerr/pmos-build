@@ -214,6 +214,16 @@ m.suruh(scripts=True)
 cek("skripnya balik lagi", m.sampai(title="Skrip", scripts=True) and m.js(hasil) == "Skrip jalan|1|false", m.js(hasil))
 
 # ---- halaman yang membuat HP ngos-ngosan ----
+def gerak(lama):
+    """Gambar per detik, dan bagian dari satu inti CPU yang dipakainya"""
+    m.suruh(frames=1)
+    m.tunggu(lambda t: "frames" in t)
+    time.sleep(lama)
+    m.suruh(frames=1)
+    f = (m.tunggu(lambda t: "frames" in t) or {}).get("frames") or {"count": 0, "work_ms": 0}
+    return round(f["count"] / lama, 1), round(f["count"] * f["work_ms"] / lama / 1000, 2)
+
+
 m.suruh(go=f"{SITUS}/film")
 film = "[a, b].map(v => [v.videoWidth, v.currentTime > 1, v.error?.code].join()).join('|')"
 cek("video tidak diambil sebelum diputar", m.sampai(title="Film") and not minta("/film.mp4") and m.js(film) == "0,false,|0,false,", m.js(film))
@@ -225,22 +235,13 @@ m.ketuk("#b")
 time.sleep(4)
 cek("diketuk: diputar, dan yang rusak bilang begitu", m.js(film) == "640,true,|0,false,4", m.js(film))
 m.foto("video")
+time.sleep(2)
+film = gerak(3)
+cek(f"animasi di halamannya tidak menahan video ({film[0]} gambar/detik)", film[0] > 20, film)
 m.suruh(go=f"{SITUS}/animasi")
 m.sampai(title="Animasi")
 time.sleep(1)
 cek("animate(), jari dan crypto.subtle ada", m.js("window.hasil") == "finished|red|5|true|32", m.js("window.hasil"))
-
-
-def gerak(lama):
-    """Gambar per detik, dan bagian dari satu inti CPU yang dipakainya"""
-    m.suruh(frames=1)
-    m.tunggu(lambda t: "frames" in t)
-    time.sleep(lama)
-    m.suruh(frames=1)
-    f = (m.tunggu(lambda t: "frames" in t) or {}).get("frames") or {"count": 0, "work_ms": 0}
-    return round(f["count"] / lama, 1), round(f["count"] * f["work_ms"] / lama / 1000, 2)
-
-
 m.suruh(go=f"{SITUS}/gerak")
 m.sampai(title="Gerak")
 time.sleep(4.5)  # sentuhan terakhir masih berlaku 4 detik
