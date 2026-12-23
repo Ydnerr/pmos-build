@@ -1,2 +1,1 @@
-# mode: lama
-shorts=https://m.youtube.com/shorts/
+# mode: video

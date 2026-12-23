@@ -45,6 +45,12 @@ if [ "$1" = lama ]; then
 	exit
 fi
 
+if [ "$1" = video ]; then
+	apk add -q ffmpeg && ffmpeg -loglevel error -f lavfi -i testsrc2=s=360x640:r=30 -f lavfi -i sine -t 20 -c:v libx264 -b:v 700k -pix_fmt yuv420p -movflags faststart /tmp/film.mp4
+	python3 /w/tools/servo-video.py /w/servo-hasil/cheip-servo $F | tee $F/video.txt
+	exit
+fi
+
 if [ "$1" = situs ]; then
 	# nama=alamat per baris, lihat build-servo-situs.yml
 	set -f; set -- $(grep -v '^#' /w/tools/servo-situs.txt)
