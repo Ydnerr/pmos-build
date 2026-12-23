@@ -1,4 +1,2 @@
 # mode: selidik
-kode=https://github.githubassets.com/assets/landing-pages-8ef1ee18da988c6c.js:426:52737
-kode=https://github.githubassets.com/assets/landing-pages-8ef1ee18da988c6c.js:779:113349
 github-depan=https://github.com/

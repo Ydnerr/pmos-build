@@ -26,6 +26,22 @@
       Object.defineProperty(o, n, { ...d, value: function (...a) { try { return asli.apply(this, a); } catch (e) { dilempar(k.name + '.' + n, e, a); throw e; } } });
     }
   }
+  // React: apa yang dilempar oleh fungsi ref. Setiap Fiber lahir dengan "this.refCleanup = this.ref = null"
+  const selubung = new WeakMap();
+  Object.defineProperty(Object.prototype, 'refCleanup', { configurable: true, get() { return undefined; }, set(v) {
+    Object.defineProperty(this, 'refCleanup', { value: v, writable: true, configurable: true, enumerable: true });
+    let r = null;
+    Object.defineProperty(this, 'ref', { configurable: true, enumerable: true, get() { return r; }, set(f) {
+      if (typeof f !== 'function') { r = f; return; }
+      if (!selubung.has(f)) selubung.set(f, (x) => {
+        try { return f(x); } catch (e) {
+          dilempar('ref ' + sebut(x), e + ' @ ' + String(e.stack).split('\n').slice(0, 5).join(' < '), []);
+          throw e;
+        }
+      });
+      r = selubung.get(f);
+    } });
+  } });
   const bungkus = (di, nama, label) => {
     const asli = di && di[nama];
     if (typeof asli !== 'function') return;

@@ -102,7 +102,12 @@ def coba(nama, url, jalan):
         sibuk = sorted(((n, d - lalu.get(n, 0)) for n, d in kini.items()), key=lambda t: -t[1])[:6]
         lalu = kini
         print(f"-- {detik} s, loading {status.get('loading')}, {status.get('progress')}, CPU sejak tadi: " + ", ".join(f"{n} {d:.1f}" for n, d in sibuk if d >= 0.1))
-        print(tanya("window.__selidik ? __selidik() : 'belum terpasang'"), flush=True)
+        isi = tanya("window.__selidik ? __selidik() : 'belum terpasang'")
+        print(isi, flush=True)
+        for tempat in re.findall(r"(https?://[^\s]+?\.js[^\s:]*):(\d+):(\d+)", isi.split("dilempar: ")[-1].split("\ngalat: ")[0]):
+            if "react-dom" not in tempat[0] and tempat not in berkas:
+                berkas[tempat] = True
+                print(f"-- {tempat[0].rsplit('/', 1)[-1]}:{tempat[1]}:{tempat[2]}\n{kode(tempat[0], int(tempat[1]), int(tempat[2]))}", flush=True)
     try:
         galat = json.loads(tanya("JSON.stringify(window.__galat || [])"))
     except ValueError:
