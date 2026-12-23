@@ -71,6 +71,8 @@ def servo(nama, url):
         for b in open(f"{foto}/tumpukan-{nama}.txt"): print("  |", b.rstrip()[:200])
     kirim({"go": url}); time.sleep(12); js(AWAL); js(FILM)
     if "ketuk" in nama: jari("down", 180, 300); jari("up", 180, 300); time.sleep(3)
+    if nama == "ketuk1":
+        time.sleep(3); print(subprocess.run(["sh", "/w/tools/servo-macet.sh"], capture_output=True, text=True, env={**os.environ, "CHEIP_SERVO": os.path.realpath(mesin)}).stdout, flush=True); print("masih menjawab", js("1 + 1"), flush=True)
     dulu = js("location.href"); r = ""
     for n in range(1, 5): geser(); time.sleep(1.5); r = js(KINI) or ""
     kini = js("location.href"); ok = dulu != kini
@@ -81,7 +83,7 @@ def servo(nama, url):
         print(js("""(() => { const n = e => e.localName + '.' + (e.getAttribute('class') || '').slice(0, 90) + (e.id ? '#' + e.id : ''); const j = []; for (let e = document.elementFromPoint(180, 400); e; e = e.parentElement) j.push('     ' + n(e) + ' ' + (e.getAttribute('style') || '').slice(0, 80)); 
           const d = [...document.querySelectorAll('[role=dialog], dialog, [class*=ialog], [class*=opup], [class*=overlay], [class*=bezel], [class*=pinner]')].filter(e => e.getBoundingClientRect().height > 0).slice(0, 14).map(e => '     ' + n(e) + ' ' + JSON.stringify(e.getBoundingClientRect()).slice(0, 80) + ' ' + (e.innerText || '').replace(/\\s+/g, ' ').slice(0, 80));
           return '  di titik sentuh\\n' + j.join('\\n') + '\\n  lapisan\\n' + d.join('\\n') })()"""), flush=True)
-    if "0" in nama:
+    if False:
         # the code of the site that moves the list
         for u in json.loads(js("JSON.stringify([...document.scripts].map(s => s.src).filter(Boolean))")):
             try: k = subprocess.run(["wget", "-qO-", u], capture_output=True, timeout=40).stdout.decode(errors="replace")
@@ -96,4 +98,4 @@ def servo(nama, url):
 
 
 for a in alamat:
-    for i in range(9): servo(("ketuk" if i % 2 else "geser") + str(i), a.split("=", 1)[1])
+    for i in range(2): servo(("ketuk" if i % 2 else "geser") + str(i), a.split("=", 1)[1])
