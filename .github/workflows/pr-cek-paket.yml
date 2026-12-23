@@ -1,0 +1,36 @@
+name: Cek paket device rolex
+
+# Perubahan paket device (devices/xiaomi-rolex) yang mau jadi PR ke Cheip: PR seperti itu di-merge otomatis
+# di sana, jadi paketnya dibuild dan isinya dilihat di sini dulu. Nama branch-nya di tools/pr-cek-paket.txt.
+on:
+  push:
+    branches: [pr-cek]
+    paths: [tools/pr-cek-paket.txt, .github/workflows/pr-cek-paket.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  paket:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "CABANG=$(cat tools/pr-cek-paket.txt)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          repository: Ydnerr/cheip-os
+          ref: ${{ env.CABANG }}
+          path: os
+      - name: device_check.py Cheip
+        run: cd os && python3 tools/device_check.py devices/xiaomi-rolex
+      - name: Build paketnya, lihat isinya
+        run: |
+          docker run --rm -v "$PWD/os/devices/xiaomi-rolex/pkg:/pkg:ro" alpine:edge sh -euc '
+            apk add -q alpine-sdk alsa-utils gst-plugins-base gst-plugins-good gstreamer-tools
+            cp -r /pkg /tmp/p; cd /tmp/p; abuild-keygen -a -n -q; export REPODEST=/tmp/hasil
+            abuild -F -d checksum > /dev/null; abuild -F -d
+            A=$(find /tmp/hasil -name "cheip-device-*.apk"); ls -l "$A"; tar tzvf "$A" 2>/dev/null | grep -v "/$"
+            tar xzf "$A" -C / etc/alsa/conf.d/50-rolex.conf 2>/dev/null
+            echo "== ALSA membacanya"; aplay -L | sed -n "/^default/,/^[^ ]/p" | head -5
+            aplay -D default /dev/zero 2>&1 | head -4 || true'
