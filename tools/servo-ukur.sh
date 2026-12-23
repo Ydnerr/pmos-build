@@ -40,7 +40,11 @@ if [ "$1" = tata ]; then
 fi
 
 if [ "$1" = shorts ]; then
-	apk add -q chromium py3-websocket-client || exit 1
+	apk add -q ffmpeg gdb alsa-lib alsa-utils gst-plugins-base || exit 1
+	ffmpeg -loglevel error -f lavfi -i testsrc2=s=360x640:r=30 -f lavfi -i sine=r=44100 -ac 2 -t 20 -c:v libx264 -b:v 700k -pix_fmt yuv420p -movflags faststart /tmp/film.mp4
+	# suara seperti di HP: satu kartu, satu pemakai (50-rolex.conf)
+	printf 'pcm.!default {\n type plug\n slave {\n pcm "hw:0,0"\n format S16_LE\n }\n}\nctl.!default {\n type hw\n card 0\n}\n' > /etc/asound.conf
+	cat /proc/asound/cards; aplay -l 2>&1 | head -3
 	set -f; set -- $(grep -v "^#" /w/tools/servo-situs.txt)
 	python3 /w/tools/servo-shorts.py /w/servo-hasil/cheip-servo $F "$@" | tee $F/shorts.txt
 	exit
