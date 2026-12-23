@@ -438,6 +438,8 @@ cek("tabnya masih ada", m.sampai(title="Kue", cur=1) and len(m.keadaan["tabs"]) 
 cek("kuenya juga", "kue=enak" in (minta("/kue") or [{}])[0].get("Cookie", ""), minta("/kue"))
 lama = m
 lama.proses.send_signal(signal.SIGTERM)
+while os.path.exists(SOCK):  # jangan sampai tersambung ke yang lama
+    time.sleep(0.001)
 m = Mesin()
 cek("ditutup dan langsung dibuka lagi: yang baru nunggu yang lama", m.sampai(title="Kue") and lama.proses.wait(5) == 0, m.keadaan)
 m.tutup()
