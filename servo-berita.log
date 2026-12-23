@@ -1,0 +1,40 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.3
+Servo is up, 135 MB, its own 24 MB (highest 136 MB)
+[2026-12-23T16:17:01Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://static.chartbeat.com/js/chartbeat.js", token: None })
+[2026-12-23T16:17:02Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://static.chartbeat.com/js/chartbeat.js", token: None })
+console Log: Messaging without detection successfully executed.
+console Log: piano ARI isn't required for this page, skipping
+console Log: interaction complete
+[2026-12-23T16:17:02Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://securepubads.g.doubleclick.net/tag/js/gpt.js", token: None })
+console Error: Error at :0:0 Script error.
+console Log: setAdunits has been called, will set window.ozAdUnits now
+console Log: window.ozAdUnits has been created.
+  memory  2983 MB  = vsize
+  memory   435 MB  = resident
+  memory   254 MB  = jemalloc-heap-mapped
+  memory   237 MB  = jemalloc-heap-active
+  memory   227 MB  = jemalloc-heap-allocated
+  memory   211 MB  = resident-according-to-smaps / anonymous (rw-p)
+  memory    61 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r-xp)
+  memory    55 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r-xp)
+  memory    42 MB  url(about:blank, about:blank, https://www.bbc.com/indonesia, about:blank, about:blank) / js / malloc-heap
+  memory    29 MB  = resident-according-to-smaps / [anon:js-gc-heap] (rw-p)
+  memory    24 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r--p)
+  memory    22 MB  = resident-according-to-smaps / other
+  memory    17 MB  url(about:blank, about:blank, https://www.bbc.com/indonesia, about:blank, about:blank) / js / gc-heap
+  memory    14 MB  url(about:blank, about:blank, https://www.bbc.com/indonesia, about:blank, about:blank) / js / non-heap
+  memory    14 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r-xp)
+  memory     6 MB  url(about:blank) / js / malloc-heap
+  memory     6 MB  = resident-according-to-smaps / /memfd:mesa-shared (deleted) (rw-s)
+  memory     5 MB  url(https://www.bbc.com/indonesia) / layout-thread / box-tree
+  memory     5 MB  webrender / images
+  memory     5 MB  memory-cache / public
+  memory     3 MB  url(about:blank) / js / gc-heap
+  memory     2 MB  url(https://www.bbc.com/indonesia) / image-cache / cache
+  memory     2 MB  url(https://www.bbc.com/indonesia) / js / dom
+  memory     2 MB  = resident-according-to-smaps / /tmp/rumah-servo-berita/.cache/mesa_shader_cache/index (rw-s)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libstdc++.so.6.0.34 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r--p)
+  memory     1 MB  url(about:blank, about:blank, https://www.bbc.com/indonesia, about:blank, about:blank) / js / dom

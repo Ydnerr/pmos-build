@@ -1,0 +1,51 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.3
+Servo is up, 135 MB, its own 24 MB (highest 143 MB)
+[2026-12-23T16:19:10Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtag/js?id=UA-9801603-6", token: None })
+[2026-12-23T16:19:10Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-WVBRGHV", token: None })
+console Warn: No valid entry type provided to observe().
+console Log: [Skipper] Registering service worker
+console Log: Error in API: URL - Unknown, Status - No status available, Response - No response text available
+console Warn: Branch initialization error: (new Error("Error in API: URL - Unknown, Status - No status available, Response - No response text available", "https://lf-web-assets.tokopedia-static.net/obj/tokopedia-web-sg/branch.js", 66))
+console Log: [Skipper] webp is supported
+[2026-12-23T16:19:13Z ERROR script::dom::workers::workerglobalscope] error loading script blob:https://www.tokopedia.com/f9e3b044-81a8-4b6c-9e79-c1529074e803 (Blob URL store error: InvalidFileID)
+console Log: [SDK] 1798042753401        0 获取header失败 (new TypeError("Network error: Blocked by Content-Security-Policy", ""))
+console Warn: No valid entry type provided to observe().
+console Warn: No valid entry type provided to observe().
+console Warn: No valid entry type provided to observe().
+console Log: [SDK] 1798042753598        1 获取header失败 (new TypeError("Network error: Blocked by Content-Security-Policy", ""))
+console Error: NotificationWidget-Log-storepopup:: (new TypeError("can't access property \"apply\", f[e] is undefined", "https://lf-web-assets.tokopedia-static.net/obj/tokopedia-web-sg/phoenix/chunk.homepage-notification-widgets.0cfa817358351a3a.esm.js", 1)) {}
+console Error: NotificationWidget-Log-storepopup:: (new TypeError("can't access property \"apply\", f[e] is undefined", "https://lf-web-assets.tokopedia-static.net/obj/tokopedia-web-sg/phoenix/chunk.homepage-notification-widgets.0cfa817358351a3a.esm.js", 1)) {}
+  memory  3536 MB  = vsize
+  memory   564 MB  = resident
+  memory   371 MB  = jemalloc-heap-mapped
+  memory   349 MB  = jemalloc-heap-active
+  memory   333 MB  = jemalloc-heap-allocated
+  memory   321 MB  = resident-according-to-smaps / anonymous (rw-p)
+  memory    62 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r-xp)
+  memory    61 MB  url(https://www.tokopedia.com/) / js / malloc-heap
+  memory    58 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r-xp)
+  memory    32 MB  = resident-according-to-smaps / [anon:js-gc-heap] (rw-p)
+  memory    29 MB  url(https://www.tokopedia.com/) / js / gc-heap
+  memory    26 MB  = resident-according-to-smaps / other
+  memory    25 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r--p)
+  memory    13 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r-xp)
+  memory    10 MB  url(https://www.tokopedia.com/) / layout-thread / box-tree
+  memory    10 MB  webrender / images
+  memory     9 MB  url(https://www.tokopedia.com/) / js / non-heap
+  memory     7 MB  url(about:blank) / js / malloc-heap
+  memory     7 MB  url(blob:https://www.tokopedia.com/f9e3b044-81a8-4b6c-9e79-c1529074e803) / js / malloc-heap
+  memory     7 MB  memory-cache / public
+  memory     6 MB  = resident-according-to-smaps / /memfd:mesa-shared (deleted) (rw-s)
+  memory     3 MB  url(about:blank) / js / gc-heap
+  memory     3 MB  url(blob:https://www.tokopedia.com/f9e3b044-81a8-4b6c-9e79-c1529074e803) / js / gc-heap
+  memory     2 MB  url(https://www.tokopedia.com/) / js / dom
+  memory     2 MB  = resident-according-to-smaps / /usr/lib/libstdc++.so.6.0.34 (r-xp)
+  memory     2 MB  = resident-according-to-smaps / /tmp/rumah-servo-tokopedia/.cache/mesa_shader_cache/index (rw-s)
+  memory     2 MB  storage / local
+  memory     1 MB  url(https://www.tokopedia.com/) / image-cache / cache
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgstreamer-1.0.so.0.2810.0 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libglib-2.0.so.0.9000.2 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libopenal.so.1.25.2 (r-xp)

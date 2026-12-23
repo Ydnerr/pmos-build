@@ -1,0 +1,7 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+
+** (cheip-web:1561): WARNING **: 16:21:41.169: Disabled hardware acceleration because GTK failed to initialize GL: OpenGL support disabled via GDK_DISABLE.
+
+(cheip-web:1561): Gtk-WARNING **: 16:21:41.173: No IM module matching GTK_IM_MODULE=wayland found
+
+(cheip-web:1561): Gdk-CRITICAL **: 16:21:41.183: gdk_seat_get_keyboard: assertion 'GDK_IS_SEAT (seat)' failed

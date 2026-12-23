@@ -1,0 +1,35 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.3
+Servo is up, 135 MB, its own 25 MB (highest 137 MB)
+console Log: Gagal menambahkan portlet: p-tb tidak ditemukan.
+console Log: Pelajari lebih lanjut bagaimana kami membangun situs seluler @ https://www.mediawiki.org/wiki/Special:MyLanguage/Extension:MobileFrontend
+  memory  2866 MB  = vsize
+  memory   418 MB  = resident
+  memory   255 MB  = jemalloc-heap-mapped
+  memory   240 MB  = jemalloc-heap-active
+  memory   230 MB  = jemalloc-heap-allocated
+  memory   215 MB  = resident-according-to-smaps / anonymous (rw-p)
+  memory    61 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r-xp)
+  memory    54 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r-xp)
+  memory    24 MB  = resident-according-to-smaps / other
+  memory    22 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r--p)
+  memory    21 MB  url(https://id.wikipedia.org/wiki/Indonesia) / js / dom
+  memory    14 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r-xp)
+  memory    10 MB  url(https://id.wikipedia.org/wiki/Indonesia) / js / malloc-heap
+  memory     9 MB  url(https://id.wikipedia.org/wiki/Indonesia) / js / gc-heap
+  memory     8 MB  = resident-according-to-smaps / [anon:js-gc-heap] (rw-p)
+  memory     6 MB  = resident-according-to-smaps / /memfd:mesa-shared (deleted) (rw-s)
+  memory     5 MB  memory-cache / public
+  memory     4 MB  url(about:blank) / js / malloc-heap
+  memory     3 MB  url(about:blank) / js / gc-heap
+  memory     2 MB  url(https://id.wikipedia.org/wiki/Indonesia) / js / non-heap
+  memory     2 MB  url(https://id.wikipedia.org/wiki/Indonesia) / layout-thread / box-tree
+  memory     2 MB  = resident-according-to-smaps / /tmp/rumah-servo-wiki/.cache/mesa_shader_cache/index (rw-s)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libstdc++.so.6.0.34 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgstreamer-1.0.so.0.2810.0 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r--p)
+  memory     1 MB  storage / local
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libglib-2.0.so.0.9000.2 (r-xp)
+  memory     1 MB  url(https://id.wikipedia.org/wiki/Indonesia) / image-cache / cache
+  memory     1 MB  webrender / images

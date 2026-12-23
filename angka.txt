@@ -1,0 +1,32 @@
+servo   tes          0.0 s    318 MB, miliknya  161 MB (puncak 161, kosong 62), CPU  1.8 s  Tes Servo di Cheip OS
+                   cheip-servo 1.6, llvmpipe 0.2
+servo   wiki         0.9 s    404 MB, miliknya  236 MB (puncak 241, kosong 62), CPU  4.5 s  Indonesia - Wikipedia bahasa Indones
+                   cheip-servo 2.0, llvmpipe 1.7, Script 0.6, StyleThread 0.1
+servo   berita       1.4 s    423 MB, miliknya  256 MB (puncak 258, kosong 60), CPU  2.9 s  Berita - BBC News Indonesia
+                   cheip-servo 1.5, Script 0.6, llvmpipe 0.5
+servo   detik        3.6 s    480 MB, miliknya  314 MB (puncak 314, kosong 62), CPU  7.0 s  detikcom - Informasi Berita Terkini 
+                   llvmpipe 1.9, cheip-servo 1.8, Script 1.1, StyleThread 1.0, WRSceneBuilder# 0.3, GlobalPool 0.3, tokio-runtime 0.2, FetchThread 0.2
+servo   cari         0.7 s    306 MB, miliknya  147 MB (puncak 147, kosong 62), CPU  1.4 s  cheip os at DuckDuckGo
+                   cheip-servo 1.3, llvmpipe 0.1
+servo   github       2.1 s    455 MB, miliknya  286 MB (puncak 286, kosong 60), CPU  2.7 s  GitHub - servo/servo: Servo aims to 
+                   cheip-servo 1.4, Script 0.6, llvmpipe 0.3, StyleThread 0.1
+servo   servo-org    1.7 s    376 MB, miliknya  214 MB (puncak 214, kosong 61), CPU  1.6 s  Servo aims to empower developers wit
+                   cheip-servo 1.3, llvmpipe 0.2
+servo   cheip        1.1 s    364 MB, miliknya  203 MB (puncak 210, kosong 60), CPU  4.5 s  Cheip OS · Recycle your old phone
+                   llvmpipe 2.4, cheip-servo 1.6, Script 0.2
+servo   kompas       0.8 s    562 MB, miliknya  388 MB (puncak 396, kosong 62), CPU  6.3 s  Berita Terkini Hari Ini, Kabar Akura
+                   cheip-servo 2.2, llvmpipe 1.9, Script 1.0, StyleThread 0.3, WRSceneBuilder# 0.3, tokio-runtime 0.2, FetchThread 0.1, GlobalPool 0.1
+                   lebih lebar dari layar: 1 tulisan, h3 621 Jarak Hunian dan Tempat Kerja,
+servo   google       1.1 s    291 MB, miliknya  130 MB (puncak 130, kosong 60), CPU  1.1 s  Google
+                   cheip-servo 1.0
+servo   youtube      2.2 s    431 MB, miliknya  259 MB (puncak 262, kosong 60), CPU  2.8 s  YouTube
+                   cheip-servo 1.9, Script 0.5, llvmpipe 0.2
+servo   tokopedia    5.0 s    554 MB, miliknya  373 MB (puncak 415, kosong 62), CPU  4.2 s  Situs Jual Beli Online Terlengkap, M
+                   cheip-servo 2.3, Script 0.9, llvmpipe 0.4, tokio-runtime 0.1
+servo   reddit        ? s    281 MB, miliknya  125 MB (puncak 128, kosong 62), CPU  1.0 s  
+                   cheip-servo 0.9
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+webkit  tes          0.0 s    268 MB, miliknya   76 MB (puncak 78, kosong 68), CPU  0.7 s  Tes Servo di Cheip OS
+webkit  wiki         1.8 s    481 MB, miliknya  211 MB (puncak 217, kosong 68), CPU  3.2 s  Indonesia - Wikipedia bahasa Indones
+webkit  berita       1.3 s    499 MB, miliknya  227 MB (puncak 235, kosong 68), CPU  2.3 s  Berita - BBC News Indonesia
+webkit  detik        7.5 s    377 MB, miliknya  163 MB (puncak 165, kosong 68), CPU 11.5 s  detikcom - Informasi Berita Terkini 

@@ -1,0 +1,37 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.3
+Servo is up, 139 MB, its own 25 MB (highest 143 MB)
+[2026-12-23T16:18:58Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://static.doubleclick.net/instream/ad_status.js", token: None })
+  memory  2890 MB  = vsize
+  memory   441 MB  = resident
+  memory   267 MB  = jemalloc-heap-mapped
+  memory   240 MB  = jemalloc-heap-active
+  memory   230 MB  = jemalloc-heap-allocated
+  memory   221 MB  = resident-according-to-smaps / anonymous (rw-p)
+  memory    62 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r-xp)
+  memory    56 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r-xp)
+  memory    39 MB  url(https://m.youtube.com/) / js / malloc-heap
+  memory    24 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r--p)
+  memory    22 MB  = resident-according-to-smaps / other
+  memory    18 MB  = resident-according-to-smaps / [anon:js-gc-heap] (rw-p)
+  memory    13 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r-xp)
+  memory    13 MB  url(https://m.youtube.com/) / js / gc-heap
+  memory     8 MB  url(https://m.youtube.com/) / js / non-heap
+  memory     8 MB  memory-cache / public
+  memory     7 MB  url(https://accounts.google.com/ServiceLogin?ltmpl=mobile&service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fm.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Dm%26hl%3Den%26next%3D%252Fsignin_passive%26feature%3Dmobile_passive%26noapp%3D1&hl=en) / js / malloc-heap
+  memory     7 MB  url(about:blank) / js / malloc-heap
+  memory     6 MB  = resident-according-to-smaps / /memfd:mesa-shared (deleted) (rw-s)
+  memory     4 MB  = resident-according-to-smaps / [anon:js-executable-memory] (r-xp)
+  memory     3 MB  url(https://m.youtube.com/) / js / dom
+  memory     3 MB  url(about:blank) / js / gc-heap
+  memory     3 MB  url(https://accounts.google.com/ServiceLogin?ltmpl=mobile&service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fm.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Dm%26hl%3Den%26next%3D%252Fsignin_passive%26feature%3Dmobile_passive%26noapp%3D1&hl=en) / js / gc-heap
+  memory     2 MB  = resident-according-to-smaps / /tmp/rumah-servo-youtube/.cache/mesa_shader_cache/index (rw-s)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libstdc++.so.6.0.34 (r-xp)
+  memory     1 MB  webrender / fonts
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgstreamer-1.0.so.0.2810.0 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libglib-2.0.so.0.9000.2 (r-xp)
+  memory     1 MB  url(https://m.youtube.com/) / layout-thread / box-tree
+  memory     1 MB  webrender / images
+  memory     1 MB  url(https://m.youtube.com/) / layout-thread / stylist

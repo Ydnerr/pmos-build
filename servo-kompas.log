@@ -1,0 +1,70 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.3
+Servo is up, 134 MB, its own 24 MB (highest 136 MB)
+[2026-12-23T16:18:33Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-PT7PC4", token: None })
+[2026-12-23T16:18:34Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://securepubads.g.doubleclick.net/tag/js/gpt.js", token: None })
+[2026-12-23T16:18:34Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://connect.facebook.net/en_US/fbevents.js", token: None })
+console Log: Oval Custom Tracker is ready
+[2026-12-23T16:18:34Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-P762LC7P", token: None })
+[2026-12-23T16:18:35Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-PT7PC4", token: None })
+[2026-12-23T16:18:35Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://securepubads.g.doubleclick.net/tag/js/gpt.js", token: None })
+[2026-12-23T16:18:35Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://www.googletagmanager.com/gtm.js?id=GTM-PT7PC4", token: None })
+[2026-12-23T16:18:35Z ERROR script::dom::html::scripting::htmlscriptelement] Fetching classic script failed Load cancelled (UrlWithBlobClaim { url: "https://securepubads.g.doubleclick.net/tag/js/gpt.js", token: None })
+console Error: Error at :0:0 Script error.
+console Error: Error at https://www.kompas.com/:7011:1 redeclaration of non-configurable global property timeAgo
+console Log: start_cookie-consent 2026-12-23T16:18:35
+console Log: start_tnc-consent 2026-12-23T16:18:35
+console Log: start_age-consent 2026-12-23T16:18:35
+console Error: Unhandled promise rejection: SyntaxError: '.sectionBox:not([class*="--line"):not(:has(.wMoney))' is an invalid selector {}
+console Error: Unhandled promise rejection: (new FirebaseError("Messaging: This browser doesn't support the API's required to use the Firebase SDK. (messaging/unsupported-browser).", "https://asset.kompas.com/kgnotif/2024/11/06/kompascom.js", 2))
+console Error: Error at https://www.kompas.com/:7063:153 timeAgo.format is not a function
+console Log: e id failure for https://match.adsrvr.org/track/rid?ttd_pid=xuz42kb&fmt=json {"u":"https://match.adsrvr.org/track/rid?ttd_pid=xuz42kb&fmt=json","n":"_jxtdid","njxc":"tdid","f":"TDID","t":"ttd"}
+console Log: {"resp": undefined, "status": 0, "statusText": ""}
+console Warn: [GSI_LOGGER]: Failed to render button because there is no parent or options set.
+console Warn: [GSI_LOGGER]: Your client application uses one of the Google One Tap prompt UI status methods that may stop functioning when FedCM becomes mandatory. Refer to the migration guide to update your code accordingly and opt-in to FedCM to test your changes. Learn more: https://developers.google.com/ident
+console Warn: [GSI_LOGGER]: Failed to load Google logo gradient. Add "data:" to your Content Security Policy (CSP) img-src directive to allow data:image URIs.
+console Warn: [GSI_LOGGER]: Failed to load Google logo gradient. Add "data:" to your Content Security Policy (CSP) img-src directive to allow data:image URIs.
+console Error: Unhandled promise rejection: (new TypeError("can't access property \"usermail\", _0x160dbe[_0x2bf4e3(...)] is undefined", "https://asset.kompas.com/data/2025/sso/extender.min.js?v=113", 1))
+console Error: (new TypeError("can't access property \"addEventListener\", document[_0x3a0e7(...)](...)[i] is undefined", "https://cdn.oval.id/tracker/p/kompas/oval_web_analytics_latest.js", 1))
+console Error: Unhandled promise rejection: (new ReferenceError("fallbackTech_ is not defined", "https://asset.kgnow.com/2026/02/24/js/jxvideo.3.1.2.min.js", 1))
+console Log: Ignoring gdpr param, it should be 1 or 0
+console Log: Ignoring gdpr_consent param, it should be a non empty value
+console Log: Invoking image pixel user sync for bidder: "smartadserver"
+console Log: Invoking image pixel user sync for bidder: "unruly"
+  memory  3130 MB  = vsize
+  memory   575 MB  = resident
+  memory   406 MB  = jemalloc-heap-mapped
+  memory   382 MB  = jemalloc-heap-active
+  memory   370 MB  = jemalloc-heap-allocated
+  memory   353 MB  = resident-according-to-smaps / anonymous (rw-p)
+  memory    69 MB  webrender / images
+  memory    69 MB  url(https://www.kompas.com/) / layout-thread / box-tree
+  memory    61 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r-xp)
+  memory    57 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r-xp)
+  memory    26 MB  = resident-according-to-smaps / other
+  memory    25 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r--p)
+  memory    23 MB  url(about:blank, https://www.kompas.com/, https://adsimg.kompas.com/html5/assets_ads/pushdown/images/backup-random-2026.html?v=35, https://widget.kompas.com/hari_ibu_2026/mobile, https://video.kompas.com/embed/1975601?si=r-piybL2NGwxzVMG&autoplay=1&loop=1&playlist=8Crtkba1t2o&mute=1&playsinline=1&controls=0, https://video.kompas.com/embed/1975842?autoplay=wifi&accountid=9262bf2590d558736cac4fff7978fcb1&customid=WP_TERKINI_PLAYER_1&source=KOMPASCOM&position=wp_terkini__player_1&domain_referral=kompascom&thumbnail=on&detail=on) / js / malloc-heap
+  memory    20 MB  = resident-according-to-smaps / [anon:js-gc-heap] (rw-p)
+  memory    14 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r-xp)
+  memory    13 MB  url(about:blank, https://www.kompas.com/, https://adsimg.kompas.com/html5/assets_ads/pushdown/images/backup-random-2026.html?v=35, https://widget.kompas.com/hari_ibu_2026/mobile, https://video.kompas.com/embed/1975601?si=r-piybL2NGwxzVMG&autoplay=1&loop=1&playlist=8Crtkba1t2o&mute=1&playsinline=1&controls=0, https://video.kompas.com/embed/1975842?autoplay=wifi&accountid=9262bf2590d558736cac4fff7978fcb1&customid=WP_TERKINI_PLAYER_1&source=KOMPASCOM&position=wp_terkini__player_1&domain_referral=kompascom&thumbnail=on&detail=on) / js / gc-heap
+  memory    10 MB  memory-cache / public
+  memory     8 MB  url(https://accounts.google.com/gsi/iframe/select?client_id=776828813358-infk4sje3q07sa8mg8n6lq1mk2pdkkua.apps.googleusercontent.com&auto_select=true&ux_mode=popup&ui_mode=bottom_sheet&as=Z1VDkcTlwOjH9iV81qoVUUObOD3d1QFxp7zfU70id_U&bs=PtBe7z2EMtg%2BaMexvVCfLZvxYx%2BC6j0qnBc0kMij0Do&auto_dismiss_duration_ms=20000&is_itp=true&channel_id=64a23c0d36d6618e22943fbd6eac85a901b8c46c1a0c69f782196dca299caec6&origin=https%3A%2F%2Fwww.kompas.com, https://accounts.google.com/gsi/button?theme=outline&size=large&is_fedcm_supported=false&ux_mode=popup&fedcm_button=false&client_id=776828813358-infk4sje3q07sa8mg8n6lq1mk2pdkkua.apps.googleusercontent.com&iframe_id=gsi_716785_280138&cas=zY%2BDBQdzul23oTn4R2jjolo%2BCF%2FspCXYNvfSfmp2Wxc, https://accounts.google.com/gsi/button?theme=outline&size=large&is_fedcm_supported=false&ux_mode=popup&fedcm_button=false&client_id=776828813358-infk4sje3q07sa8mg8n6lq1mk2pdkkua.apps.googleusercontent.com&iframe_id=gsi_716781_25153&cas=zY%2BDBQdzul23oTn4R2jjolo%2BCF%2FspCXYNvfSfmp2Wxc) / js / malloc-heap
+  memory     8 MB  url(about:blank, https://www.kompas.com/, https://adsimg.kompas.com/html5/assets_ads/pushdown/images/backup-random-2026.html?v=35, https://widget.kompas.com/hari_ibu_2026/mobile, https://video.kompas.com/embed/1975601?si=r-piybL2NGwxzVMG&autoplay=1&loop=1&playlist=8Crtkba1t2o&mute=1&playsinline=1&controls=0, https://video.kompas.com/embed/1975842?autoplay=wifi&accountid=9262bf2590d558736cac4fff7978fcb1&customid=WP_TERKINI_PLAYER_1&source=KOMPASCOM&position=wp_terkini__player_1&domain_referral=kompascom&thumbnail=on&detail=on) / js / non-heap
+  memory     6 MB  = resident-according-to-smaps / /memfd:mesa-shared (deleted) (rw-s)
+  memory     6 MB  url(https://scripts.jixie.media/jx-load-cookie.html?coop_sync=false&bidders=adnuntius%2Cadtelligent%2Cappnexus%2Ccriteo%2Cergadx%2Cix%2Cjxtokopedia%2Ckargo%2Cnextmillennium%2Coms%2Conetag%2Copenx%2Corangestorm%2Coutbrain%2Cpubmatic%2Crichaudience%2Crubicon%2Csilvermob%2Csmartadserver%2Csmartyads%2Csparteo%2Ctriplelift%2Cucfunnel%2Cunruly) / js / malloc-heap
+  memory     6 MB  url(about:blank) / js / malloc-heap
+  memory     5 MB  url(https://accounts.google.com/gsi/iframe/select?client_id=776828813358-infk4sje3q07sa8mg8n6lq1mk2pdkkua.apps.googleusercontent.com&auto_select=true&ux_mode=popup&ui_mode=bottom_sheet&as=Z1VDkcTlwOjH9iV81qoVUUObOD3d1QFxp7zfU70id_U&bs=PtBe7z2EMtg%2BaMexvVCfLZvxYx%2BC6j0qnBc0kMij0Do&auto_dismiss_duration_ms=20000&is_itp=true&channel_id=64a23c0d36d6618e22943fbd6eac85a901b8c46c1a0c69f782196dca299caec6&origin=https%3A%2F%2Fwww.kompas.com, https://accounts.google.com/gsi/button?theme=outline&size=large&is_fedcm_supported=false&ux_mode=popup&fedcm_button=false&client_id=776828813358-infk4sje3q07sa8mg8n6lq1mk2pdkkua.apps.googleusercontent.com&iframe_id=gsi_716785_280138&cas=zY%2BDBQdzul23oTn4R2jjolo%2BCF%2FspCXYNvfSfmp2Wxc, https://accounts.google.com/gsi/button?theme=outline&size=large&is_fedcm_supported=false&ux_mode=popup&fedcm_button=false&client_id=776828813358-infk4sje3q07sa8mg8n6lq1mk2pdkkua.apps.googleusercontent.com&iframe_id=gsi_716781_25153&cas=zY%2BDBQdzul23oTn4R2jjolo%2BCF%2FspCXYNvfSfmp2Wxc) / js / gc-heap
+  memory     4 MB  url(https://www.kompas.com/) / js / dom
+  memory     3 MB  url(about:blank) / js / gc-heap
+  memory     3 MB  url(https://scripts.jixie.media/jx-load-cookie.html?coop_sync=false&bidders=adnuntius%2Cadtelligent%2Cappnexus%2Ccriteo%2Cergadx%2Cix%2Cjxtokopedia%2Ckargo%2Cnextmillennium%2Coms%2Conetag%2Copenx%2Corangestorm%2Coutbrain%2Cpubmatic%2Crichaudience%2Crubicon%2Csilvermob%2Csmartadserver%2Csmartyads%2Csparteo%2Ctriplelift%2Cucfunnel%2Cunruly) / js / gc-heap
+  memory     2 MB  url(https://adsimg.kompas.com/html5/assets_ads/pushdown/images/backup-random-2026.html?v=35) / layout-thread / box-tree
+  memory     2 MB  url(https://widget.kompas.com/hari_ibu_2026/mobile) / layout-thread / box-tree
+  memory     2 MB  url(https://www.kompas.com/) / layout-thread / stylist
+  memory     2 MB  = resident-according-to-smaps / /tmp/rumah-servo-kompas/.cache/mesa_shader_cache/index (rw-s)
+  memory     1 MB  url(about:blank, https://www.kompas.com/, https://adsimg.kompas.com/html5/assets_ads/pushdown/images/backup-random-2026.html?v=35, https://widget.kompas.com/hari_ibu_2026/mobile, https://video.kompas.com/embed/1975601?si=r-piybL2NGwxzVMG&autoplay=1&loop=1&playlist=8Crtkba1t2o&mute=1&playsinline=1&controls=0, https://video.kompas.com/embed/1975842?autoplay=wifi&accountid=9262bf2590d558736cac4fff7978fcb1&customid=WP_TERKINI_PLAYER_1&source=KOMPASCOM&position=wp_terkini__player_1&domain_referral=kompascom&thumbnail=on&detail=on) / js / dom
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libstdc++.so.6.0.34 (r-xp)
+  memory     1 MB  url(https://widget.kompas.com/hari_ibu_2026/mobile) / image-cache / cache
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgstreamer-1.0.so.0.2810.0 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libglib-2.0.so.0.9000.2 (r-xp)

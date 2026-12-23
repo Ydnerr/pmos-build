@@ -1,0 +1,24 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.3
+Servo is up, 137 MB, its own 25 MB (highest 138 MB)
+console Log: Mozilla/5.0 (Android 10; Mobile; rv:153.0) Servo/0.9.0 Firefox/153.0
+  memory  2754 MB  = vsize
+  memory   328 MB  = resident
+  memory   189 MB  = jemalloc-heap-mapped
+  memory   167 MB  = jemalloc-heap-active
+  memory   160 MB  = jemalloc-heap-allocated
+  memory   150 MB  = resident-according-to-smaps / anonymous (rw-p)
+  memory    63 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r-xp)
+  memory    48 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r-xp)
+  memory    21 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r--p)
+  memory    15 MB  = resident-according-to-smaps / other
+  memory    14 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r-xp)
+  memory     6 MB  = resident-according-to-smaps / /memfd:mesa-shared (deleted) (rw-s)
+  memory     3 MB  url(about:blank) / js / gc-heap
+  memory     3 MB  url(file:///w/tools/servo-tes.html) / js / gc-heap
+  memory     2 MB  url(file:///w/tools/servo-tes.html) / js / malloc-heap
+  memory     2 MB  url(about:blank) / js / malloc-heap
+  memory     2 MB  = resident-according-to-smaps / /tmp/rumah-servo-tes/.cache/mesa_shader_cache/index (rw-s)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libstdc++.so.6.0.34 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r--p)

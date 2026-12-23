@@ -1,0 +1,32 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.3
+Servo is up, 135 MB, its own 24 MB (highest 141 MB)
+  memory  3086 MB  = vsize
+  memory   468 MB  = resident
+  memory   283 MB  = jemalloc-heap-mapped
+  memory   259 MB  = jemalloc-heap-active
+  memory   249 MB  = jemalloc-heap-allocated
+  memory   235 MB  = resident-according-to-smaps / anonymous (rw-p)
+  memory    62 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r-xp)
+  memory    56 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r-xp)
+  memory    44 MB  url(https://github.com/servo/servo) / js / malloc-heap
+  memory    34 MB  = resident-according-to-smaps / [anon:js-gc-heap] (rw-p)
+  memory    24 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r--p)
+  memory    23 MB  = resident-according-to-smaps / other
+  memory    22 MB  url(https://github.com/servo/servo) / js / gc-heap
+  memory    14 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r-xp)
+  memory    14 MB  url(https://github.com/servo/servo) / js / non-heap
+  memory    10 MB  memory-cache / public
+  memory     7 MB  url(about:blank) / js / malloc-heap
+  memory     7 MB  webrender / images
+  memory     6 MB  = resident-according-to-smaps / /memfd:mesa-shared (deleted) (rw-s)
+  memory     6 MB  url(https://github.com/servo/servo) / layout-thread / box-tree
+  memory     5 MB  url(https://github.com/servo/servo) / js / dom
+  memory     5 MB  url(https://github.com/servo/servo) / image-cache / cache
+  memory     3 MB  url(about:blank) / js / gc-heap
+  memory     2 MB  url(https://github.com/servo/servo) / layout-thread / stylist
+  memory     2 MB  = resident-according-to-smaps / /tmp/rumah-servo-github/.cache/mesa_shader_cache/index (rw-s)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libstdc++.so.6.0.34 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/share/fonts/dejavu/DejaVuSans.ttf (r--s)

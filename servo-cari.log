@@ -1,0 +1,23 @@
+ATTENTION: default value of option force_gl_renderer overridden by environment.
+GL: FD306A, OpenGL ES 3.2 Mesa 26.3.3
+Servo is up, 135 MB, its own 24 MB (highest 139 MB)
+  memory  2760 MB  = vsize
+  memory   316 MB  = resident
+  memory   177 MB  = jemalloc-heap-mapped
+  memory   159 MB  = jemalloc-heap-active
+  memory   151 MB  = jemalloc-heap-allocated
+  memory   136 MB  = resident-according-to-smaps / anonymous (rw-p)
+  memory    62 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r-xp)
+  memory    49 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r-xp)
+  memory    22 MB  = resident-according-to-smaps / /w/servo-hasil/cheip-servo (r--p)
+  memory    15 MB  = resident-according-to-smaps / other
+  memory    14 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r-xp)
+  memory     6 MB  = resident-according-to-smaps / /memfd:mesa-shared (deleted) (rw-s)
+  memory     3 MB  url(about:blank) / js / gc-heap
+  memory     3 MB  url(https://html.duckduckgo.com/html/?q=cheip+os) / js / gc-heap
+  memory     2 MB  url(https://html.duckduckgo.com/html/?q=cheip+os) / js / malloc-heap
+  memory     2 MB  url(about:blank) / js / malloc-heap
+  memory     2 MB  = resident-according-to-smaps / /tmp/rumah-servo-cari/.cache/mesa_shader_cache/index (rw-s)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libstdc++.so.6.0.34 (r-xp)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libLLVM.so.23.1 (r--p)
+  memory     1 MB  = resident-according-to-smaps / /usr/lib/libgallium-26.3.3.so (r--p)
