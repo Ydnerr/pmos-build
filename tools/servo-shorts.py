@@ -1,5 +1,5 @@
 """YouTube Shorts digeser dengan jari tiruan di Servo dan Chromium: apa yang bergerak, dan apakah masih menjawab"""
-import http.server, json, os, signal, socket, subprocess, sys, threading, time
+import http.server, json, os, re, signal, socket, subprocess, sys, threading, time
 
 mesin, foto, *alamat = sys.argv[1:]
 UA = "Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
@@ -40,7 +40,11 @@ def servo(nama, url):
     sock = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cheip-web.sock")
     p = subprocess.Popen([mesin], start_new_session=True, stdout=open(f"{foto}/shorts-{nama}.log", "w"), stderr=subprocess.STDOUT, env={**os.environ, "HOME": "/tmp/shorts", "CHEIP_SERVO_TEST": "1"})
     time.sleep(3)
-    s = socket.socket(socket.AF_UNIX); s.connect(sock); s.settimeout(0.3); sisa = [b""]
+    for _ in range(40):
+        s = socket.socket(socket.AF_UNIX)
+        try: s.connect(sock); break
+        except OSError: time.sleep(0.5)
+    s.settimeout(0.3); sisa = [b""]
     kirim = lambda m: s.sendall(json.dumps(m).encode() + b"\n")
 
     def tanya(m, kunci):
@@ -82,12 +86,12 @@ def servo(nama, url):
         for u in json.loads(js("JSON.stringify([...document.scripts].map(s => s.src).filter(Boolean))")):
             try: k = subprocess.run(["wget", "-qO-", u], capture_output=True, timeout=40).stdout.decode(errors="replace")
             except Exception: continue
-            print("skrip", u[-90:], len(k), flush=True)
-            open(f"{foto}/kode-{abs(hash(u)) % 9999}.js", "w").write(k)
-            for cari in ("CarouselSlid", "carousel-scrollable-wrapper"):
-                i = k.find(cari)
-                if i >= 0: print(f"  == {cari} di {i}:\n" + k[max(0, i - 7000):i + 3500], flush=True); break
-    try: os.killpg(p.pid, signal.SIGKILL)
+            i = [m.start() for m in re.finditer("arouselCarouselItems|arousel-items|carouselWrapper|carousel-item", k)]
+            print("skrip", u[-60:], len(k), len(i), flush=True)
+            akhir = -1
+            for j in i:
+                if j > akhir: print(f"  == {j}: " + k[max(0, j - 1500):j + 2500].replace("\\n", " "), flush=True); akhir = j + 2500
+    try: os.killpg(p.pid, signal.SIGKILL); p.wait(); os.unlink(sock)
     except OSError: pass
 
 
