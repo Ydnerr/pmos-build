@@ -41,7 +41,7 @@ for nama, alamat, buka, tutup in SITUS:
         if not t: continue
         x, y = map(float, t.split(","))
         jari("down", x, y); time.sleep(0.05); jari("up", x, y); t0 = time.time()
-        for n in range(9): layar(f"{nama}-{langkah}-{n}-x"); os.rename(f"{foto}/{nama}-{langkah}-{n}-x.png", f"{foto}/{nama}-{langkah}-{n}-{(time.time() - t0) * 1000:04.0f}ms.png")
-        time.sleep(2.5); layar(f"{nama}-{langkah}-9-akhir")
+        for n in range(18): layar(f"{nama}-{langkah}-{n:02}-x"); os.rename(f"{foto}/{nama}-{langkah}-{n:02}-x.png", f"{foto}/{nama}-{langkah}-{n:02}-{(time.time() - t0) * 1000:04.0f}ms.png")
+        time.sleep(2.5); layar(f"{nama}-{langkah}-99-akhir")
         for e in json.loads(js("JSON.stringify(__e.splice(0))") or "[]")[:14]: print("   ", e, flush=True)
 os.killpg(p.pid, signal.SIGKILL)
