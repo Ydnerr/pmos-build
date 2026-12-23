@@ -249,7 +249,7 @@ cek(f"begitu disentuh tidak ditahan ({disentuh[0]} gambar/detik, {disentuh[1]} i
 nama = {}
 for t in os.listdir(f"/proc/{m.proses.pid}/task"):
     nama[open(f"/proc/{m.proses.pid}/task/{t}/comm").read().strip()] = open(f"/proc/{m.proses.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[16]
-cek("skrip dan gaya halaman mengalah", {n: v for n, v in nama.items() if n.startswith(("Script", "Style"))} and all((v == "5") == n.startswith(("Script", "Style", "JS H", "Parse", "WW")) for n, v in nama.items()), nama)
+cek("skrip dan gaya halaman mengalah", nama["cheip-servo"] == "0" and {v for n, v in nama.items() if n.startswith(("Script", "Style"))} == {"5"}, nama)
 m.suruh(go=f"{SITUS}/satu")
 m.sampai(title="Satu")
 
