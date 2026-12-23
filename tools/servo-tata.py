@@ -34,7 +34,7 @@ def servo(nama, url):
     s.sendall(json.dumps({"go": url}).encode() + b"\n"); time.sleep(12)
     r = tanya({"js": UKUR}, "js")
     if not r: print("servo tidak menjawab", "".join(open(f"{foto}/tata-{nama}.log"))[-1500:], flush=True); os.killpg(p.pid, signal.SIGKILL); return 0, 0, []
-    print("-- titik sudut\n" + str(tanya({"js": """[...document.querySelectorAll('rect[class*=CornerDot]')].slice(0, 4).map(e => { const s = getComputedStyle(e), r = getComputedStyle(document.documentElement); const v = (e.getAttribute('fill').match(/--[a-z0-9-]+/) || [''])[0]; return [e.getAttribute('fill'), s.fill, s.opacity, s.animationName, v + '=' + s.getPropertyValue(v), 'root ' + r.getPropertyValue(v), 'body ' + getComputedStyle(document.body).getPropertyValue(v), 'svg ' + getComputedStyle(e.ownerSVGElement).getPropertyValue(v)].join(' | ') }).join('\\n')"""}, "js")), flush=True)
+    print("-- titik sudut\n" + str(tanya({"js": """[...document.querySelectorAll('rect[class*=CornerDot]')].slice(0, 4).map(e => { const s = getComputedStyle(e), r = getComputedStyle(document.documentElement); const v = (e.getAttribute('fill').match(/--[a-z0-9-]+/) || [''])[0]; return [e.getAttribute('fill'), s.fill, s.opacity, s.animationName, v + '=' + s.getPropertyValue(v), 'root ' + r.getPropertyValue(v), 'body ' + getComputedStyle(document.body).getPropertyValue(v), 'svg ' + getComputedStyle(e.closest('svg')).getPropertyValue(v)].join(' | ') }).join('\\n')"""}, "js")), flush=True)
     hasil = json.loads(r); print("-- titik Servo\n" + str(tanya({"js": TITIK}, "js")), flush=True)
     for i in range(6):
         tanya({"js": f"scrollTo(0, {i * 612})"}, "js"); time.sleep(2.5)

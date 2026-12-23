@@ -8,12 +8,15 @@ computed style. But the children of an SVG have no boxes, and a restyle does not
 deeper than that: the stops of a gradient and everything in a `<g>` had no style. What
 got its color there from a stylesheet, or from `var()`, was black.
 
-Ask layout for the styles of those elements when the copy is made.
+Ask layout for the styles of those elements when the copy is made. Leave out of it what
+the rasterizer cannot read, as it stops there: `style="--delay: 1"` was enough to lose
+all the rest. And leave out the opacity of what is animated, which often begins at 0,
+as nothing moves in that picture.
 ---
  components/layout/layout_impl.rs           | 46 +++++++++++++++++++++-
- components/script/dom/svg/svgsvgelement.rs | 20 ++++++++--
+ components/script/dom/svg/svgsvgelement.rs | 39 ++++++++++++------
  components/shared/layout/lib.rs            |  8 ++++
- 3 files changed, 69 insertions(+), 5 deletions(-)
+ 3 files changed, 80 insertions(+), 13 deletions(-)
 
 diff --git a/components/layout/layout_impl.rs b/components/layout/layout_impl.rs
 index f841085fe..ff401a9e7 100644
@@ -87,7 +90,7 @@ index f841085fe..ff401a9e7 100644
          with_layout_state(|| {
              let node = unsafe { ServoLayoutNode::new(&node) };
 diff --git a/components/script/dom/svg/svgsvgelement.rs b/components/script/dom/svg/svgsvgelement.rs
-index 82396c4af..039d38f43 100644
+index 82396c4af..21905134f 100644
 --- a/components/script/dom/svg/svgsvgelement.rs
 +++ b/components/script/dom/svg/svgsvgelement.rs
 @@ -159,6 +159,17 @@ impl SVGSVGElement {
@@ -108,7 +111,7 @@ index 82396c4af..039d38f43 100644
          let original_nodes: Vec<DomRoot<Node>> = self
              .upcast::<Node>()
              .traverse_preorder(ShadowIncluding::No)
-@@ -172,12 +183,15 @@ impl SVGSVGElement {
+@@ -172,19 +183,24 @@ impl SVGSVGElement {
              let Some(cloned_element) = cloned_node.downcast::<Element>() else {
                  continue;
              };
@@ -125,8 +128,40 @@ index 82396c4af..039d38f43 100644
 -                continue;
 -            };
  
-             // Layout applies the opacity of the root to the picture that is made of it.
-             let is_root = std::ptr::eq(&**original_node, self.upcast::<Node>());
+-            // Layout applies the opacity of the root to the picture that is made of it.
+-            let is_root = std::ptr::eq(&**original_node, self.upcast::<Node>());
++            // Layout applies the opacity of the root to the picture that is made of it. And nothing
++            // moves in that: what is going to fade in has to be there.
++            let skip_opacity = std::ptr::eq(&**original_node, self.upcast::<Node>()) ||
++                style.get_ui().specifies_animations();
+ 
+             let mut declarations = String::new();
+             for &(name, longhand) in SYNTHESIZED_PROPERTIES {
+-                if is_root && name == "opacity" {
++                if skip_opacity && name == "opacity" {
+                     continue;
+                 }
+                 let value =
+@@ -223,13 +239,14 @@ impl SVGSVGElement {
+                 continue;
+             }
+ 
+-            let mut style_attr = cloned_element
++            // The rasterizer stops at the first declaration that it cannot read, like `--x: 1`.
++            let mut style_attr: String = cloned_element
+                 .get_string_attribute(&local_name!("style"))
+                 .str()
+-                .to_owned();
+-            if !style_attr.is_empty() && !style_attr.ends_with(';') {
+-                style_attr.push(';');
+-            }
++                .split(';')
++                .filter(|declaration| !declaration.trim().is_empty() && !declaration.contains("--"))
++                .flat_map(|declaration| [declaration, ";"])
++                .collect();
+             style_attr.push_str(&declarations);
+             cloned_element.set_attribute(cx, &local_name!("style"), AttrValue::String(style_attr));
+         }
 diff --git a/components/shared/layout/lib.rs b/components/shared/layout/lib.rs
 index 324d05e9d..336a342db 100644
 --- a/components/shared/layout/lib.rs
