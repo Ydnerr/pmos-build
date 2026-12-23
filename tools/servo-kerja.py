@@ -70,42 +70,16 @@ for a in alamat:
         if t: jari("down", t[0][1] + t[0][3] / 2, t[0][2] + t[0][4] / 2); time.sleep(0.05); jari("up", t[0][1] + t[0][3] / 2, t[0][2] + t[0][4] / 2); time.sleep(2)
     jari("down", 180, 300); jari("up", 180, 300); time.sleep(5); print(js(KINI))
     k = kerja(); time.sleep(10); beda(k, kerja(), 10, "film jalan, per detik"); print(js(KINI)); print("   tertahan", js("JSON.stringify(__g.splice(0))"), "\n   panggilan", js("(() => { const j = JSON.stringify(__t); __t = {}; return j })()"))
-    import bisect, collections, gzip
-    utas = max((sum(map(int, open(f"/proc/{p.pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[11:13])), t) for t in os.listdir(f"/proc/{p.pid}/task") if open(f"/proc/{p.pid}/task/{t}/comm").read().startswith("Script"))[1]
-    awal = next(int(b.split("-")[0], 16) for b in open(f"/proc/{p.pid}/maps") if "/cheip-servo" in b)
-    g = subprocess.Popen(["perf", "record", "-k", "CLOCK_MONOTONIC", "--call-graph", "fp", "-e", "cycles/period=3000000/", "-e", "sched:sched_switch", "-t", utas, "-o", "/tmp/perf.data", "--", "sleep", "25"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    time.sleep(1); lepas = []
-    for i in range(6):
+    js("""(() => { window.__r = []; const c = () => document.querySelector('#carousel-items'); let t0 = 0, hidup = 0;
+      const cat = n => { if (t0) __r[__r.length - 1].push(Math.round(performance.now() - t0) + n) };
+      addEventListener('touchstart', () => { t0 = 0 }, true);
+      addEventListener('touchend', () => { t0 = performance.now(); __r.push([]); const f = () => { if (!t0 || performance.now() - t0 > 2500) return; cat(':' + Math.round(c()?.getBoundingClientRect().top ?? 0)); requestAnimationFrame(f) }; requestAnimationFrame(f) }, true);
+      for (const e of ['transitionstart', 'transitionend', 'transitioncancel', 'loadstart', 'playing', 'pause']) addEventListener(e, x => { if (x.target === c() || e[0] != 't') cat('=' + e) }, true); return 'ok' })()""")
+    for i in range(8):
         y = 470; jari("down", 180, y)
         for _ in range(10): time.sleep(1 / 60); y -= 30; jari("move", 180, y)
-        jari("up", 180, y); lepas.append(time.monotonic()); time.sleep(3)
-    print(g.communicate()[1].decode()[-160:])
-    peta = [b.rstrip("\n").split(" ", 2) for b in gzip.open("/w/servo-hasil/simbol.gz", "rt") if b[0] == "0"]; alamat_ = [int(x[0], 16) for x in peta]
-
-    def bersih(n):
-        n = re.sub(r"::h[0-9a-f]{16}$|\\.llvm\\.\\d+", "", n)
-        while k := re.search(r"<([^<>]*)>", n): n = n[:k.start()] + (k[1].split(" as ")[0] if k.start() == 0 or n[k.start() - 1] in " (<&" else "") + n[k.end():]
-        return n
-    contoh, tumpuk, w = [], [], 0
-    for b in subprocess.run(["perf", "script", "--no-inline", "-i", "/tmp/perf.data", "-F", "time,event,ip,sym,dso"], capture_output=True, text=True, errors="replace").stdout.split("\n"):
-        if m := re.match(r"\s*([\d.]+):.*?(sched_switch|cycles)", b): w = float(m[1]); tumpuk = [m[2]]; contoh.append((w, tumpuk)); continue
-        if m := re.match(r"\s*([0-9a-f]+) (.*) \((.*)\)$", b): tumpuk.append(bersih(peta[bisect.bisect_right(alamat_, int(m[1], 16) - awal) - 1][2]) if "cheip-servo" in m[3] else "JIT" if "executable-memory" in m[3] or "JIT" in m[3] else m[2])
-    TUGAS = r"run_once$|fire_timer$|handle_pending_input_events|update_the_rendering|microtask_checkpoint|handle_\w+_msg|handle_\w+message|HTMLMediaElement::\w+|reflow$|HandleEvent_|run_jobs|perform_a_\w+|update_intersection|serialize_and_cache|Garbage|gc::GCRuntime::\w+|evaluate|Document::\w+"
-    for n, t in enumerate(lepas):
-        d = [((w - t) * 1000, tm) for w, tm in contoh if -5 < (w - t) * 1000 < 330]
-        print(f"== geser {n}: {sum(1 for w, tm in d if tm[0] == 'cycles')} ms kerja")
-        if n not in (1, 2, 4): continue
-        for (w, tm), (w2, _) in zip(d, d[1:]):
-            if tm[0] != "sched_switch" or w2 - w < 4: continue
-            f = [re.sub(r"^.*?(\\w+::\\w+(::run_once)?)$", r"\\1", x) for x in tm[1:] if not re.match(r"schedule|__schedule|futex|do_futex|__arm64|invoke_sys|el0|do_el0|syscall|__futex|std::|start$|__clone|perf_", x)]
-            f = list(dict.fromkeys(f)); print(f"   {w:5.0f}-{w2:<5.0f} menunggu {w2 - w:4.0f} ms: " + " < ".join(f[:14]) + (" ... " + " < ".join(f[-6:]) if len(f) > 20 else ""))
-        lama = []
-        for w, tm in d:
-            if tm[0] != "cycles": continue
-            akar = [re.sub(r"^.*?(\\w+::\\w+(::run_once)?)$", r"\\1", x) for x in reversed(tm[1:]) if re.search(TUGAS, x)]; k = " > ".join(dict.fromkeys(akar[:6]))
-            if lama and lama[-1][2] == k: lama[-1][1] = w; lama[-1][3] += 1
-            else: lama.append([w, w, k, 1])
-        for a_, b_, k, x in lama:
-            if x > 1: print(f"   {a_:5.0f}-{b_:<5.0f} kerja {x:3} ms: {k[:210]}")
+        jari("up", 180, y); time.sleep(3.2)
+        r = json.loads(js("JSON.stringify(__r.splice(0))") or "[]")
+        for x in r: print("  garis waktu:", " ".join(x)[:1500], flush=True)
     tanya({"shot": f"{foto}/kerja.png"}, "shot")
 os.killpg(p.pid, signal.SIGKILL)
