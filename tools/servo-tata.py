@@ -57,7 +57,7 @@ def chrome(nama, url):
     cdp("Page.enable"); cdp("Page.navigate", url=url); time.sleep(12)
     cdp("DOM.enable"); cdp("CSS.enable"); akar = cdp("DOM.getDocument")["root"]["nodeId"]
     print("-- svg\n" + str(cdp("Runtime.evaluate", expression="[...document.querySelectorAll('svg')].filter(s => /Svg__/.test(s.getAttribute('class'))).slice(0, 2).map(s => s.outerHTML.slice(0, 3500)).join('\\n\\n')")["result"]["value"]))
-    for q in ("[class*=Svg__] > *", "[class*=Svg__] *", "[class*=Product__media__]", "[class*=Content__TWy]", "[class*=Product__njO]", "[class*=ProductUI__DOC]", "[class*=ProductUI__surface]", "[class*=FeatureGridVisual__content]", "[class*=FeatureGridVisual__image]", "[class*=RepositoryName__]", "[class*=DataMarquee__event]"):
+    for q in ():
         for i in cdp("DOM.querySelectorAll", nodeId=akar, selector=q)["nodeIds"][:9 if "Svg" in q else 1]:
             m = cdp("CSS.getMatchedStylesForNode", nodeId=i); a = cdp("DOM.describeNode", nodeId=i)["node"]
             print(f"-- aturan {q}: {a['localName']} {a.get('attributes')}")
