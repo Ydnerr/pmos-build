@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:41:19 +0700
+Subject: [PATCH] layout: Find resized query containers through the elements
+
+The nodes in the tags of fragments are JavaScript objects, not nodes. Walk the
+elements, which are what has to be styled again anyway.
+
+(To be folded into "Style what is inside of a query container with its size".)
+---
+ components/layout/layout_impl.rs | 102 ++++++++++++++++---------------
+ components/shared/layout/lib.rs  |   2 +-
+ 2 files changed, 54 insertions(+), 50 deletions(-)
+
+diff --git a/components/layout/layout_impl.rs b/components/layout/layout_impl.rs
+index fc58818dd..f841085fe 100644
+--- a/components/layout/layout_impl.rs
++++ b/components/layout/layout_impl.rs
+@@ -1179,13 +1179,12 @@ impl LayoutThread {
+                 break;
+             };
+             if !reflow_phases_run.contains(ReflowPhasesRun::RanLayout) ||
+-                !self.note_resized_containers()
++                !CONTAINERS_ARE_USED.load(Ordering::Relaxed) ||
++                !Self::note_resized_containers(root_element.as_node())
+             {
+                 break;
+             }
+-            restyle.dirty_root = Some(TrustedNodeAddress(
+-                root_element.as_node().opaque().0 as *const _,
+-            ));
++            restyle.dirty_root = None;
+             restyle.stylesheets_changed = false;
+             let (phases_run, sizes, _) = self.restyle_and_build_trees(
+                 &mut reflow_request,
+@@ -1254,53 +1253,56 @@ impl LayoutThread {
+         })
+     }
+ 
+-    /// Mark what is inside of query containers that have another size than it was styled with.
+-    /// Returns whether there are any.
+-    fn note_resized_containers(&self) -> bool {
+-        let fragment_tree = self.fragment_tree.borrow();
+-        let Some(fragment_tree) = fragment_tree
+-            .as_ref()
+-            .filter(|_| CONTAINERS_ARE_USED.load(Ordering::Relaxed))
+-        else {
++    /// What is inside of a query container has to be styled again when the container has another
++    /// size than it was styled with. Marks that below `node` and returns whether there is any.
++    fn note_resized_containers(node: ServoLayoutNode<'_>) -> bool {
++        let Some(element) = node.as_element() else {
++            return false;
++        };
++        let container = element.style_data().and_then(|style_data| {
++            let element_data = style_data.element_data.borrow();
++            let style = element_data.styles.get_primary()?;
++            (!style.get_box().display.is_none())
++                .then(|| (*style.get_container_type(), style.writing_mode))
++        });
++        let Some((container_type, writing_mode)) = container else {
+             return false;
+         };
+ 
++        let element = unsafe { element.dangerous_style_element() };
+         let mut any_resized = false;
+-        fragment_tree.find(|fragment, _, _| {
+-            let fragment = fragment.retrieve_box_fragment()?;
+-            let container_type = *fragment.style().get_container_type();
+-            if !container_type.is_size_container_type() {
+-                return None::<()>;
+-            }
+-            let mut size = fragment.content_rect().size;
+-            if !container_type.contains(ContainerType::SIZE) &&
+-                fragment.style().writing_mode.is_horizontal()
+-            {
+-                size.height = Au(0);
+-            }
+-
+-            let tag = fragment.base.tag?;
+-            let node = unsafe { ServoLayoutNode::new(&TrustedNodeAddress(tag.node.0 as *const _)) };
+-            if !tag.pseudo_element_chain.is_empty() ||
+-                node.inner_layout_data_mut()?.container_size.replace(size) == Some(size)
+-            {
+-                return None;
+-            }
++        for child in node.flat_tree_children() {
++            any_resized |= Self::note_resized_containers(child);
++        }
++        if any_resized {
++            unsafe { element.set_dirty_descendants() };
++        }
++        if !container_type.is_size_container_type() {
++            return any_resized;
++        }
+ 
+-            let container = unsafe { node.as_element()?.dangerous_style_element() };
+-            container
+-                .mutate_data()?
+-                .hint
+-                .insert(RestyleHint::restyle_subtree());
+-            let mut parent = container.traversal_parent();
+-            while let Some(element) = parent {
+-                unsafe { element.set_dirty_descendants() };
+-                parent = element.traversal_parent();
+-            }
+-            any_resized = true;
+-            None
+-        });
+-        any_resized
++        let mut size = node
++            .with_fragments(|fragments| {
++                let fragment = fragments.first()?.retrieve_box_fragment()?;
++                Some(fragment.content_rect().size)
++            })
++            .flatten();
++        if !container_type.contains(ContainerType::SIZE) &&
++            writing_mode.is_horizontal() &&
++            let Some(size) = &mut size
++        {
++            size.height = Au(0);
++        }
++        let Some(mut layout_data) = node.inner_layout_data_mut() else {
++            return any_resized;
++        };
++        if std::mem::replace(&mut layout_data.container_size, size) == size {
++            return any_resized;
++        }
++        if let Some(mut element_data) = element.mutate_data() {
++            element_data.hint.insert(RestyleHint::restyle_subtree());
++        }
++        true
+     }
+ 
+     #[servo_tracing::instrument(skip_all)]
+@@ -1473,9 +1475,11 @@ impl LayoutThread {
+             let _span = profile_traits::trace_span!("Styling").entered();
+ 
+             let original_dirty_root = unsafe {
+-                ServoLayoutNode::new(&restyle.dirty_root.unwrap())
+-                    .as_element()
+-                    .unwrap()
++                restyle
++                    .dirty_root
++                    .map_or(root_element, |dirty_root| {
++                        ServoLayoutNode::new(&dirty_root).as_element().unwrap()
++                    })
+                     .dangerous_style_element()
+             };
+ 
+diff --git a/components/shared/layout/lib.rs b/components/shared/layout/lib.rs
+index 52299db02..324d05e9d 100644
+--- a/components/shared/layout/lib.rs
++++ b/components/shared/layout/lib.rs
+@@ -735,7 +735,7 @@ pub struct ReflowStatistics {
+ pub struct ReflowRequestRestyle {
+     /// Whether or not (and for what reasons) restyle needs to happen.
+     pub reason: RestyleReason,
+-    /// The dirty root from which to restyle.
++    /// The dirty root from which to restyle, or `None` for the root element.
+     pub dirty_root: Option<TrustedNodeAddress>,
+     /// Whether the document's stylesheets have changed since the last script reflow.
+     pub stylesheets_changed: bool,
