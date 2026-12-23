@@ -1,2 +1,2 @@
-# mode: tata
-github-depan=https://github.com/
+# mode: lama
+shorts=https://m.youtube.com/shorts/
