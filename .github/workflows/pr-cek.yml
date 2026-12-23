@@ -56,6 +56,12 @@ jobs:
           cargo build --no-default-features --features screens --bin cheip-screens 2>&1 | tail -n 3
           CHEIP_CHROME=1 target/debug/cheip-screens ../tegak > /dev/null
           CHEIP_CHROME=1 CHEIP_W=1280 CHEIP_H=720 target/debug/cheip-screens ../miring > /dev/null
+          # gambar khusus sebuah perubahan (CHEIP_ONLY), kalau branch-nya punya
+          for f in playing; do
+            grep -q "\"$f\"" src/bin/screens.rs || continue
+            CHEIP_ONLY=$f target/debug/cheip-screens ../tegak > /dev/null
+            CHEIP_ONLY=$f CHEIP_W=1280 CHEIP_H=720 target/debug/cheip-screens ../miring > /dev/null
+          done
           ls ../tegak ../miring
       - uses: actions/upload-artifact@v4
         with:
