@@ -621,10 +621,10 @@ index a4116aa..5555b5c 100644
      pub fn apply(&self, point: Point<Pixels>) -> Point<Pixels> {
          let input = [point.x.0, point.y.0];
 diff --git a/vendor/gpui-pre/src/window.rs b/vendor/gpui-pre/src/window.rs
-index abc92de..66d469d 100644
+index abc92de..5bd192b 100644
 --- a/vendor/gpui-pre/src/window.rs
 +++ b/vendor/gpui-pre/src/window.rs
-@@ -4800,6 +4800,32 @@ impl Window {
+@@ -4800,6 +4800,33 @@ impl Window {
          result
      }
  
@@ -637,10 +637,11 @@ index abc92de..66d469d 100644
 +        f: impl FnOnce(&mut Self) -> R,
 +    ) -> R {
 +        let mut mask = self.content_mask();
++        let drawn_at = *offset.borrow();
 +        let scrolled = crate::scene::Scrolled {
 +            view: self.current_view(),
-+            drawn_at: *offset.borrow(),
 +            offset,
++            drawn_at,
 +            shown: self.cover_bounds(mask.bounds),
 +            scale: self.scale_factor(),
 +        };
@@ -657,7 +658,7 @@ index abc92de..66d469d 100644
      /// Paint the drop (non-inset) shadows from `shadows` into the scene at the current
      /// z-index. Inset shadows are skipped; paint those with [`Self::paint_inset_shadows`]
      /// after the element's background so they layer on top of the fill.
-@@ -6211,6 +6237,13 @@ impl Window {
+@@ -6211,6 +6238,13 @@ impl Window {
      }
  
      fn dispatch_mouse_event(&mut self, event: &dyn Any, cx: &mut App) {
