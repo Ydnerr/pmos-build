@@ -3,7 +3,7 @@
 maintainer="Ydnerr <161765315+Ydnerr@users.noreply.github.com>"
 pkgname=ytm-rs
 _commit=64013465633b47a5571377937e301a7be4128304
-pkgver=0.5.0_git20261222
+pkgver=0.5.0_git20261225
 pkgrel=0
 pkgdesc="Aeri, a native YouTube Music client, with a layout for phones"
 url="https://github.com/grapedjuice/ytm-rs"
@@ -11,9 +11,11 @@ arch="aarch64"
 license="GPL-3.0-only"
 # Opened while it runs, so abuild can't see them: Mesa, Wayland's libraries, and
 # what gets a song from YouTube. Without GStreamer's good plugins signing in
-# stops at Google's captcha
+# stops at Google's captcha. Noto CJK: Cheip OS has no font with Japanese,
+# Chinese and Korean letters
 depends="
 	ca-certificates
+	font-noto-cjk
 	glib-networking
 	gst-plugins-good
 	libxkbcommon
@@ -39,6 +41,9 @@ source="
 	$pkgname.sh
 	0001-phone-layout.patch
 	0002-musl.patch
+	0003-cjk-font.patch
+	0004-sound-card.patch
+	0005-home.patch
 	"
 builddir="$srcdir/$pkgname-$_commit"
 

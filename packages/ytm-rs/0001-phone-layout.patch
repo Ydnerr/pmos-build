@@ -30,6 +30,8 @@ On any phone's shell:
   song's bars, the words of the lyrics) is drawn 10 to 20 times a second
   instead of 30 to 60. Each frame lays the whole page out again, and the
   phone got warm of it;
+- the app's own volume, 80% at first, stays at its top: the phone's
+  buttons say how loud it plays;
 - the phone's Back. The shell sends Alt+Left all at one stroke, and the
   check here is for an Alt that's still held when the frame looks, so
   nothing came of it. It goes a step at a time: the box being typed in, an
@@ -66,7 +68,7 @@ index b63007638935a1ef4ad7d28287f8ac9b8ab39a17..a5050f9895f9820dbcc32e07fff928cc
  player-no-related = Tidak ada yang terkait untuk lagu ini
  player-related-load-failed = Tidak dapat memuat musik terkait
 diff --git a/src/main.rs b/src/main.rs
-index 4ffbbf8bc2c2fcbf1b88c977e4f7705f2dfba90f..9a5e3bfe52647cfae0352acfb8f2141f1116d210 100644
+index 4ffbbf8bc2c2fcbf1b88c977e4f7705f2dfba90f..c95f95b5f240bd4a91b6df6303b786a46e55eedf 100644
 --- a/src/main.rs
 +++ b/src/main.rs
 @@ -60,6 +60,7 @@ mod notify;
@@ -103,6 +105,16 @@ index 4ffbbf8bc2c2fcbf1b88c977e4f7705f2dfba90f..9a5e3bfe52647cfae0352acfb8f2141f
          // Settings live with the rest of the data: beside the portable exe, or a
          // YTM_DATA_DIR profile (e.g. a clean signed-out one for screenshots).
          persistence_path: Some(data_dir().join("app.ron")),
+@@ -277,6 +279,9 @@ fn main() -> eframe::Result {
+             let log_setting = cc.storage.and_then(|s| s.get_string("log_volume"));
+             let log_volume = log_setting.as_deref().is_none_or(|v| v == "1");
+             let volume = if log_setting.is_none() { volume.cbrt() } else { volume };
++            // A phone's buttons say how loud it plays, for this app as for any other. What the
++            // app took off by itself only meant that the phone had to be turned up for it.
++            let volume = if phone::on() { 1.0 } else { volume };
+             // Dev hook: YTM_MUTE starts silent and never persists the volume.
+             let volume = if std::env::var_os("YTM_MUTE").is_some() { 0.0 } else { volume };
+ 
 diff --git a/src/phone.rs b/src/phone.rs
 new file mode 100644
 index 0000000000000000000000000000000000000000..6a0275ee08c546e7e3cc7a0565d75d0a2447331b

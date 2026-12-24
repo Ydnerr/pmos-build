@@ -1,0 +1,18 @@
+Japanese, Chinese and Korean titles are readable on Alpine too
+
+Its Noto CJK font lies in a folder the list of fonts didn't have, so the
+letters were empty boxes.
+
+
+diff --git a/src/theme.rs b/src/theme.rs
+index a60632b..afbd642 100644
+--- a/src/theme.rs
++++ b/src/theme.rs
+@@ -1592,6 +1592,7 @@ const CANDIDATES: &[(&str, u32)] = &[
+     ("/usr/share/fonts/noto/NotoSans-Regular.ttf", 0),
+     ("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", 0),
+     ("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", 0),
++    ("/usr/share/fonts/noto/NotoSansCJK-Regular.ttc", 0),
+     ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 0),
+     ("/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", 0),
+     ("/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf", 0),

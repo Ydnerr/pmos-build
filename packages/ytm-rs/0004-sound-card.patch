@@ -1,0 +1,60 @@
+The sound card is free half a second after a pause on a phone
+
+Without a sound server it is for one app at a time, and Aeri kept it for 30
+seconds: a video started meanwhile stayed silent. And starting a song while
+another app is about to let go of the card says nothing of a missing device:
+it is opened a second later.
+
+
+diff --git a/src/audio.rs b/src/audio.rs
+index d0bcb71..2fbe978 100644
+--- a/src/audio.rs
++++ b/src/audio.rs
+@@ -2059,6 +2059,9 @@ const DEVICE_CHECK: Duration = Duration::from_secs(1);
+ /// How long nothing plays before the output device is let go. An open stream counts as
+ /// audio playing to the OS (on Windows it keeps the computer from sleeping), even paused.
+ const IDLE_CLOSE: Duration = Duration::from_secs(30);
++/// The same on a phone without a sound server, whose sound card is for one app at a time:
++/// the app that paused this one waits for it.
++const IDLE_CLOSE_PHONE: Duration = Duration::from_millis(500);
+ 
+ pub fn spawn(volume: f32, log_volume: bool, device: Destination, events: Sender<AudioEvent>, wake: impl Fn() + Send + 'static) -> AudioHandle {
+     let (tx, rx) = unbounded();
+@@ -2167,7 +2170,8 @@ fn run(
+     // Dev hook: YTM_DEVICE_LOST=<secs> acts as if the output device disconnected that
+     // long into the first song (the error callback firing for a device that's gone).
+     let mut dev_lost = std::env::var("YTM_DEVICE_LOST").ok().and_then(|v| v.parse::<f32>().ok()).map(Duration::from_secs_f32);
+-    // Since when nothing has played, to let go of the device after `IDLE_CLOSE`.
++    let idle_close = if crate::phone::on() { IDLE_CLOSE_PHONE } else { IDLE_CLOSE };
++    // Since when nothing has played, to let go of the device after `idle_close`.
+     let mut idle_since: Option<Instant> = Some(Instant::now());
+     // When a pause fading out really pauses the players.
+     let mut pause_at: Option<Instant> = None;
+@@ -2197,7 +2201,7 @@ fn run(
+             _ if sleep_rise.is_some() => Duration::from_millis(10),
+             _ if preview.is_some() || !leaving.is_empty() => Duration::from_millis(50),
+             None => Duration::from_millis(100),
+-            Some(since) if output.is_open() => IDLE_CLOSE.saturating_sub(since.elapsed()).max(Duration::from_millis(10)),
++            Some(since) if output.is_open() => idle_close.saturating_sub(since.elapsed()).max(Duration::from_millis(10)),
+             Some(_) => Duration::from_secs(3600),
+         };
+         let timeout = improve_in.map_or(timeout, |t| timeout.min(t));
+@@ -2223,7 +2227,8 @@ fn run(
+                 if !output.is_open() {
+                     output.remote_retry = true;
+                 }
+-                if (!output.is_open() || output.default_changed()) && !output.open(tx.clone(), &status) {
++                // On a phone it's another app's that's about to let go of it: tried again below.
++                if (!output.is_open() || output.default_changed()) && !output.open(tx.clone(), &status) && !crate::phone::on() {
+                     let _ = events.send(AudioEvent::Error(crate::tr!("audio-no-device").to_owned()));
+                     wake();
+                 }
+@@ -2936,7 +2941,7 @@ fn run(
+         // Let go of the device once nothing has played for a while; playing opens it again.
+         if ((current != 0 || !fading.is_empty()) && !player.is_paused()) || preview.is_some() || !leaving.is_empty() {
+             idle_since = None;
+-        } else if idle_since.get_or_insert_with(Instant::now).elapsed() >= IDLE_CLOSE && output.is_open() {
++        } else if idle_since.get_or_insert_with(Instant::now).elapsed() >= idle_close && output.is_open() {
+             log::info!("audio: nothing playing, letting go of the output device");
+             output.close();
+             output.device = None;
