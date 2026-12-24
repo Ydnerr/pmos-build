@@ -1329,6 +1329,7 @@ jobs:
           	echo "== cheip cw2015 =="; grep -n -A2 'power_supply_am_i_supplied(cw_bat->rk_bat)' "$F"; grep -n 'cheip_charger_online' "$F"
           }
 
+          patch -p1 --no-backup-if-mismatch < "$(dirname "$0")/cheip-suara.patch"
           # nocw: gauge di-link ke charger lewat DTB (power-supplies), fallback kernel tidak dipakai
           [ "${2:-}" = nocw ] && echo "cheip cw2015: dilewati (link DTB)" || cw2015_charger
           case "$MODE" in
@@ -1338,6 +1339,8 @@ jobs:
           	*) echo "cheip-wcn36xx: mode tidak dikenal: $MODE"; exit 1 ;;
           esac
           SHEOF
+          # suara jalan lagi habis berhenti: tiga commit Linux 7.4 yang nggak pernah masuk 7.1
+          gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/patches/linux/0002-ASoC-qcom-q6asm-dai-start-over-at-each-prepare.patch?ref=$GITHUB_SHA" > "$KDIR/cheip-suara.patch"
 
           KMODE="$IN_WCN_PATCH"
           # cw2015_link_charger=true: gauge di-link lewat DTB, patch kernel cw2015 tidak dipasang
@@ -1379,7 +1382,7 @@ jobs:
 
           # Cache kernel jadi (release kernel-bin): kunci = resep kernel (APKBUILD setelah dipatch,
           # skrip patch, config). Sama persis -> pakai apk dari release, build ~50 menit dilewati.
-          KKEY=k$(cat "$KAPK" "$KDIR/cheip-wcn36xx.sh" ${KCFG:+"$KCFG"} | sha256sum | cut -c1-16)
+          KKEY=k$(cat "$KAPK" "$KDIR/cheip-wcn36xx.sh" "$KDIR/cheip-suara.patch" ${KCFG:+"$KCFG"} | sha256sum | cut -c1-16)
           echo "KKEY=$KKEY" >> "$GITHUB_ENV"
           echo "kunci resep kernel: $KKEY"
           if [ "$IN_KCACHE" = "true" ]; then
