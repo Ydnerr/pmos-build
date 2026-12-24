@@ -1,0 +1,54 @@
+The sound card is let go of in a pause, and asked for again when it is taken
+
+On a phone without a sound server it is for one app at a time. While a music
+app had it a video stayed silent for good, and a paused video kept it from the
+music app. The shell pauses the app that played before.
+
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 3216f73..eedd852 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -632,8 +632,20 @@ impl Mpv {
+                 // throw the sound away for good, and the picture runs after it: silent, at 2x
+                 (f.request_log_messages)(ev_handle.0, c"warn".as_ptr());
+                 let mut opened = std::time::Instant::now();
++                // And it is for one app at a time: a second into a pause mpv lets go of it, and
++                // while another app has it, it asks again each second
++                let mut card: Option<(std::time::Instant, &CStr, &CStr)> = None;
++                let mut let_go = false;
++                let set = |name: &CStr, value: &CStr| {
++                    let mut value = value.as_ptr();
++                    (f.set_property_async)(ev_handle.0, 0, name.as_ptr(), MPV_FORMAT_STRING, (&raw mut value).cast());
++                };
+                 loop {
+-                    let e = (f.wait_event)(ev_handle.0, -1.0);
++                    let e = (f.wait_event)(ev_handle.0, if card.is_some() { 0.1 } else { -1.0 });
++                    if let Some((_, name, value)) = card.take_if(|(since, ..)| since.elapsed().as_secs() > 0) {
++                        set(name, value);
++                        let_go = value == c"null";
++                    }
+                     if e.is_null() {
+                         continue;
+                     }
+@@ -650,6 +662,8 @@ impl Mpv {
+                                 opened = std::time::Instant::now();
+                                 let mut reload = [c"ao-reload".as_ptr(), std::ptr::null()];
+                                 (f.command_async)(ev_handle.0, 0, reload.as_mut_ptr());
++                            } else if text.to_bytes().starts_with(b"Could not open/initialize audio device") {
++                                card = Some((std::time::Instant::now(), c"aid", c"auto"));
+                             }
+                         }
+                         EV_FILE_LOADED => ev_cb(MpvEvent::FileLoaded),
+@@ -685,6 +699,12 @@ impl Mpv {
+                                 if name == "core-idle" {
+                                     set_playback_awake(matches!(val.as_ref(), Some(PropValue::Flag(false))));
+                                 }
++                                if let ("pause", Some(PropValue::Flag(paused))) = (name, &val) {
++                                    card = paused.then(|| (std::time::Instant::now(), c"ao", c"null"));
++                                    if !paused && std::mem::take(&mut let_go) {
++                                        set(c"ao", c"");
++                                    }
++                                }
+                                 if let Some(v) = val {
+                                     ev_cb(MpvEvent::Prop(name, v));
+                                 }

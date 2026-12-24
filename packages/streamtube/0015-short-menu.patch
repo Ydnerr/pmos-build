@@ -1,0 +1,103 @@
+On a phone the menu of a video is as short as in YouTube's app
+
+Twelve lines filled the whole screen. What is left is what a finger has a use
+for: no tabs, no other player, no copy of the title, no browser. The sheet has
+YouTube's sizes, a handle on top, and round corners only at its two ends: on a
+GPU this old they cost more than the rest of it.
+
+diff --git a/src/player/view.rs b/src/player/view.rs
+index d6d8c2d..b7abc4d 100644
+--- a/src/player/view.rs
++++ b/src/player/view.rs
+@@ -3021,7 +3021,7 @@ impl PlayerView {
+             }));
+         if phone {
+             let tall = cx.global::<UiState>().viewport.height > px(450.);
+-            panel = panel.max_h(px(if tall { 480. } else { 310. })).bg(hsla(0., 0., 0.13, 1.));
++            panel = panel.max_h(px(if tall { 480. } else { 310. }));
+             // the other way round: quality, speed and captions first
+             if tall && matches!(menu, Menu::Main) {
+                 panel = panel.flex().flex_col_reverse();
+@@ -3618,7 +3618,7 @@ impl PlayerView {
+             }
+         }
+         if phone {
+-            return crate::ui::widgets::bottom_sheet(panel.relative().right_0().bottom_0(), cx);
++            return crate::ui::widgets::bottom_sheet(panel.relative().right_0().bottom_0(), hsla(0., 0., 0.13, 1.), cx);
+         }
+         div()
+             .id("player-menu-wrap")
+diff --git a/src/ui/app.rs b/src/ui/app.rs
+index 2ffb267..2d14684 100644
+--- a/src/ui/app.rs
++++ b/src/ui/app.rs
+@@ -5572,9 +5572,9 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+                         .gap_4()
+                         .px_4()
+                         .h_9()
+-                        .when(phone, |d| d.h_12())
+                         .cursor_pointer()
+                         .text_sm()
++                        .when(phone, |d| d.h_11().gap_3().text_size(px(15.)))
+                         .text_color(p.text)
+                         .hover(move |s| s.bg(p.hover))
+                         .child(icon(it.icon).size_5().text_color(p.text))
+@@ -5609,7 +5609,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+                     })
+                     .child(body);
+     if phone {
+-        return Some(super::widgets::bottom_sheet(menu, cx));
++        return Some(super::widgets::bottom_sheet(menu, p.surface, cx));
+     }
+     Some(deferred(anchored().position(pos).snap_to_window_with_margin(px(8.)).child(menu)).with_priority(3).into_any_element())
+ }
+diff --git a/src/ui/cards.rs b/src/ui/cards.rs
+index 459e06d..38fd412 100644
+--- a/src/ui/cards.rs
++++ b/src/ui/cards.rs
+@@ -502,7 +502,12 @@ fn menu_button(id: SharedString, menu: impl Fn() -> Vec<MenuItem> + 'static, cx:
+         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+         .on_click(move |ev, window, cx| {
+             cx.stop_propagation();
+-            open_menu(ev.position(), menu(), window, cx);
++            let mut items = menu();
++            if phone(cx) {
++                // what a finger has a use for, as in YouTube's app
++                items.retain(|i| !["app-window", "external-link", "copy", "globe"].contains(&i.icon));
++            }
++            open_menu(ev.position(), items, window, cx);
+         })
+ }
+ 
+diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
+index 5f45b41..fd5ee20 100644
+--- a/src/ui/widgets.rs
++++ b/src/ui/widgets.rs
+@@ -469,10 +469,24 @@ pub fn phone(cx: &App) -> bool {
+     v.width.min(v.height) < px(480.)
+ }
+ 
+-/// A menu at the bottom of a phone's screen, over a darker page
+-pub fn bottom_sheet(menu: impl Styled + IntoElement, cx: &App) -> AnyElement {
++/// A menu at the bottom of a phone's screen, over a darker page, as in YouTube's app
++pub fn bottom_sheet(menu: impl Styled + IntoElement, color: Hsla, cx: &App) -> AnyElement {
+     let screen = cx.global::<crate::ui::app::UiState>().viewport;
+-    let sheet = div().occlude().w(screen.width).h(screen.height).p_2().flex().flex_col().justify_end().bg(black().opacity(0.6)).child(menu.w_full());
++    // (round corners are slow on an old GPU: only the two ends have them)
++    let end = || div().flex_none().flex().justify_center().bg(color);
++    let handle = div().w_9().h_1().rounded_full().bg(pal(cx).text3);
++    let sheet = div()
++        .occlude()
++        .w(screen.width)
++        .h(screen.height)
++        .p_2()
++        .flex()
++        .flex_col()
++        .justify_end()
++        .bg(black().opacity(0.6))
++        .child(end().h_5().pt_2().rounded_t_xl().child(handle))
++        .child(menu.w_full().py_0().rounded_none().border_0().bg(color))
++        .child(end().h_3().rounded_b_xl());
+     deferred(anchored().position(point(px(0.), px(0.))).child(sheet)).with_priority(4).into_any_element()
+ }
+ 
