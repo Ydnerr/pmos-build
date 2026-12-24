@@ -10,6 +10,19 @@ permissions:
   contents: read
 
 jobs:
+  tes:
+    runs-on: ubuntu-24.04
+    env: {CARGO_INCREMENTAL: 0, CARGO_PROFILE_DEV_DEBUG: 0}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: ytta, sparse-checkout: tools}
+      - run: |
+          sh ytta/tools/gabung.sh
+          for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg mupdf-tools libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev > /dev/null && break; sleep 20; done
+      - uses: dtolnay/rust-toolchain@stable
+      - working-directory: src/shell
+        run: cargo test --no-default-features --features screens --lib > /tmp/log 2>&1 && tail -n 4 /tmp/log || { sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A14 "^error\|panicked\|^failures" | head -n 90; exit 1; }
+
   paket:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -22,14 +35,10 @@ jobs:
         with: {path: ytta, sparse-checkout: tools}
       - name: Main Cheip dan branch PR
         run: |
-          git clone -q --filter=blob:none https://github.com/cheipstudio-cmyk/cheip-os src && cd src
-          git config user.name uji && git config user.email uji@example.org
-          for b in $(cat ../ytta/tools/uji-pr.txt); do
-            git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD && echo "OK $b"
-          done
+          sh ytta/tools/gabung.sh && cd src
           VER="$(tr -d ' \n' < RELEASE)"; echo "VER=$VER" >> "$GITHUB_ENV"
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
-          sed -i "s/^pkgver=.*/pkgver=$VER/; s/^pkgrel=.*/pkgrel=90/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
+          sed -i "s/^pkgver=.*/pkgver=$VER/; s/^pkgrel=.*/pkgrel=91/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
       - run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
         working-directory: src
       - uses: dtolnay/rust-toolchain@stable
