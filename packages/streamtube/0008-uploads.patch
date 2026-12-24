@@ -5,10 +5,10 @@ the instances of a frame and each frame of a video now go to a texture that is
 not in use.
 
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
-index d6c7c32..35299bd 100644
+index d6c7c32..b17295b 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
-@@ -159,13 +159,19 @@ impl AtlasBackend for WgpuAtlasTextures {
+@@ -159,18 +159,25 @@ impl AtlasBackend for WgpuAtlasTextures {
      }
  }
  
@@ -29,7 +29,13 @@ index d6c7c32..35299bd 100644
              let textures = &mut self.storage[texture_kind];
  
              if let Some(tile) = textures
-@@ -196,7 +202,11 @@ impl WgpuAtlasTextures {
+                 .iter_mut()
+                 .rev()
++                .filter(|texture| !texture.own)
+                 .find_map(|texture| texture.allocate(size))
+             {
+                 return Some(tile);
+@@ -196,7 +203,11 @@ impl WgpuAtlasTextures {
              height: DevicePixels(max_texture_size),
          };
  
@@ -42,7 +48,7 @@ index d6c7c32..35299bd 100644
          let format = match kind {
              AtlasTextureKind::Monochrome => wgpu::TextureFormat::R8Unorm,
              AtlasTextureKind::Subpixel | AtlasTextureKind::Polychrome => self.color_texture_format,
-@@ -230,7 +240,7 @@ impl WgpuAtlasTextures {
+@@ -230,11 +241,12 @@ impl WgpuAtlasTextures {
                  kind,
              },
              generation,
@@ -51,8 +57,22 @@ index d6c7c32..35299bd 100644
              format,
              texture,
              view,
+             live_atlas_keys: 0,
++            own,
+         };
+ 
+         if let Some(ix) = index {
+@@ -344,6 +356,8 @@ struct WgpuAtlasTexture {
+     view: wgpu::TextureView,
+     format: wgpu::TextureFormat,
+     live_atlas_keys: u32,
++    /// Of one picture: its allocator has room the texture does not have
++    own: bool,
+ }
+ 
+ impl WgpuAtlasTexture {
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 430cad4..b187a14 100644
+index d4eb429..f897460 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -194,6 +194,8 @@ struct WgpuResources {

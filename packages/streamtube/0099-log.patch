@@ -20,6 +20,18 @@ index b257260..9344554 100644
                  self.engine_generation += 1;
                  self.apply_ab_loop();
                  let generation = self.engine_generation;
+diff --git a/src/ui/pages/shorts.rs b/src/ui/pages/shorts.rs
+index 67a1857..69454e3 100644
+--- a/src/ui/pages/shorts.rs
++++ b/src/ui/pages/shorts.rs
+@@ -140,6 +140,7 @@ impl ShortsPage {
+             s.loading = false;
+             return s;
+         }
++        let start = start.or_else(|| std::env::var("STREAMTUBE_SHORT").ok());
+         let cur_playing = player(cx).read(cx).video.clone();
+         let initial_id: Option<String> = if let Some(id) = &start {
+             let item = match cur_playing {
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_context.rs b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 index 2b03c01..8d8045d 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_context.rs

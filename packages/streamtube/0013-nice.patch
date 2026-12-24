@@ -1,0 +1,36 @@
+Pages come before the video when both want the processor
+
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 26ac0cc..09229a3 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -513,9 +513,29 @@ unsafe extern "C" fn on_render_update(ctx: *mut c_void) {
+ #[derive(Clone, Copy)]
+ struct Block([u8; 64]);
+ 
++#[cfg(target_os = "linux")]
++unsafe extern "C" {
++    fn nice(by: c_int) -> c_int;
++}
++
+ impl Mpv {
+     /// Creates a player. `events` receives property changes and frame notifications.
+     pub fn new(options: &[(&str, &str)], events: impl Fn(MpvEvent) + Send + Sync + 'static) -> Result<Arc<Self>> {
++        // A decoder keeps every core of a phone busy, and a finger on the screen waited for
++        // it. All that mpv starts gives way like the thread that starts mpv
++        std::thread::scope(|scope| {
++            let start = scope.spawn(|| {
++                #[cfg(target_os = "linux")]
++                unsafe {
++                    nice(5);
++                }
++                Self::start(options, events)
++            });
++            start.join().expect("starting mpv")
++        })
++    }
++
++    fn start(options: &[(&str, &str)], events: impl Fn(MpvEvent) + Send + Sync + 'static) -> Result<Arc<Self>> {
+         let (_, f) = lib()?;
+         let events = Arc::new(events);
+         unsafe {

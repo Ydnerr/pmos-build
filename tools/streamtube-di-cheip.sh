@@ -7,10 +7,15 @@ if [ "$(id -u)" = 0 ]; then
 	apk add -q ca-certificates wayland-libs-client wayland-libs-cursor wayland-libs-egl bubblewrap dbus \
 		mesa-dri-gallium mesa-egl mesa-gles mesa-gbm libdrm font-dejavu font-roboto font-noto-emoji fontconfig gstreamer gst-plugins-base \
 		libxkbcommon xkeyboard-config eudev-libs libinput-libs
-	mkdir -p /usr/lib/ytm-rs
-	# pasang, balik, pasang lagi pakai alat yang sama seperti di HP (di sini Aeri-nya cuma pura-pura)
-	apk add -q sudo; printf '#!/bin/sh\necho Aeri\n' > /usr/bin/ytm-rs; chmod +x /usr/bin/ytm-rs
-	cd /w/hasil; for x in pasang balik; do sh streamtube-tes.sh $x; tail -n 1 /usr/bin/ytm-rs; done; sh streamtube-tes.sh pasang; cd /
+	apk add -q sudo; cd /w/hasil
+	# HP-nya sekarang: build 1-10 numpang di Aeri. Habis "pasang", Aeri dan data Stream Tube harus di tempat masing-masing
+	D=$HOME/.local/share/cheip-apps; mkdir -p /usr/lib/ytm-rs $D/linux.ytm-rs/.local/share/StreamTube
+	printf '#!/bin/sh\necho Aeri\n' > /usr/lib/ytm-rs/ytm-rs.sh; cp streamtube /usr/lib/ytm-rs/; echo "numpang" > /usr/bin/ytm-rs
+	echo '{"codec_pref": "h264"}' > $D/linux.ytm-rs/.local/share/StreamTube/settings.json
+	sh streamtube-tes.sh pasang; tail -n 1 /usr/bin/ytm-rs /usr/bin/streamtube; cat $D/linux.streamtube/.local/share/StreamTube/settings.json; ls /usr/lib/ytm-rs /usr/lib/streamtube
+	sh streamtube-tes.sh copot; A=ytm-rs sh streamtube-tes.sh pasang; cd /
+	# satu Short yang pasti ada komentarnya
+	sed -i 's/STREAMTUBE_PERF=1/& STREAMTUBE_SHORT=jNQXAC9IVRw/' /usr/bin/ytm-rs
 	adduser -D -u 10000 cheip
 	install -d -m 700 -o cheip -g cheip /run/user /run/user/10000
 	chown cheip /w/shots
@@ -19,8 +24,8 @@ fi
 export HOME=/home/cheip XDG_RUNTIME_DIR=/run/user/10000 XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1
 export MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLES_VERSION_OVERRIDE=3.0 CHEIP_APP=ytm-rs CHEIP_SHOTS=/w/shots
 # detik, lalu apa yang dilakukan (titik layar 360x612)
-export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text kucing lucu;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 tap 180 60;51 tap 338 22;53 shot 06-menu;54 tap 180 100;56 back;60 shot 07-mini;61 tap 335 370;64 shot 08-menu-kartu;65 tap 100 60;67 back;70 tap 135 586;80 shot 09-shorts;81 drag 180 450 180 150;85 shot 10-shorts-2;86 closed 0'
-(sleep 50; sh /w/hasil/streamtube-tes.sh angka > /w/shots/angka.txt 2>&1) &
+export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text kucing lucu;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 tap 180 414;54 shot 06-komentar;55 drag 180 520 180 300;58 shot 07-komentar-geser;59 back;62 shot 08-komentar-tutup;63 tap 180 60;65 tap 338 22;67 shot 09-menu;68 tap 180 100;70 back;74 shot 10-mini;75 tap 335 370;78 shot 11-menu-kartu;79 tap 100 60;81 back;84 tap 135 586;94 shot 12-shorts;95 tap 324 368;102 shot 13-shorts-komentar;103 back;105 shot 14-shorts-tutup;106 drag 180 450 180 150;110 shot 15-shorts-2;111 closed 0'
+(sleep 50; A=ytm-rs sh /w/hasil/streamtube-tes.sh angka > /w/shots/angka.txt 2>&1) &
 r=0
 timeout 200 dbus-run-session -- /w/tes/cheip-shell-test real_app --ignored --nocapture > /w/shots/cheip.log 2>&1 || r=$?
 cp $XDG_RUNTIME_DIR/cheip-app-linux.ytm-rs.log /w/shots/app.log || true

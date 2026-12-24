@@ -1,0 +1,153 @@
+A finger scrolls as far as on Android
+
+A flick of 500 points a second went on for 250 of them, the way of iOS; on
+Android it is 58. And its speed was measured by the moment the app came to a
+touch: a slow frame hands over all of its touches at once, so a small move
+became the fastest flick there is. They keep their own time now.
+
+diff --git a/vendor/gpui-pre-linux/src/linux/wayland/client.rs b/vendor/gpui-pre-linux/src/linux/wayland/client.rs
+index 34e5b16..b80ac76 100644
+--- a/vendor/gpui-pre-linux/src/linux/wayland/client.rs
++++ b/vendor/gpui-pre-linux/src/linux/wayland/client.rs
+@@ -2075,6 +2075,12 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
+ 
+         // Raw touches go to GPUI's portable recognizer (Window::dispatch_touch_event),
+         // which turns taps into clicks and pans into ScrollSource::Touch scrolls with momentum.
++        let time = match event {
++            wl_touch::Event::Down { time, .. } | wl_touch::Event::Motion { time, .. } | wl_touch::Event::Up { time, .. } => {
++                Some(frame_callback_signal_at(time))
++            }
++            _ => None,
++        };
+         let (window, input) = match event {
+             wl_touch::Event::Down {
+                 surface,
+@@ -2128,6 +2134,7 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
+                 position,
+                 predicted_position: None,
+                 force: None,
++                time,
+             }));
+         }
+     }
+diff --git a/vendor/gpui-pre-linux/src/linux/x11/client.rs b/vendor/gpui-pre-linux/src/linux/x11/client.rs
+index 5d236b8..a80b0ef 100644
+--- a/vendor/gpui-pre-linux/src/linux/x11/client.rs
++++ b/vendor/gpui-pre-linux/src/linux/x11/client.rs
+@@ -1252,6 +1252,7 @@ impl X11Client {
+                     position,
+                     predicted_position: None,
+                     force: None,
++                    time: None,
+                 }));
+             }
+             Event::XinputButtonPress(event) => {
+diff --git a/vendor/gpui-pre/src/elements/div.rs b/vendor/gpui-pre/src/elements/div.rs
+index 9b34aa2..59554cc 100644
+--- a/vendor/gpui-pre/src/elements/div.rs
++++ b/vendor/gpui-pre/src/elements/div.rs
+@@ -5000,6 +5000,7 @@ mod tests {
+                         position: touch_position,
+                         predicted_position: None,
+                         force: None,
++                        time: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -5026,6 +5027,7 @@ mod tests {
+                         position: moved_position,
+                         predicted_position: None,
+                         force: None,
++                        time: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -5047,6 +5049,7 @@ mod tests {
+                         position: moved_position,
+                         predicted_position: None,
+                         force: None,
++                        time: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -5332,6 +5335,7 @@ mod tests {
+                     position: point(px(75.), px(75.)),
+                     force: None,
+                     predicted_position: None,
++                    time: None,
+                 };
+                 window.dispatch_event(started.clone().to_platform_input(), cx);
+                 assert_eq!(*mouse_down_out_count.borrow(), 0);
+@@ -5390,6 +5394,7 @@ mod tests {
+                             position: point(px(75.), px(vertical_position)),
+                             predicted_position: None,
+                             force: None,
++                            time: None,
+                         }
+                         .to_platform_input(),
+                         cx,
+diff --git a/vendor/gpui-pre/src/gestures.rs b/vendor/gpui-pre/src/gestures.rs
+index edcafc1..30d401e 100644
+--- a/vendor/gpui-pre/src/gestures.rs
++++ b/vendor/gpui-pre/src/gestures.rs
+@@ -114,7 +114,7 @@ impl OngoingScroll {
+ 
+ /// Feel constants consumed by gesture recognizers. Provided on a best-effort
+ /// basis, depending on each platform's support, defaulting to GPUI's own
+-/// (iOS flavored) values
++/// (Android flavored) values
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ pub struct GestureTuning {
+     /// Distance a touch may travel before it stops being a potential tap and
+@@ -141,7 +141,7 @@ impl Default for GestureTuning {
+             multi_tap_interval: Duration::from_millis(400),
+             multi_tap_slop: px(16.),
+             long_press_duration: Duration::from_millis(500),
+-            scroll_physics: ScrollPhysics::ios(),
++            scroll_physics: ScrollPhysics::android(),
+             min_fling_velocity: 50.,
+         }
+     }
+@@ -636,7 +636,7 @@ impl TouchGestureRecognizer {
+         &mut self,
+         event: &TouchEvent,
+     ) -> SmallVec<[RecognizedTouchGesture; 2]> {
+-        self.handle_event_at(event, Instant::now())
++        self.handle_event_at(event, event.time.unwrap_or_else(Instant::now))
+     }
+ 
+     fn handle_event_at(
+@@ -2384,6 +2384,7 @@ mod tests {
+             position: point(px(x), px(y)),
+             predicted_position: None,
+             force: None,
++            time: None,
+         }
+     }
+ }
+diff --git a/vendor/gpui-pre/src/interactive.rs b/vendor/gpui-pre/src/interactive.rs
+index cfb1410..a196772 100644
+--- a/vendor/gpui-pre/src/interactive.rs
++++ b/vendor/gpui-pre/src/interactive.rs
+@@ -134,6 +134,9 @@ pub struct TouchEvent {
+     pub predicted_position: Option<Point<Pixels>>,
+     /// Normalized touch force in `0.0..=1.0`, if the hardware reports it.
+     pub force: Option<f32>,
++    /// When it happened, if the platform says. A slow frame hands over all of its
++    /// touches at once, and a finger measured by that clock is faster than any.
++    pub time: Option<scheduler::Instant>,
+ }
+ 
+ impl Sealed for TouchEvent {}
+diff --git a/vendor/gpui-pre/src/window.rs b/vendor/gpui-pre/src/window.rs
+index 4e2e1a7..abc92de 100644
+--- a/vendor/gpui-pre/src/window.rs
++++ b/vendor/gpui-pre/src/window.rs
+@@ -10322,6 +10322,7 @@ mod tests {
+                         position: point(px(x), px(0.)),
+                         predicted_position: None,
+                         force: None,
++                        time: None,
+                     }
+                     .to_platform_input(),
+                     cx,

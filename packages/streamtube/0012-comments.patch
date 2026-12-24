@@ -1,0 +1,585 @@
+On a phone the comments lie over the page, as in YouTube's app
+
+They unfolded in the page of a video, with all of Up Next still under them, and
+beside a Short they were a card that left a strip of it uncovered. Now they
+take all the room under the video, from the same sheet on both pages: how many
+there are and an X on top, the place to write one at the bottom. A Short gets
+small meanwhile. The X, a pull down on the title and Back close them.
+
+The page under them is not laid out, and of the comments only those within a
+screen of what is seen, so they scroll while the video plays.
+
+diff --git a/src/ui/app.rs b/src/ui/app.rs
+index 8da71bb..babd021 100644
+--- a/src/ui/app.rs
++++ b/src/ui/app.rs
+@@ -2906,6 +2906,9 @@ impl AppView {
+             exit_fullscreen(window, cx);
+             return;
+         }
++        if phone(cx) && self.close_comments(cx) {
++            return;
++        }
+         if self.search_on.take().is_some_and(|r| r == self.route) {
+             self.show_suggestions = false;
+             window.focus(&self.focus, cx);
+@@ -2915,6 +2918,14 @@ impl AppView {
+         self.back_inner(false, window, cx);
+     }
+ 
++    /// Those of a phone, which lie over the page. True: they were open
++    fn close_comments(&self, cx: &mut Context<Self>) -> bool {
++        match self.page.clone().downcast::<super::pages::watch::WatchPage>() {
++            Ok(page) => page.update(cx, |page, cx| page.open_comments(false, cx)),
++            Err(page) => page.downcast::<shorts::ShortsPage>().is_ok_and(|page| page.update(cx, |page, cx| page.close_comments(cx))),
++        }
++    }
++
+     /// `keep_playing` is set only by the explicit Miniplayer action, which must
+     /// still minimize even when automatic minimization is turned off.
+     fn back_inner(&mut self, keep_playing: bool, window: &mut Window, cx: &mut Context<Self>) {
+diff --git a/src/ui/pages/shorts.rs b/src/ui/pages/shorts.rs
+index f7a6d31..67a1857 100644
+--- a/src/ui/pages/shorts.rs
++++ b/src/ui/pages/shorts.rs
+@@ -7,8 +7,8 @@ use crate::player::controller::{Player, PlayerEvent, player};
+ use crate::store;
+ use crate::ui::app::{Route, UiState, navigate};
+ use crate::ui::*;
+-use crate::ui::pages::watch::{CommentDraft, reply_count_label, reply_parents, thread_branch};
+-use crate::ui::widgets::{Load, comment_body, has_text_selection, phone, selectable_text};
++use crate::ui::pages::watch::{CommentDraft, comment_look, reply_count_label, reply_parents, thread_branch};
++use crate::ui::widgets::{Load, comment_body, comments_sheet, has_text_selection, phone, selectable_text};
+ use gpui_kit::component::input::{Input, InputState};
+ use std::collections::{HashMap, HashSet};
+ use std::time::{Duration, Instant};
+@@ -640,7 +640,8 @@ impl ShortsPage {
+         let p = pal(cx);
+         let cid = c.id.clone();
+         let open = self.replies.contains_key(&c.id);
+-        let size = if is_reply { 24. } else { 32. };
++        let look = comment_look(cx);
++        let size = if is_reply { 24. } else { look.avatar.min(32.) };
+         let a = avatar(c.author_avatar.as_deref(), px(size), &c.author, cx).into_any_element();
+         let a = if thread || (!is_reply && open) {
+             div().flex().flex_col().items_center().flex_none().child(a).child(div().flex_1().w(px(2.)).mt_1().bg(p.border)).into_any_element()
+@@ -654,10 +655,10 @@ impl ShortsPage {
+                 .flex()
+                 .items_center()
+                 .gap_1()
+-                .text_color(p.link)
++                .text_color(look.replies)
+                 .font_weight(FontWeight::MEDIUM)
+                 .cursor_pointer()
+-                .child(icon(if open { "chevron-up" } else { "chevron-down" }).size_4().text_color(p.link))
++                .child(icon(if open { "chevron-up" } else { "chevron-down" }).size_4().text_color(look.replies))
+                 .child(reply_count_label(&c.reply_count))
+                 .on_click(cx.listener(move |t, _, _, cx| {
+                     if t.replies.remove(&cid2).is_some() {
+@@ -667,6 +668,7 @@ impl ShortsPage {
+                     }
+                 }))
+         });
++        let (beside, under) = if phone(cx) { (None, toggle) } else { (toggle, None) };
+         let el = div()
+             .flex()
+             .gap_3()
+@@ -684,8 +686,8 @@ impl ShortsPage {
+                             .items_center()
+                             .gap_2()
+                             .text_xs()
+-                            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(c.author.clone()))
+-                            .child(div().text_color(p.text2).child(c.published.clone())),
++                            .child(div().font_weight(look.weight).text_color(look.author).child(c.author.clone()))
++                            .child(div().text_color(p.text2).child(format!("{}{}", look.dot, c.published))),
+                     )
+                     .child(div().text_sm().text_color(p.text).child(comment_body(format!("sct-{}", c.id), c, cx)))
+                     .child(
+@@ -734,8 +736,9 @@ impl ShortsPage {
+                                 )
+                             })
+                             .when(c.hearted, |d| d.child(icon("heart").size_4().text_color(rgb(0xff0033))))
+-                            .children(toggle),
++                            .children(beside),
+                     )
++                    .children(under.map(|replies| div().py_1().text_sm().child(replies)))
+                     .children(self.comment_editor(Some(&c.id), cx)),
+             )
+             .into_any_element();
+@@ -778,7 +781,36 @@ impl ShortsPage {
+         div().flex().flex_col().child(el).child(col).into_any_element()
+     }
+ 
++    /// True: they were open
++    pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) -> bool {
++        cx.notify();
++        std::mem::take(&mut self.show_comments)
++    }
++
++    /// Like the watch page: where a comment is written, or what it takes to be able to
++    fn comment_bar(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
++        if let Some(editor) = self.comment_editor(None, cx) {
++            return Some(editor);
++        }
++        let bar = if let Some(params) = self.comments.as_ref()?.ready()?.create_params.clone().filter(|_| self.comment_account().is_some()) {
++            pill("sh-comment-compose", Some("message-square"), "Write a comment", cx)
++                .on_click(cx.listener(move |this, _, window, cx| this.compose_comment(None, params.clone(), window, cx)))
++        } else if self.comment_account().is_none() && crate::api::web::connected() {
++            let token = self.meta.get(&self.comments_for).and_then(|w| w.comments_token.clone())?;
++            pill("sh-comment-reload", Some("refresh-cw"), "Reload comments", cx)
++                .on_click(cx.listener(move |this, _, _, cx| this.load_comment_page(token.clone(), false, cx)))
++        } else if !crate::api::web::connected() {
++            pill("sh-comment-connect", Some("circle-user"), "Connect to post comments", cx)
++                .on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx))
++        } else {
++            return None;
++        };
++        Some(bar.into_any_element())
++    }
++
++    /// `h`: how tall they are or, on a phone, how far down they begin
+     fn render_comments(&mut self, h: Pixels, cx: &mut Context<Self>) -> AnyElement {
++        let phone = phone(cx);
+         let p = pal(cx);
+         let ready = self.comments.as_ref().and_then(|c| c.ready());
+         let count = ready.and_then(|c| c.count_text.clone());
+@@ -800,6 +832,8 @@ impl ShortsPage {
+                 .child(label)
+                 .when_some(tok, |d, tok| d.on_click(cx.listener(move |t, _, _, cx| t.load_comment_page(tok.clone(), false, cx))))
+         };
++        let mut chips = (top_tok.is_some() || new_tok.is_some())
++            .then(|| div().flex().gap_2().child(sort_chip("sh-cm-top", t("Top"), top_tok, cx)).child(sort_chip("sh-cm-new", t("Newest"), new_tok, cx)));
+         let header = div()
+             .flex()
+             .flex_col()
+@@ -819,42 +853,28 @@ impl ShortsPage {
+                             .items_baseline()
+                             .gap_2()
+                             .child(div().text_base().font_weight(FontWeight::BOLD).text_color(p.text).child(t("Comments")))
+-                            .when_some(count, |d, c| d.child(div().text_sm().text_color(p.text2).child(c))),
++                            .when_some(count.clone(), |d, c| d.child(div().text_sm().text_color(p.text2).child(c))),
+                     )
+                     .child(icon_button("sh-cm-close", "x", cx).on_click(cx.listener(|t, _, _, cx| {
+                         t.show_comments = false;
+                         cx.notify();
+                     }))),
+             )
+-            .when(top_tok.is_some() || new_tok.is_some(), |d| {
+-                d.child(div().flex().gap_2().child(sort_chip("sh-cm-top", t("Top"), top_tok, cx)).child(sort_chip("sh-cm-new", t("Newest"), new_tok, cx)))
+-            });
+-        let mut body = div().id("sh-cm-list").flex_1().min_h_0().overflow_y_scroll().px_4().py_3().flex().flex_col().gap_4();
+-        // like the watch page: write a comment, or what it takes to be able to
+-        if let Some(page) = ready {
+-            if let Some(editor) = self.comment_editor(None, cx) {
+-                body = body.child(editor);
+-            } else if let Some(params) = page.create_params.clone().filter(|_| self.comment_account().is_some()) {
+-                body = body.child(
+-                    div().flex().child(
+-                        pill("sh-comment-compose", Some("message-square"), "Write a comment", cx)
+-                            .on_click(cx.listener(move |this, _, window, cx| this.compose_comment(None, params.clone(), window, cx))),
+-                    ),
+-                );
+-            } else if self.comment_account().is_none() && crate::api::web::connected() {
+-                if let Some(token) = self.meta.get(&self.comments_for).and_then(|w| w.comments_token.clone()) {
+-                    body = body.child(div().flex().child(
+-                        pill("sh-comment-reload", Some("refresh-cw"), "Reload comments", cx)
+-                            .on_click(cx.listener(move |this, _, _, cx| this.load_comment_page(token.clone(), false, cx))),
+-                    ));
+-                }
+-            } else if !crate::api::web::connected() {
+-                body = body.child(div().flex().child(
+-                    pill("sh-comment-connect", Some("circle-user"), "Connect to post comments", cx)
+-                        .on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)),
+-                ));
+-            }
+-        }
++            .children(chips.take_if(|_| !phone));
++        let mut bar = self.comment_bar(cx);
++        let mut body = div()
++            .id("sh-cm-list")
++            .flex_1()
++            .size_full()
++            .min_h_0()
++            .overflow_y_scroll()
++            .px_4()
++            .py_3()
++            .flex()
++            .flex_col()
++            .gap_4()
++            .children(chips)
++            .children(bar.take_if(|_| !phone).map(|bar| div().flex().child(bar)));
+         match &self.comments {
+             None | Some(Load::Loading) => body = body.child(div().py_8().flex().justify_center().child(spinner(cx))),
+             Some(Load::Error(e)) => body = body.child(div().text_sm().text_color(p.text2).child(t(e).to_string())),
+@@ -881,6 +901,11 @@ impl ShortsPage {
+                 }
+             }
+         }
++        if phone {
++            let page = cx.weak_entity();
++            let close = move |cx: &mut App| drop(page.update(cx, |page, cx| page.close_comments(cx)));
++            return comments_sheet(h, &count.unwrap_or_default(), body, bar, close, cx);
++        }
+         div()
+             .flex()
+             .flex_col()
+@@ -989,6 +1014,15 @@ impl Render for ShortsPage {
+             crate::ui::slot::clear_slot(cx);
+             return div().size_full().flex().items_center().justify_center().child(if self.loading { spinner(cx).into_any_element() } else { empty_state("zap", "No Shorts found", "", cx).into_any_element() }).into_any_element();
+         }
++        if phone && self.show_comments && !ui.fullscreen {
++            // as in YouTube's app: the video gets small, they come up under it
++            let video_h = ui.viewport.height * 0.34;
++            return div()
++                .size_full()
++                .child(div().w_full().h(video_h).bg(black()).child(crate::ui::slot::player_slot(cx)))
++                .child(self.render_comments(video_h, cx))
++                .into_any_element();
++        }
+         let v = self.list[self.idx].clone();
+         let rem = window.rem_size();
+         let yt_layout = store::settings_snapshot().shorts_yt_layout;
+diff --git a/src/ui/pages/watch.rs b/src/ui/pages/watch.rs
+index be304d1..40d6dd2 100644
+--- a/src/ui/pages/watch.rs
++++ b/src/ui/pages/watch.rs
+@@ -75,6 +75,8 @@ pub struct WatchPage {
+     related_pages: u8,
+     last_auto_load_offset: Option<f32>,
+     scroll: ScrollHandle,
++    /// of the page while a phone's comments are open, and of them while they are not
++    other_scroll: ScrollHandle,
+     local_playlist: Option<(i64, String, Vec<VideoItem>)>,
+     /// the queue list; it opens scrolled to the video playing (each video is a
+     /// new page, so its scroll position isn't kept)
+@@ -109,8 +111,9 @@ fn comment_window(count: usize, heights: &[f32], list_top: Option<f32>, vp_top:
+         let bottom_h: f32 = (end..count).map(|i| heights.get(i).copied().filter(|&h| h > 0.0).unwrap_or(EST_COMMENT_H)).sum();
+         return (0, end, 0.0, bottom_h);
+     };
+-    let min_y = vp_top - COMMENT_OVERSCAN;
+-    let max_y = vp_bottom + COMMENT_OVERSCAN;
++    let overscan = COMMENT_OVERSCAN.min(vp_bottom - vp_top);
++    let min_y = vp_top - overscan;
++    let max_y = vp_bottom + overscan;
+     let mut start = 0usize;
+     let mut end = 0usize;
+     let mut top_h = 0.0f32;
+@@ -152,7 +155,9 @@ fn jump_to(t: f64, window: &mut Window, cx: &mut App) {
+         p.set_paused(false, cx);
+         cx.notify();
+     });
+-    scroll_page_key("home", false, window);
++    if !phone(cx) {
++        scroll_page_key("home", false, window);
++    }
+ }
+ 
+ impl WatchPage {
+@@ -264,6 +269,7 @@ impl WatchPage {
+             related_pages: 0,
+             last_auto_load_offset: None,
+             scroll: ScrollHandle::new(),
++            other_scroll: ScrollHandle::new(),
+             local_playlist,
+             queue_scroll,
+             queue_scrolled_to,
+@@ -1317,11 +1323,12 @@ impl WatchPage {
+         let token = c.replies_token.clone();
+         let replies = self.replies.get(&c.id);
+         let author_id = c.author_id.clone();
++        let look = comment_look(cx);
+         let mut el = div()
+             .flex()
+             .gap_4()
+             .child({
+-                let a = avatar(c.author_avatar.as_deref(), px(if is_reply { 24. } else { 40. }), &c.author, cx).into_any_element();
++                let a = avatar(c.author_avatar.as_deref(), px(if is_reply { 24. } else { look.avatar }), &c.author, cx).into_any_element();
+                 if thread || (!is_reply && replies.is_some()) {
+                     // the thread line starts under the avatar of an opened comment
+                     div().flex().flex_col().items_center().flex_none().child(a).child(div().flex_1().w(px(2.)).mt_1().bg(p.border)).into_any_element()
+@@ -1346,10 +1353,10 @@ impl WatchPage {
+                                 div()
+                                     .id(SharedString::from(format!("ca-{}", c.id)))
+                                     .text_xs()
+-                                    .font_weight(FontWeight::SEMIBOLD)
++                                    .font_weight(look.weight)
+                                     .cursor_pointer()
+                                     .when(c.is_creator, |d| d.px_2().rounded_full().bg(p.hover))
+-                                    .text_color(p.text)
++                                    .text_color(look.author)
+                                     .child(gpui_kit::base::SelectableText::new(SharedString::from(format!("ca-txt-{}", c.id)), c.author.clone()))
+                                     .on_click(move |_, window, cx| {
+                                         if has_text_selection(window, cx) {
+@@ -1361,7 +1368,7 @@ impl WatchPage {
+                                     }),
+                             )
+                             .when(c.is_verified, |d| d.child(icon("badge-check").size_3().text_color(p.text2)))
+-                            .child(div().text_xs().text_color(p.text2).child(c.published.clone())),
++                            .child(div().text_xs().text_color(p.text2).child(format!("{}{}", look.dot, c.published))),
+                     )
+                     .child(div().text_sm().text_color(p.text).child(comment_body(format!("ct-{}", c.id), c, cx)))
+                     .child(
+@@ -1408,12 +1415,12 @@ impl WatchPage {
+                                 .rounded_full()
+                                 .text_sm()
+                                 .font_weight(FontWeight::MEDIUM)
+-                                .text_color(p.link)
++                                .text_color(look.replies)
+                                 .cursor_pointer()
+                                 // youtube.com tints its replies button blue on hover and press
+                                 .hover(move |s| s.bg(p.link.opacity(0.15)))
+                                 .active(move |s| s.bg(p.link.opacity(0.25)))
+-                                .child(icon(if open { "chevron-up" } else { "chevron-down" }).size_4().text_color(p.link))
++                                .child(icon(if open { "chevron-up" } else { "chevron-down" }).size_4().text_color(look.replies))
+                                 .child(reply_count_label(&c.reply_count))
+                                 .on_click(cx.listener(move |this, _, _, cx| {
+                                     if this.replies.contains_key(&cid2) {
+@@ -1435,15 +1442,15 @@ impl WatchPage {
+             };
+             let mut col = div().flex().flex_col();
+             match r {
+-                None => col = col.child(thread_branch(spinner(cx).into_any_element(), true, 40., p.border)),
+-                Some(Err(e)) => col = col.child(thread_branch(div().text_xs().text_color(p.text2).child(e).into_any_element(), true, 40., p.border)),
++                None => col = col.child(thread_branch(spinner(cx).into_any_element(), true, look.avatar, p.border)),
++                Some(Err(e)) => col = col.child(thread_branch(div().text_xs().text_color(p.text2).child(e).into_any_element(), true, look.avatar, p.border)),
+                 Some(Ok((list, cont))) => {
+                     // replies to replies nest under the reply they answer
+                     let parents = reply_parents(&list);
+                     let roots: Vec<usize> = (0..list.len()).filter(|&i| parents[i].is_none()).collect();
+                     for (k, &i) in roots.iter().enumerate() {
+                         let last = k + 1 == roots.len() && cont.is_none();
+-                        col = col.child(thread_branch(self.reply_subtree(&list, &parents, i, cx), last, 40., p.border));
++                        col = col.child(thread_branch(self.reply_subtree(&list, &parents, i, cx), last, look.avatar, p.border));
+                     }
+                     if let Some(tok) = cont {
+                         let cid3 = cid.clone();
+@@ -1457,7 +1464,7 @@ impl WatchPage {
+                                 .on_click(cx.listener(move |this, _, _, cx| this.load_replies(cid3.clone(), tok.clone(), cx)))
+                                 .into_any_element(),
+                             true,
+-                            40.,
++                            look.avatar,
+                             p.border,
+                         ));
+                     }
+@@ -1512,12 +1519,46 @@ impl WatchPage {
+                 None => div().text_sm().text_color(p.text2).child(if ready.is_some() { translate("No comments yet") } else { translate("Loading…") }.to_string()),
+             })
+             .on_click(cx.listener(|this, _, _, cx| {
+-                this.comments_open = true;
+-                cx.notify();
++                this.open_comments(true, cx);
+             }))
+             .into_any_element()
+     }
+ 
++    /// True: they were not so already
++    pub(crate) fn open_comments(&mut self, open: bool, cx: &mut Context<Self>) -> bool {
++        let change = self.comments_open != open;
++        if change && phone(cx) {
++            std::mem::swap(&mut self.scroll, &mut self.other_scroll);
++        }
++        self.comments_open = open;
++        cx.notify();
++        change
++    }
++
++    /// Where a comment is written, or what it takes to be able to
++    fn comment_bar(&mut self, w: &WatchInfo, cx: &mut Context<Self>) -> Option<AnyElement> {
++        if let Some(editor) = self.comment_editor(None, cx) {
++            return Some(editor);
++        }
++        let bar = if let Some(params) = self.comments.as_ref()?.ready()?.create_params.clone().filter(|_| self.comment_account().is_some()) {
++            pill("comment-compose", Some("message-square"), "Write a comment", cx)
++                .on_click(cx.listener(move |this, _, window, cx| this.compose_comment(None, params.clone(), window, cx)))
++        } else if self.comment_account().is_none() && crate::api::web::connected() {
++            let token = w.comments_token.clone()?;
++            pill("comment-reload", Some("refresh-cw"), "Reload comments", cx)
++                .on_click(cx.listener(move |this, _, _, cx| this.load_comments(token.clone(), false, cx)))
++        } else if crate::incognito::active() {
++            pill("comment-incognito", Some("incognito"), "Turn off Incognito to post comments", cx)
++                .on_click(|_, _, cx| crate::ui::app::set_incognito(false, cx))
++        } else if !crate::api::web::connected() {
++            pill("comment-connect", Some("circle-user"), "Connect to post comments", cx)
++                .on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx))
++        } else {
++            return None;
++        };
++        Some(bar.into_any_element())
++    }
++
+     fn render_comments(&mut self, w: &WatchInfo, cx: &mut Context<Self>) -> AnyElement {
+         let p = pal(cx);
+         if store::settings_snapshot().hide_comments {
+@@ -1534,15 +1575,15 @@ impl WatchPage {
+         let sort_new = self.comment_sort_new;
+         let timed = self.comment_timed;
+         let (top, new) = (data.sort_top_token.clone(), data.sort_new_token.clone());
+-        let mut col = div().flex().flex_col().gap_6().pt_6().child(
++        let mut col = div().flex().flex_col().gap_6().pt(px(if phone(cx) { 12. } else { 24. })).child(
+             div()
+                 .flex()
+                 .items_center()
+                 .gap_6()
+-                .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child({
++                .children((!phone(cx)).then(|| div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child({
+                     let n = data.count_text.clone().or(w.comment_count_text.clone()).unwrap_or_default();
+                     if n.to_lowercase().contains("comment") { n } else { tf!("{0} Comments", n).trim().to_string() }
+-                }))
++                })))
+                 .child(
+                     div()
+                         .flex()
+@@ -1567,30 +1608,14 @@ impl WatchPage {
+                         }),
+                 )
+                 // one column: fold them back into their card, Up Next is below
+-                .when(self.narrow, |d| {
++                .when(self.narrow && !phone(cx), |d| {
+                     d.child(div().flex_1()).child(icon_button("comments-fold", "chevron-up", cx).on_click(cx.listener(|this, _, _, cx| {
+-                        this.comments_open = false;
+-                        cx.notify();
++                        this.open_comments(false, cx);
+                     })))
+                 }),
+         );
+-        if let Some(editor) = self.comment_editor(None, cx) {
+-            col = col.child(editor);
+-        } else if let Some(params) = data.create_params.clone().filter(|_| self.comment_account().is_some()) {
+-            col = col.child(pill("comment-compose", Some("message-square"), "Write a comment", cx).on_click(
+-                cx.listener(move |this, _, window, cx| this.compose_comment(None, params.clone(), window, cx)),
+-            ));
+-        } else if self.comment_account().is_none() && crate::api::web::connected() {
+-            if let Some(token) = w.comments_token.clone() {
+-                col = col.child(pill("comment-reload", Some("refresh-cw"), "Reload comments", cx)
+-                    .on_click(cx.listener(move |this, _, _, cx| this.load_comments(token.clone(), false, cx))));
+-            }
+-        } else if crate::incognito::active() {
+-            col = col.child(pill("comment-incognito", Some("incognito"), "Turn off Incognito to post comments", cx)
+-                .on_click(|_, _, cx| crate::ui::app::set_incognito(false, cx)));
+-        } else if !crate::api::web::connected() {
+-            col = col.child(pill("comment-connect", Some("circle-user"), "Connect to post comments", cx)
+-                .on_click(|_, _, cx| crate::ui::app::open_web_sign_in(cx)));
++        if !phone(cx) {
++            col = col.children(self.comment_bar(w, cx));
+         }
+         if timed {
+             // like youtube.com: a comment shows up once the video reaches the moment
+@@ -2297,7 +2322,7 @@ impl Render for WatchPage {
+                 }
+             }
+             let has_rel = self.info.ready().map(|w| w.related_continuation.is_some()).unwrap_or(false);
+-            if has_rel && !self.related_more_loading && self.related_pages < MAX_RELATED_PAGES {
++            if has_rel && !(phone(cx) && self.comments_open) && !self.related_more_loading && self.related_pages < MAX_RELATED_PAGES {
+                 self.related_more_loading = true;
+                 self.related_pages += 1;
+                 started = true;
+@@ -2386,6 +2411,20 @@ impl Render for WatchPage {
+             Load::Ready(w) => Some(w.clone()),
+             _ => None,
+         };
++        // a phone's video stays at the top, the rest goes by under it
++        let video_h = (vp.width * (9. / 16.)).min(vp.height * 0.6);
++        let phone_video = div().w_full().h(video_h).flex_none().bg(black());
++        if let Some(w) = info.as_ref().filter(|_| phone(cx) && self.comments_open) {
++            let count = self.comments.as_ref().and_then(|c| c.ready()).and_then(|c| c.count_text.clone()).or(w.comment_count_text.clone());
++            let list = page_scroll("comments-scroll", &self.scroll).child(div().px(gutter(cx)).pb_6().child(self.render_comments(w, cx)));
++            let (write, page) = (self.comment_bar(w, cx), cx.weak_entity());
++            let close = move |cx: &mut App| drop(page.update(cx, |page, cx| page.open_comments(false, cx)));
++            return div()
++                .size_full()
++                .child(phone_video.child(crate::ui::slot::player_slot(cx)))
++                .child(comments_sheet(video_h, &count.unwrap_or_default(), list, write, close, cx))
++                .into_any_element();
++        }
+         let primary_info: AnyElement = match (&self.info, &info) {
+             (_, Some(w)) => {
+                 let i = self.render_info(w, cx);
+@@ -2409,13 +2448,11 @@ impl Render for WatchPage {
+             .children(queue_panel)
+             .children(related);
+         if phone(cx) {
+-            // the video stays at the top, the rest goes by under it
+-            let video_h = (vp.width * (9. / 16.)).min(vp.height * 0.6);
+             return div()
+                 .size_full()
+                 .flex()
+                 .flex_col()
+-                .child(div().w_full().h(video_h).flex_none().bg(black()).child(crate::ui::slot::player_slot(cx)))
++                .child(phone_video.child(crate::ui::slot::player_slot(cx)))
+                 .child(div().relative().flex_1().min_h_0().child(
+                     page_scroll("watch-scroll", &self.scroll).child(div().flex().flex_col().gap_6().px(gutter(cx)).pb_24().child(primary_info).child(secondary)),
+                 ))
+@@ -2583,6 +2620,24 @@ pub(crate) fn set_rating(id: &str, r: i8, cx: &mut App) {
+     cx.refresh_windows();
+ }
+ 
++/// The parts of a comment that YouTube's app draws unlike its site
++pub(crate) struct CommentLook {
++    pub avatar: f32,
++    pub author: Hsla,
++    pub weight: FontWeight,
++    pub dot: &'static str,
++    pub replies: Hsla,
++}
++
++pub(crate) fn comment_look(cx: &App) -> CommentLook {
++    let p = pal(cx);
++    if phone(cx) {
++        CommentLook { avatar: 28., author: p.text2, weight: FontWeight::NORMAL, dot: "• ", replies: p.text }
++    } else {
++        CommentLook { avatar: 40., author: p.text, weight: FontWeight::SEMIBOLD, dot: "", replies: p.link }
++    }
++}
++
+ /// One branch of a comment thread: the child hangs off the line that comes down
+ /// from the parent's avatar (`avatar` px wide) with a rounded elbow; the line runs
+ /// on past every child but the last.
+diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
+index befed7c..727ea4a 100644
+--- a/src/ui/widgets.rs
++++ b/src/ui/widgets.rs
+@@ -476,6 +476,43 @@ pub fn bottom_sheet(menu: impl Styled + IntoElement, cx: &App) -> AnyElement {
+     deferred(anchored().position(point(px(0.), px(0.))).child(sheet)).with_priority(4).into_any_element()
+ }
+ 
++/// The comments of a phone, as in YouTube's app: over all that is below `top`. The X,
++/// a pull down on the title and Back take them away.
++pub fn comments_sheet(top: Pixels, count: &str, list: impl IntoElement, write: Option<AnyElement>, close: impl Fn(&mut App) + 'static, cx: &App) -> AnyElement {
++    let (p, screen) = (pal(cx), cx.global::<crate::ui::app::UiState>().viewport);
++    let (close, line) = (Rc::new(close), || div().h(px(1.)).flex_none().bg(p.border));
++    let pull = close.clone();
++    let title = div()
++        .id("comments-title")
++        .flex()
++        .items_center()
++        .gap_3()
++        .pl_4()
++        .pr_2()
++        .py_1()
++        .on_scroll(move |ev, window, cx| {
++            if ev.delta.pixel_delta(window.line_height()).y > px(6.) {
++                pull(cx)
++            }
++        })
++        .child(div().text_lg().font_weight(FontWeight::BOLD).text_color(p.text).child(t("Comments")))
++        .child(div().flex_1().text_sm().text_color(p.text2).child(count.replace(" Comments", "").replace(" comments", "")))
++        .child(icon_button("comments-close", "x", cx).on_click(move |_, _, cx| close(cx)));
++    // (no round corners: on a GPU this old they cost more than all that is on it)
++    let sheet = div()
++        .occlude()
++        .w(screen.width)
++        .h(screen.height - top)
++        .flex()
++        .flex_col()
++        .bg(p.bg)
++        .child(title)
++        .child(line())
++        .child(div().relative().flex_1().min_h_0().child(list))
++        .children(write.map(|write| div().child(line()).child(div().px(gutter(cx)).py_2().child(write))));
++    deferred(anchored().position(point(px(0.), top)).child(sheet)).with_priority(1).into_any_element()
++}
++
+ /// The room a page leaves on either side
+ pub fn gutter(cx: &App) -> Pixels {
+     px(if phone(cx) { 12. } else { 24. })

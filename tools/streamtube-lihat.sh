@@ -27,7 +27,7 @@ done
 # gagal compile harus gagal di sini, bukan lanjut pakai binary yang lama
 set -o pipefail; cargo build --release --locked 2>&1 | grep -v '^ *Compiling\|^ *Download'
 cd /w; rm -rf hasil; mkdir hasil
-cp st-target/release/streamtube hasil/ && strip -g hasil/streamtube && cp tools/streamtube-tes.sh hasil/ && ls -l hasil
+cp st-target/release/streamtube hasil/ && strip -g hasil/streamtube && cp tools/streamtube-tes.sh st-src/packaging/linux/streamtube.desktop hasil/ && cp st-src/assets/logo.png hasil/streamtube.png && ls -l hasil
 exit
 fi
 
