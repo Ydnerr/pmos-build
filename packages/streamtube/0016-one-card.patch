@@ -1,53 +1,118 @@
-The sound card is let go of in a pause, and asked for again when it is taken
+The sound card goes to the app that plays
 
 On a phone without a sound server it is for one app at a time. While a music
 app had it a video stayed silent for good, and a paused video kept it from the
-music app. The shell pauses the app that played before.
+music app. Told to pause over MPRIS, as Cheip OS does when another app starts
+to play, the player lets go of it now. While it plays and the card is not free
+yet, the sound goes nowhere and the card is asked for twice a second.
 
+diff --git a/src/media_session.rs b/src/media_session.rs
+index 2aceb6a..f5d4a59 100644
+--- a/src/media_session.rs
++++ b/src/media_session.rs
+@@ -170,7 +170,7 @@ pub(crate) fn apply(command: Command, cx: &mut App) {
+     player(cx).update(cx, |p, cx| {
+         match command {
+             Command::Play if p.eof || p.paused => p.toggle_pause(cx),
+-            Command::Pause | Command::Stop if !p.paused => p.set_paused(true, cx),
++            Command::Pause | Command::Stop => p.give_way(cx),
+             Command::Toggle => p.toggle_pause(cx),
+             Command::Seek(t) => p.seek_to(t),
+             Command::SeekBy(by) => {
+diff --git a/src/player/controller.rs b/src/player/controller.rs
+index c90af77..bcc40f9 100644
+--- a/src/player/controller.rs
++++ b/src/player/controller.rs
+@@ -660,6 +660,8 @@ impl Player {
+             // What a phone's sound card takes. With anything else alsa-lib converts, and its
+             // plugin ends the program when the stream changes: "Assertion failed:
+             // status->appl_ptr == *pcm->appl.ptr (pcm_plugin.c: snd_pcm_plugin_status)"
++            ("audio-fallback-to-null", "yes"),
++            ("gapless-audio", "no"),
+             ("audio-samplerate", "48000"),
+             ("audio-format", "s16"),
+             ("audio-channels", "stereo"),
+@@ -902,6 +904,9 @@ impl Player {
+                     }
+                     ("duration", PropValue::Double(d)) => self.duration = d,
+                     ("pause", PropValue::Flag(b)) => {
++                        if let Some(m) = self.mpv.as_ref().filter(|_| !b) {
++                            m.set("ao", "");
++                        }
+                         self.update_paused(b);
+                         self.frame_progress = None;
+                     }
+@@ -2141,6 +2146,14 @@ impl Player {
+         self.sync_idle(cx);
+     }
+ 
++    /// Pauses for another app, and lets go of the sound card: on a phone it's for one at a time.
++    pub fn give_way(&mut self, cx: &mut App) {
++        self.set_paused(true, cx);
++        if let Some(m) = &self.mpv {
++            m.set("ao", "null");
++        }
++    }
++
+     fn updated_position_while_paused(&self) -> Option<f64> {
+         if crate::incognito::active()
+             || !store::settings_snapshot().history_enabled
 diff --git a/src/player/mpv.rs b/src/player/mpv.rs
-index 3216f73..eedd852 100644
+index 3216f73..5989474 100644
 --- a/src/player/mpv.rs
 +++ b/src/player/mpv.rs
-@@ -632,8 +632,20 @@ impl Mpv {
+@@ -463,6 +463,7 @@ const OBSERVED: &[(&str, c_int)] = &[
+     ("container-fps", MPV_FORMAT_DOUBLE),
+     ("core-idle", MPV_FORMAT_FLAG),
+     ("audio-device-list", MPV_FORMAT_STRING),
++    ("current-ao", MPV_FORMAT_STRING),
+ ];
+ 
+ #[cfg(windows)]
+@@ -632,8 +633,21 @@ impl Mpv {
                  // throw the sound away for good, and the picture runs after it: silent, at 2x
                  (f.request_log_messages)(ev_handle.0, c"warn".as_ptr());
                  let mut opened = std::time::Instant::now();
-+                // And it is for one app at a time: a second into a pause mpv lets go of it, and
-+                // while another app has it, it asks again each second
-+                let mut card: Option<(std::time::Instant, &CStr, &CStr)> = None;
-+                let mut let_go = false;
-+                let set = |name: &CStr, value: &CStr| {
-+                    let mut value = value.as_ptr();
-+                    (f.set_property_async)(ev_handle.0, 0, name.as_ptr(), MPV_FORMAT_STRING, (&raw mut value).cast());
++                let mut reopen = || {
++                    if opened.elapsed().as_millis() > 500 {
++                        opened = std::time::Instant::now();
++                        let mut reload = [c"ao-reload".as_ptr(), std::ptr::null()];
++                        (f.command_async)(ev_handle.0, 0, reload.as_mut_ptr());
++                    }
 +                };
++                // And it is for one app at a time: while another one has it the sound goes nowhere
++                // (audio-fallback-to-null), and mpv asks again until the card is ours
++                let (mut paused, mut silent) = (false, false);
                  loop {
 -                    let e = (f.wait_event)(ev_handle.0, -1.0);
-+                    let e = (f.wait_event)(ev_handle.0, if card.is_some() { 0.1 } else { -1.0 });
-+                    if let Some((_, name, value)) = card.take_if(|(since, ..)| since.elapsed().as_secs() > 0) {
-+                        set(name, value);
-+                        let_go = value == c"null";
++                    let e = (f.wait_event)(ev_handle.0, if silent && !paused { 0.1 } else { -1.0 });
++                    if silent && !paused {
++                        reopen();
 +                    }
                      if e.is_null() {
                          continue;
                      }
-@@ -650,6 +662,8 @@ impl Mpv {
-                                 opened = std::time::Instant::now();
-                                 let mut reload = [c"ao-reload".as_ptr(), std::ptr::null()];
-                                 (f.command_async)(ev_handle.0, 0, reload.as_mut_ptr());
-+                            } else if text.to_bytes().starts_with(b"Could not open/initialize audio device") {
-+                                card = Some((std::time::Instant::now(), c"aid", c"auto"));
+@@ -646,10 +660,8 @@ impl Mpv {
+                         }
+                         EV_LOG_MESSAGE => {
+                             let text = CStr::from_ptr((*(e.data as *const mpv_event_log_message)).text);
+-                            if text.to_bytes().starts_with(b"Audio device underrun") && opened.elapsed().as_secs() > 0 {
+-                                opened = std::time::Instant::now();
+-                                let mut reload = [c"ao-reload".as_ptr(), std::ptr::null()];
+-                                (f.command_async)(ev_handle.0, 0, reload.as_mut_ptr());
++                            if text.to_bytes().starts_with(b"Audio device underrun") {
++                                reopen();
                              }
                          }
                          EV_FILE_LOADED => ev_cb(MpvEvent::FileLoaded),
-@@ -685,6 +699,12 @@ impl Mpv {
+@@ -685,6 +697,11 @@ impl Mpv {
                                  if name == "core-idle" {
                                      set_playback_awake(matches!(val.as_ref(), Some(PropValue::Flag(false))));
                                  }
-+                                if let ("pause", Some(PropValue::Flag(paused))) = (name, &val) {
-+                                    card = paused.then(|| (std::time::Instant::now(), c"ao", c"null"));
-+                                    if !paused && std::mem::take(&mut let_go) {
-+                                        set(c"ao", c"");
-+                                    }
++                                match (name, &val) {
++                                    ("pause", Some(PropValue::Flag(on))) => paused = *on,
++                                    ("current-ao", ao) => silent = matches!(ao, Some(PropValue::Str(ao)) if ao == "null"),
++                                    _ => {}
 +                                }
                                  if let Some(v) = val {
                                      ev_cb(MpvEvent::Prop(name, v));

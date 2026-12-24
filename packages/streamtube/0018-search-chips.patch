@@ -1,0 +1,26 @@
+The chips of a search are one row on a phone, and scroll sideways
+
+They took three rows, with the filters on their own.
+
+diff --git a/src/ui/pages/search.rs b/src/ui/pages/search.rs
+index ab3b6fa..11a0781 100644
+--- a/src/ui/pages/search.rs
++++ b/src/ui/pages/search.rs
+@@ -267,14 +267,15 @@ impl Render for SearchPage {
+         }
+         let f = self.filter;
+         let header = div()
++            .id("search-chips")
+             .flex()
+-            .flex_wrap()
++            .map(|d| if phone { d.overflow_x_scroll() } else { d.flex_wrap() })
+             .gap_2()
+             .items_center()
+             .justify_between()
+             .pb_2()
+             .child(
+-                div().flex().flex_wrap().gap_2().children(
++                div().flex().map(|d| if phone { d.flex_none() } else { d.flex_wrap() }).gap_2().children(
+                     [("All", 0u8), ("Videos", 1), ("Channels", 2), ("Playlists", 3), ("Movies", 4)].into_iter().map(|(l, k)| {
+                         chip(SharedString::from(format!("t-{l}")), t(l), f.kind == k, cx).on_click(cx.listener(move |this, _, _, cx| {
+                             this.filter.kind = k;
