@@ -70,7 +70,7 @@ index 12152c7..2ab4419 100644
  
  struct SurfaceParams {
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-index dbbe8e7..430cad4 100644
+index dbbe8e7..d4eb429 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -4,8 +4,8 @@ use anyhow::{Context as _, Result};
@@ -259,10 +259,10 @@ index dbbe8e7..430cad4 100644
 +fn covers(quad: &Quad, size: Size<DevicePixels>) -> bool {
 +    let seen = quad.bounds.intersect(&quad.content_mask.bounds);
 +    quad_kind(quad) == 2
-+        && f32::from(seen.origin.x) <= 0.
-+        && f32::from(seen.origin.y) <= 0.
-+        && f32::from(seen.origin.x + seen.size.width) >= size.width.0 as f32
-+        && f32::from(seen.origin.y + seen.size.height) >= size.height.0 as f32
++        && seen.origin.x.0 <= 0.
++        && seen.origin.y.0 <= 0.
++        && (seen.origin.x + seen.size.width).0 >= size.width.0 as f32
++        && (seen.origin.y + seen.size.height).0 >= size.height.0 as f32
 +}
 +
 +fn is_plain_sprite(sprite: &PolychromeSprite) -> usize {

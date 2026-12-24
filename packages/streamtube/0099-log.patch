@@ -56,7 +56,7 @@ index 2b03c01..8d8045d 100644
 +    }
 +}
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-index b187a14..d11de46 100644
+index f897460..ec9234b 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -1237,6 +1237,7 @@ impl WgpuRenderer {
@@ -93,7 +93,7 @@ index b187a14..d11de46 100644
 +                let mut areas = crate::wgpu_context::AREAS.lock().unwrap();
 +                let mut add = |i: usize, a: Bounds<ScaledPixels>, b: Bounds<ScaledPixels>| {
 +                    let seen = a.intersect(&b).size;
-+                    areas[i] += f64::from(f32::from(seen.width).max(0.) * f32::from(seen.height).max(0.)) / 1e6;
++                    areas[i] += f64::from(seen.width.0.max(0.) * seen.height.0.max(0.)) / 1e6;
 +                };
 +                scene.quads[floor..].iter().for_each(|q| add(quad_kind(q), q.bounds, q.content_mask.bounds));
 +                scene.polychrome_sprites.iter().for_each(|s| add(3 + is_plain_sprite(s), s.bounds, s.content_mask.bounds));

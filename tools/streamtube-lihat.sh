@@ -24,7 +24,8 @@ cargo fetch --locked
 for d in "$CARGO_HOME"/registry/src/*/rquickjs-sys-*/src/bindings; do
 	ln -sf "$(uname -m)-unknown-linux-musl.rs" "$d/$(uname -m)-alpine-linux-musl.rs"
 done
-cargo build --release --locked 2>&1 | grep -v '^ *Compiling\|^ *Download'
+# gagal compile harus gagal di sini, bukan lanjut pakai binary yang lama
+set -o pipefail; cargo build --release --locked 2>&1 | grep -v '^ *Compiling\|^ *Download'
 cd /w; rm -rf hasil; mkdir hasil
 cp st-target/release/streamtube hasil/ && strip -g hasil/streamtube && cp tools/streamtube-tes.sh hasil/ && ls -l hasil
 exit
