@@ -1,0 +1,36 @@
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.0' (uid=0 pid=153 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+gnome-keyring-daemon: error dropping process capabilities - -5, aborting
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Activated service 'org.freedesktop.secrets' failed: Process org.freedesktop.secrets exited with status 1
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.1' (uid=0 pid=153 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Successfully activated service 'org.a11y.Bus'
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.4' (uid=0 pid=153 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+gnome-keyring-daemon: error dropping process capabilities - -5, aborting
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Activated service 'org.freedesktop.secrets' failed: Process org.freedesktop.secrets exited with status 1
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.5' (uid=0 pid=153 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+gnome-keyring-daemon: error dropping process capabilities - -5, aborting
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Activated service 'org.freedesktop.secrets' failed: Process org.freedesktop.secrets exited with status 1
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.6' (uid=0 pid=153 comm="/usr/lib/ytm-rs/ytm-rs" label="docker-default (enforce)")
+gnome-keyring-daemon: error dropping process capabilities - -5, aborting
+dbus-daemon[152]: [session uid=0 pid=152 pidfd=5] Activated service 'org.freedesktop.secrets' failed: Process org.freedesktop.secrets exited with status 1
+[2026-12-24T20:54:37Z INFO  ytm_rs::backdrop] backdrop: None
+[2026-12-24T20:54:37Z INFO  eframe] Both the glow and wgpu renderers are available. Using glow.
+[2026-12-24T20:54:37Z WARN  arboard::platform::linux] Tried to initialize the wayland data control protocol clipboard, but failed. Falling back to the X11 clipboard protocol. The error was: Unknown error while interacting with the clipboard: A required Wayland protocol (ext-data-control, or wlr-data-control version 1) is not supported by the compositor
+[2026-12-24T20:54:37Z WARN  egui_winit::clipboard] Failed to initialize arboard clipboard: Unknown error while interacting with the clipboard: X11 server connection timed out because it was unreachable
+[2026-12-24T20:54:37Z INFO  ytm_rs::i18n] language: en-US
+[2026-12-24T20:54:37Z INFO  zbus::connection::handshake::common] write_command; command=Auth(Some(External), Some([48]))
+[2026-12-24T20:54:37Z INFO  zbus::connection::handshake::common] write_commands; commands=[Auth(Some(External), Some([48]))] extra_bytes=None
+[2026-12-24T20:54:37Z INFO  tracing::span] read_command;
+[2026-12-24T20:54:37Z INFO  zbus::connection::handshake::common] read_commands; n_commands=1
+[2026-12-24T20:54:37Z INFO  zbus::connection::handshake::common] write_commands; commands=[NegotiateUnixFD, Begin] extra_bytes=Some([108, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 109, 0, 0, 0, 1, 1, 111, 0, 21, 0, 0, 0, 47, 111, 114, 103, 47, 102, 114, 101, 101, 100, 101, 115, 107, 116, 111, 112, 47, 68, 66, 117, 115, 0, 0, 0, 2, 1, 115, 0, 20, 0, 0, 0, 111, 114, 103, 46, 102, 114, 101, 101, 100, 101, 115, 107, 116, 111, 112, 46, 68, 66, 117, 115, 0, 0, 0, 0, 3, 1, 115, 0, 5, 0, 0, 0, 72, 101, 108, 108, 111, 0, 0, 0, 6, 1, 115, 0, 20, 0, 0, 0, 111, 114, 103, 46, 102, 114, 101, 101, 100, 101, 115, 107, 116, 111, 112, 46, 68, 66, 117, 115, 0, 0, 0, 0])
+[2026-12-24T20:54:37Z INFO  zbus::connection::handshake::common] read_commands; n_commands=1
+[2026-12-24T20:54:37Z INFO  zbus::proxy] {}; task_name="org.a11y.Status proxy caching"
+[2026-12-24T20:54:37Z INFO  ytm_rs] gl: llvmpipe (LLVM 23.1.8, 128 bits) (4.6 (Core Profile) Mesa 26.3.3, Mesa)
+[2026-12-24T20:54:38Z INFO  ytm_rs::ytmapi] music.youtube.com client 1.20261213.16.00
