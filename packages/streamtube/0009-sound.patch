@@ -1,0 +1,22 @@
+Sound in the format of the card, so alsa-lib has nothing to convert
+
+Its conversion ended the program at the next Short, and when the quality of a
+video was changed.
+
+diff --git a/src/player/controller.rs b/src/player/controller.rs
+index 102b384..75a60d2 100644
+--- a/src/player/controller.rs
++++ b/src/player/controller.rs
+@@ -657,6 +657,12 @@ impl Player {
+             ("hr-seek", "yes"),
+             ("force-seekable", "yes"),
+             ("audio-client-name", "Stream Tube"),
++            // What a phone's sound card takes. With anything else alsa-lib converts, and its
++            // plugin ends the program when the stream changes: "Assertion failed:
++            // status->appl_ptr == *pcm->appl.ptr (pcm_plugin.c: snd_pcm_plugin_status)"
++            ("audio-samplerate", "48000"),
++            ("audio-format", "s16"),
++            ("audio-channels", "stereo"),
+             ("sub-font-size", "42"),
+             ("sub-border-size", "2.5"),
+             ("sub-auto", "no"),
