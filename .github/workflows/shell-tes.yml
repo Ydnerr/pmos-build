@@ -27,7 +27,7 @@ jobs:
           docker run --rm -v "$PWD:/w" -w /w/src/shell alpine:edge sh -euc '
             apk upgrade -q
             apk add -q build-base cargo clang pkgconf python3 gstreamer-dev gst-plugins-base-dev fontconfig-dev libxkbcommon-dev eudev-dev libinput-dev mesa-dev libdrm-dev
-            CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo test --no-default-features --features screens --lib --no-run --message-format=json > /tmp/build.json
+            CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo test --no-default-features --features screens --lib --no-run --message-format=json-render-diagnostics > /tmp/build.json
             python3 -c "
           import json
           for l in open(\"/tmp/build.json\"):

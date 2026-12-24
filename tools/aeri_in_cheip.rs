@@ -82,6 +82,7 @@ fn real_app() {
                     away += 1;
                 }
                 Ok(ToUi::Title { id, title }) => say(format!("window {id} is called {title:?}")),
+                Ok(ToUi::Full(on)) => say(format!("full screen {on}")),
                 Ok(ToUi::Keyboard(on)) => say(format!("keyboard {}", if on { "wanted" } else { "not wanted" })),
                 Ok(ToUi::Frame { buf, .. }) => {
                     frames += 1;
@@ -93,7 +94,8 @@ fn real_app() {
         }
         let id = shown.unwrap_or(0);
         let touch = |kind: u8, x: f64, y: f64| {
-            send(ToWl::Touch { id, kind, slot: 0, x, y });
+            send(ToWl::Touch { id, kind, slot: 0, x, y, time: now_ms() });
+            send(ToWl::TouchFrame);
             std::thread::sleep(Duration::from_millis(30));
         };
         let n = |w: &str| w.parse::<f64>().unwrap_or_else(|_| panic!("not a number: {w}"));
