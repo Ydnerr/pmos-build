@@ -10,8 +10,8 @@ pasang)
 	sudo install -m 755 streamtube /usr/lib/ytm-rs/streamtube
 	[ -e /usr/lib/ytm-rs/ytm-rs.sh ] || sudo cp /usr/bin/ytm-rs /usr/lib/ytm-rs/ytm-rs.sh
 	printf '#!/bin/sh\nFD_MESA_DEBUG=inorder STREAMTUBE_PERF=1 STREAMTUBE_MPV_LOG=$HOME/mpv.log exec /usr/lib/ytm-rs/streamtube\n' | sudo tee /usr/bin/ytm-rs > /dev/null
-	# build 4-6 bisa nyimpen kecepatan 2x tanpa diminta
-	[ ! -d "$H" ] || find "$H" -name settings.json -exec sed -i -E 's/("last_speed":) *[0-9.]+/\1 null/; s/("remember_speed_per_channel":) *true/\1 false/' {} +
+	# build 4-6 bisa nyimpen kecepatan 2x tanpa diminta, build 1-9 nyimpen H.264 (berat) sebagai bawaan
+	[ ! -d "$H" ] || find "$H" -name settings.json -exec sed -i -E 's/("last_speed":) *[0-9.]+/\1 null/; s/("remember_speed_per_channel":) *true/\1 false/; s/("codec_pref":) *"h264"/\1 "vp9"/' {} +
 	echo "BERES. Buka ikon Aeri: isinya sekarang Stream Tube" ;;
 angka)
 	p=$(pgrep -x streamtube) || { echo "Stream Tube lagi nggak jalan"; p=; }

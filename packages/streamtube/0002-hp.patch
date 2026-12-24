@@ -1,36 +1,25 @@
-The phone: 480p and H.264 to begin with, and the GPU it draws on in the log
+The phone: 480p to begin with, and the GPU it draws on in the log
 
-The screen is 720 pixels wide and the CPU slow; H.264 costs it least. Both
-are still chosen in Settings.
+The screen is 720 pixels wide. Another resolution is chosen in Settings.
 
-The chip that decodes video is tried first (Venus on the Redmi 4A: H.264 up to
-1080p at 30 fps).
+VP9 stays the codec: the CPU of a Redmi 4A keeps up with it, even at 1440p.
+Its video chip takes H.264 only, and what it decodes is slow to read back:
+228 ms for a picture of 1080p, 4 of them a second.
 
 diff --git a/src/store.rs b/src/store.rs
-index 13fa4fc..72ab167 100644
+index 13fa4fc..55cfd17 100644
 --- a/src/store.rs
 +++ b/src/store.rs
-@@ -239,6 +239,9 @@ fn default_hwdec() -> String {
- /// auto-copy, the mode that worked on the widest range of GPUs.
- pub(crate) fn hwdec_value(mode: &str) -> &str {
-     match mode {
-+        // the video chip of a phone (V4L2) is not among mpv's automatic ones; without it
-+        // the next in the list is tried, and the CPU in the end
-+        "auto-copy" if cfg!(target_os = "linux") => "v4l2m2m-copy,auto-copy",
-         "auto" | "auto-copy" | "no" => mode,
-         _ => "auto-copy",
-     }
-@@ -296,15 +299,15 @@ impl Default for Settings {
+@@ -296,7 +296,7 @@ impl Default for Settings {
              pip_always_on_top: false,
              auto_pip: false,
              scroll_mini_player: true,
 -            default_quality: 1080,
--            codec_pref: "vp9".into(),
 +            default_quality: 480,
-+            codec_pref: "h264".into(),
+             codec_pref: "vp9".into(),
              default_speed: 1.0,
              remember_speed_per_channel: true,
-             remember_speed: true,
+@@ -304,7 +304,7 @@ impl Default for Settings {
              last_speed: None,
              autoplay_next: true,
              resume_playback: true,
