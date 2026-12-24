@@ -1,0 +1,21 @@
+name: Modul suara rolex
+
+# Driver suara Qualcomm (q6asm) dengan perbaikan dari Linux 7.3: dua modul, buat dites di HP tanpa ganti kernel
+on:
+  push:
+    branches: [modul-suara]
+
+permissions:
+  contents: read
+
+jobs:
+  modul:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh release download kernel-bin -p '*.apk' -O kernel.apk
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/modul-suara.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: modul-suara, path: hasil, if-no-files-found: error}
