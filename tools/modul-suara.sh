@@ -22,4 +22,4 @@ for m in q6asm q6asm-dai; do
 	rm "/w/hasil/$m.ko.nm"
 	[ "$(modinfo -F vermagic "/tmp/asli/$m.ko")" = "$(modinfo -F vermagic "/w/hasil/$m.ko")" ]
 done
-cp /w/tools/modul-suara-tes.sh /w/hasil/; ls -l /w/hasil
+grep PANIC /w/hasil/config; cp /w/tools/modul-suara-tes.sh /w/hasil/; ls -l /w/hasil
