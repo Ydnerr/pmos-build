@@ -1,1 +1,7 @@
-notification-light settings
+linux-app-music
+android-one-screen
+android-home
+fps-overlay-msm
+power-after-wake
+volume-top
+notification-light
