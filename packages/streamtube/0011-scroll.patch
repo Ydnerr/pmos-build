@@ -2,28 +2,61 @@ A finger scrolls as far as on Android
 
 A flick of 500 points a second went on for 250 of them, the way of iOS; on
 Android it is 58. And its speed was measured by the moment the app came to a
-touch: a slow frame hands over all of its touches at once, so a small move
-became the fastest flick there is. They keep their own time now.
+touch: a slow frame hands over all of its touches at once, and a small move
+came out as the fastest flick there is, sometimes the other way. They keep the
+time the compositor gave them now.
 
 diff --git a/vendor/gpui-pre-linux/src/linux/wayland/client.rs b/vendor/gpui-pre-linux/src/linux/wayland/client.rs
-index 34e5b16..3190cd4 100644
+index 34e5b16..f87631e 100644
 --- a/vendor/gpui-pre-linux/src/linux/wayland/client.rs
 +++ b/vendor/gpui-pre-linux/src/linux/wayland/client.rs
-@@ -2075,6 +2075,13 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
+@@ -371,6 +371,7 @@ pub(crate) struct WaylandClientState {
+     wl_touch: Option<wl_touch::WlTouch>,
+     touches: HashMap<i32, (WaylandWindowStatePtr, TouchId, Point<Pixels>)>,
+     next_touch_id: u64,
++    touch_clock: Option<(Instant, u32)>,
+     pinch_gesture: Option<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1>,
+     pinch_scale: f32,
+     wl_keyboard: Option<wl_keyboard::WlKeyboard>,
+@@ -1080,6 +1081,7 @@ impl WaylandConnection {
+             wl_touch: None,
+             touches: HashMap::default(),
+             next_touch_id: 1,
++            touch_clock: None,
+             wl_keyboard: None,
+             pinch_gesture: None,
+             pinch_scale: 1.0,
+@@ -2061,6 +2063,16 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
+     }
+ }
+ 
++/// When a touch happened, on our clock. The compositor's starts anywhere: the touch
++/// that came to us the fastest tells how far the two are apart.
++fn touch_time(clock: &mut Option<(Instant, u32)>, time: u32) -> Instant {
++    let now = Instant::now();
++    match clock.map(|(at, zero)| at + Duration::from_millis(time.wrapping_sub(zero).into())) {
++        Some(at) if at < now => at,
++        _ => clock.insert((now, time)).0,
++    }
++}
++
+ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
+     fn event(
+         this: &mut Self,
+@@ -2075,6 +2087,12 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
  
          // Raw touches go to GPUI's portable recognizer (Window::dispatch_touch_event),
          // which turns taps into clicks and pans into ScrollSource::Touch scrolls with momentum.
 +        let time = match event {
 +            wl_touch::Event::Down { time, .. } | wl_touch::Event::Motion { time, .. } | wl_touch::Event::Up { time, .. } => {
-+                // (longer ago than this, and it is not our clock)
-+                Some(frame_callback_signal_at(time)).filter(|at| at.elapsed() < Duration::from_secs(1))
++                Some(touch_time(&mut state.touch_clock, time))
 +            }
 +            _ => None,
 +        };
          let (window, input) = match event {
              wl_touch::Event::Down {
                  surface,
-@@ -2128,6 +2135,7 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
+@@ -2128,6 +2146,7 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
                  position,
                  predicted_position: None,
                  force: None,

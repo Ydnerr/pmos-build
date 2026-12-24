@@ -24,7 +24,7 @@ fi
 export HOME=/home/cheip XDG_RUNTIME_DIR=/run/user/10000 XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1
 export MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLES_VERSION_OVERRIDE=3.0 CHEIP_APP=ytm-rs CHEIP_SHOTS=/w/shots
 # detik, lalu apa yang dilakukan (titik layar 360x612)
-export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text me at the zoo;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 tap 180 414;54 shot 06-komentar;55 drag 180 520 180 300;58 shot 07-komentar-geser;59 back;62 shot 08-komentar-tutup;63 tap 180 60;65 tap 338 22;67 shot 09-menu;68 tap 180 100;70 back;74 shot 10-mini;75 tap 335 370;78 shot 11-menu-kartu;79 tap 100 60;81 back;84 tap 135 586;94 shot 12-shorts;95 tap 324 368;102 shot 13-shorts-komentar;103 back;105 shot 14-shorts-tutup;106 drag 180 450 180 150;110 shot 15-shorts-2;111 closed 0'
+export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text me at the zoo;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 tap 180 414;54 shot 06-komentar;55 drag 180 500 180 440;58 shot 07-komentar-geser;59 back;62 shot 08-komentar-tutup;63 tap 180 60;65 tap 338 22;67 shot 09-menu;68 tap 180 100;70 back;74 shot 10-mini;75 tap 335 370;78 shot 11-menu-kartu;79 tap 100 60;81 back;84 tap 135 586;94 shot 12-shorts;95 tap 324 368;102 shot 13-shorts-komentar;103 back;105 shot 14-shorts-tutup;106 drag 180 450 180 150;110 shot 15-shorts-2;111 closed 0'
 (sleep 50; A=ytm-rs sh /w/hasil/streamtube-tes.sh angka > /w/shots/angka.txt 2>&1) &
 r=0
 timeout 200 dbus-run-session -- /w/tes/cheip-shell-test real_app --ignored --nocapture > /w/shots/cheip.log 2>&1 || r=$?
