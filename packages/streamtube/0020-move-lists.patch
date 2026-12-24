@@ -1,0 +1,291 @@
+Home, search and the subscriptions move too, instead of being laid out again
+
+They are lists, which lay out only the rows that are seen, but did that at each
+step of a scroll. They paint 400 points of rows past the screen now, as the
+other pages do, and the next frames move those.
+
+diff --git a/src/ui/pages/home.rs b/src/ui/pages/home.rs
+index ca73fd3..4fe86a1 100644
+--- a/src/ui/pages/home.rs
++++ b/src/ui/pages/home.rs
+@@ -265,7 +265,7 @@ fn render_feed_row(row: &FeedRow, items: &[Item], card_width: Pixels, cx: &mut A
+                 ))
+                 .into_any_element()
+         }
+-        FeedRow::Loading { gap } => div().pb(*gap).child(spinner(cx)).into_any_element(),
++        FeedRow::Loading { gap } => div().pb(*gap).child(loading_more(cx)).into_any_element(),
+     }
+ }
+ 
+@@ -624,6 +624,7 @@ impl Render for HomePage {
+                     }
+                     let rows = self.rows.clone();
+                     list(self.scroll.clone(), move |index, _, cx| render_feed_row(&rows[index], &items, card_width, cx))
++                        .scroll_ahead(scroll_ahead(cx))
+                         .absolute().inset_0().px(side).pt_2().into_any_element()
+                 }
+             }
+diff --git a/src/ui/pages/search.rs b/src/ui/pages/search.rs
+index 11a0781..dda89d5 100644
+--- a/src/ui/pages/search.rs
++++ b/src/ui/pages/search.rs
+@@ -359,7 +359,7 @@ impl Render for SearchPage {
+                             ))
+                             .into_any_element(),
+                         SearchRow::Empty => empty_state("search-x", "No results found", t("Try different keywords or remove filters"), cx).into_any_element(),
+-                        SearchRow::More if loading_more => spinner(cx).into_any_element(),
++                        SearchRow::More if loading_more => widgets::loading_more(cx),
+                         SearchRow::More => {
+                             let page = page.clone();
+                             let label = if more_failed { "Retry" } else { "Show more" };
+@@ -376,6 +376,7 @@ impl Render for SearchPage {
+                     // full width, so the results column sits in the middle on wide windows
+                     div().w_full().flex().justify_center().child(div().w(width).pb_4().child(element)).into_any_element()
+                 })
++                .scroll_ahead(scroll_ahead(cx))
+                 .absolute()
+                 .inset_0()
+                 .px(side)
+diff --git a/src/ui/pages/subscriptions.rs b/src/ui/pages/subscriptions.rs
+index 22ed443..2d1d6a1 100644
+--- a/src/ui/pages/subscriptions.rs
++++ b/src/ui/pages/subscriptions.rs
+@@ -377,7 +377,7 @@ impl Render for FeedPage {
+                         grid(cards, width).flex_nowrap().pb(grid_row_gap()).into_any_element()
+                     }
+                 }
+-            }).absolute().inset_0().px(gutter(cx)).into_any_element()
++            }).scroll_ahead(scroll_ahead(cx)).absolute().inset_0().px(gutter(cx)).into_any_element()
+         };
+         let can_load_older = self.profile.is_none()
+             && self.account_feed.as_ref().is_some_and(|feed| feed.continuation.is_some());
+diff --git a/vendor/gpui-pre/src/elements/list.rs b/vendor/gpui-pre/src/elements/list.rs
+index 4268774..ccb86ec 100644
+--- a/vendor/gpui-pre/src/elements/list.rs
++++ b/vendor/gpui-pre/src/elements/list.rs
+@@ -10,8 +10,8 @@
+ use crate::{
+     Along as _, AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Edges,
+     Element, EntityId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
+-    IntoElement, Overflow, Pixels, Point, ScrollDelta, ScrollEvent, Size, Style, StyleRefinement,
+-    Styled, Window, point, px, size,
++    IntoElement, Overflow, Pixels, Point, ScrollEvent, Size, Style, StyleRefinement, Styled,
++    Window, point, px, size,
+ };
+ use collections::VecDeque;
+ use refineable::Refineable as _;
+@@ -30,6 +30,7 @@ pub fn list(
+         render_item: Box::new(render_item),
+         style: StyleRefinement::default(),
+         sizing_behavior: ListSizingBehavior::default(),
++        scroll_ahead: px(0.),
+     }
+ }
+ 
+@@ -39,6 +40,7 @@ pub struct List {
+     render_item: Box<RenderItemFn>,
+     style: StyleRefinement,
+     sizing_behavior: ListSizingBehavior,
++    scroll_ahead: Pixels,
+ }
+ 
+ impl List {
+@@ -47,6 +49,13 @@ impl List {
+         self.sizing_behavior = behavior;
+         self
+     }
++
++    /// Paint the rows for `reach` past the edges too, so that scrolling up to there moves what was
++    /// painted in place of drawing it again. Nothing in the rows can do the same.
++    pub fn scroll_ahead(mut self, reach: Pixels) -> Self {
++        self.scroll_ahead = reach;
++        self
++    }
+ }
+ 
+ /// The list state that views must hold on behalf of the list element.
+@@ -73,6 +82,9 @@ struct StateInner {
+     measuring_behavior: ListMeasuringBehavior,
+     item_measurement_ready: Option<Box<dyn Fn(usize, &App) -> bool>>,
+     follow_state: FollowState,
++    scroll_ahead: Pixels,
++    /// How far it has scrolled in all, which is what the painted rows move with
++    scrolled: Rc<RefCell<Point<Pixels>>>,
+ }
+ 
+ #[derive(Clone, Copy)]
+@@ -325,6 +337,8 @@ impl ListState {
+             measuring_behavior: ListMeasuringBehavior::default(),
+             item_measurement_ready: None,
+             follow_state: FollowState::default(),
++            scroll_ahead: px(0.),
++            scrolled: Rc::default(),
+         })));
+         state.splice(0..0, item_count);
+         state
+@@ -870,6 +884,7 @@ impl StateInner {
+         scroll_top: &ListOffset,
+         height: Pixels,
+         delta: Point<Pixels>,
++        painted_at: Pixels,
+         current_view: EntityId,
+         window: &mut Window,
+         cx: &mut App,
+@@ -883,9 +898,8 @@ impl StateInner {
+         let padding = self.last_padding.unwrap_or_default();
+         let scroll_max =
+             (self.items.summary().height + padding.top + padding.bottom - height).max(px(0.));
+-        let new_scroll_top = (self.scroll_top(scroll_top) - delta.y)
+-            .max(px(0.))
+-            .min(scroll_max);
++        let old_scroll_top = self.scroll_top(scroll_top);
++        let new_scroll_top = (old_scroll_top - delta.y).max(px(0.)).min(scroll_max);
+ 
+         if self.alignment == ListAlignment::Bottom && new_scroll_top == scroll_max {
+             self.set_scroll_anchor(None);
+@@ -921,7 +935,14 @@ impl StateInner {
+             );
+         }
+ 
+-        cx.notify(current_view);
++        let mut scrolled = self.scrolled.borrow_mut();
++        scrolled.y += old_scroll_top - new_scroll_top;
++        if (scrolled.y - painted_at).abs() < self.scroll_ahead {
++            // the next frame moves what was painted
++            window.invalidator.set_dirty(true);
++        } else {
++            cx.notify(current_view);
++        }
+     }
+ 
+     fn logical_scroll_top(&self) -> ListOffset {
+@@ -1049,6 +1070,8 @@ impl StateInner {
+         let mut rendered_height = padding.top;
+         let mut max_item_width = px(0.);
+         let mut scroll_top = self.logical_scroll_top();
++        let ahead = self.scroll_ahead;
++        let overdraw = self.overdraw.max(ahead);
+ 
+         if self.follow_state.is_following()
+             || self.scroll_anchor.is_some_and(|anchor| anchor.pending_end)
+@@ -1080,12 +1103,12 @@ impl StateInner {
+         cursor.seek(&Count(scroll_top.item_ix), Bias::Right);
+         for (ix, item) in cursor.by_ref().enumerate() {
+             let visible_height = rendered_height - scroll_top.offset_in_item;
+-            if visible_height >= available_height + self.overdraw {
++            if visible_height >= available_height + overdraw {
+                 break;
+             }
+ 
+             let item_index = scroll_top.item_ix + ix;
+-            let (size, ready) = if visible_height >= available_height
++            let (size, ready) = if visible_height >= available_height + ahead
+                 && let Some(size) = item.size()
+             {
+                 (size, self.is_item_ready(item_index, cx))
+@@ -1105,7 +1128,7 @@ impl StateInner {
+                     anchor.position = scroll_top;
+                 }
+ 
+-                if visible_height < available_height {
++                if visible_height < available_height + ahead {
+                     item_layouts.push_back(ItemLayout {
+                         index: item_index,
+                         element,
+@@ -1195,14 +1218,26 @@ impl StateInner {
+         // Measure items in the leading overdraw
+         if !provisional {
+             let mut leading_overdraw = scroll_top.offset_in_item;
+-            while leading_overdraw < self.overdraw {
++            while leading_overdraw < overdraw {
+                 cursor.prev();
+                 if let Some(item) = cursor.item() {
+-                    let size = if let ListItem::Measured { size, .. } = item {
++                    let size = if ahead <= px(0.)
++                        && let ListItem::Measured { size, .. } = item
++                    {
+                         *size
+                     } else {
+-                        let mut element = render_item(cursor.start().0, window, cx);
+-                        element.layout_as_root(available_item_space, window, cx)
++                        let index = cursor.start().0;
++                        let mut element = render_item(index, window, cx);
++                        let size = element.layout_as_root(available_item_space, window, cx);
++                        if ahead > px(0.) {
++                            rendered_focused_item |= item.contains_focused(window, cx);
++                            item_layouts.push_front(ItemLayout {
++                                index,
++                                element,
++                                size,
++                            });
++                        }
++                        size
+                     };
+ 
+                     leading_overdraw += size.height;
+@@ -1302,6 +1337,13 @@ impl StateInner {
+             if bounds.size.height > padding.top + padding.bottom {
+                 let mut item_origin = bounds.origin + Point::new(padding.left, padding.top);
+                 item_origin.y -= layout_response.scroll_top.offset_in_item;
++                let first = layout_response.scroll_top.item_ix;
++                for item in &layout_response.item_layouts {
++                    if item.index >= first {
++                        break;
++                    }
++                    item_origin.y -= item.size.height;
++                }
+                 for item in &mut layout_response.item_layouts {
+                     window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                         item.element.prepaint_at(item_origin, window, cx);
+@@ -1551,6 +1593,7 @@ impl Element for List {
+     ) -> ListPrepaintState {
+         let state = &mut *self.state.0.borrow_mut();
+         state.reset = false;
++        state.scroll_ahead = self.scroll_ahead;
+ 
+         let mut style = Style::default();
+         style.refine(&self.style);
+@@ -1625,17 +1668,19 @@ impl Element for List {
+         // div-based scroll containers.
+         let list_state = self.state.clone();
+         let height = bounds.size.height;
+-        let scroll_top = prepaint.layout.scroll_top;
+         let hitbox_id = prepaint.hitbox.id;
+-        let mut accumulated_scroll_delta = ScrollDelta::default();
++        let scrolled = list_state.0.borrow().scrolled.clone();
++        let painted_at = scrolled.borrow().y;
+         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
+-                accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
+-                let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
+-                list_state.0.borrow_mut().scroll(
++                let state = &mut *list_state.0.borrow_mut();
++                // (from where the list is by now, not from where it was painted)
++                let scroll_top = state.logical_scroll_top();
++                state.scroll(
+                     &scroll_top,
+                     height,
+-                    pixel_delta,
++                    event.delta.pixel_delta(px(20.)),
++                    painted_at,
+                     current_view,
+                     window,
+                     cx,
+@@ -1644,8 +1689,15 @@ impl Element for List {
+         });
+ 
+         window.with_content_mask(Some(ContentMask { bounds }), |window| {
+-            for item in &mut prepaint.layout.item_layouts {
+-                item.element.paint(window, cx);
++            let mut paint = |window: &mut Window| {
++                for item in &mut prepaint.layout.item_layouts {
++                    item.element.paint(window, cx);
++                }
++            };
++            if self.scroll_ahead > px(0.) {
++                window.paint_scrolled(scrolled, self.scroll_ahead, paint);
++            } else {
++                paint(window);
+             }
+         });
+     }
