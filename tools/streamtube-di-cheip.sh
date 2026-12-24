@@ -16,8 +16,9 @@ if [ "$(id -u)" = 0 ]; then
 	sh streamtube-tes.sh copot; A=ytm-rs sh streamtube-tes.sh pasang; cd /
 	# YouTube menolak mesin GitHub, jadi semua video diganti film tes ini: kelihatan kalau warnanya salah atau kebalik
 	apk add -q ffmpeg; ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=30:d=60 -f lavfi -i sine=r=48000:d=60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p /usr/lib/ytm-rs/film.mp4
-	apk add -q alsa-utils; mkdir -p /etc/alsa/conf.d # suaranya lewat setelan HP: langsung ke kartu, 16 bit
-	printf 'pcm.!default { type plug; slave { pcm "hw:0,0"; format S16_LE; } }\nctl.!default { type hw; card 0; }\n' > /etc/alsa/conf.d/50-rolex.conf
+	# kartu suaranya: dipakai app lain (nggak bisa dibuka) sampai file ini diganti sama kartu kosong
+	echo 'pcm.!default { type hw; card 9; }' > /etc/kartu.conf; chown 10000 /etc/kartu.conf
+	sed -i 's|STREAMTUBE_PERF=1|& ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:/etc/kartu.conf|' /usr/bin/ytm-rs
 	# satu Short yang pasti ada komentarnya
 	sed -i 's|STREAMTUBE_PERF=1|& STREAMTUBE_FILM=/usr/lib/ytm-rs/film.mp4 STREAMTUBE_SHORT=jNQXAC9IVRw|' /usr/bin/ytm-rs
 	apk add -q perf; (sleep 60; A=ytm-rs sh /w/hasil/streamtube-tes.sh profil > /w/shots/profil.txt 2>&1) & # selagi komentarnya digeser
@@ -32,18 +33,15 @@ export MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLES_VERSION_OVERRIDE=3.0 CHEIP_APP=ytm
 export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text me at the zoo;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 tap 180 414;54 shot 06-komentar;55 drag 180 500 180 440;58 shot 07-komentar-geser;59 drag 180 560 180 260;60 drag 180 560 180 260;61 drag 180 560 180 260;62 drag 180 560 180 260;63 drag 180 560 180 260;64 drag 180 560 180 260;65 drag 180 560 180 260;66 drag 180 560 180 260;68 back;71 shot 08-komentar-tutup;72 tap 180 60;74 tap 338 22;76 shot 09-menu;77 tap 180 100;79 back;83 shot 10-mini;84 tap 332 345;87 shot 11-menu-kartu;88 tap 100 60;90 back;93 tap 135 586;103 shot 12-shorts;104 tap 324 368;111 shot 13-shorts-komentar;112 back;114 shot 14-shorts-tutup;115 drag 180 450 180 150;119 shot 15-shorts-2;134 closed 0'
 (sleep 50; A=ytm-rs sh /w/hasil/streamtube-tes.sh angka > /w/shots/angka.txt 2>&1) &
 r=0
-# app lain megang kartu suaranya waktu videonya mulai (detik 40), terus gantian lewat MPRIS kayak shell r98
+# kartunya dilepas app lain di detik 121, terus gantian lewat MPRIS kayak shell r98
 cat > /tmp/suara.sh <<'AKHIR'
-main() { aplay -q -N -D hw:0,0 -f S16_LE -r 48000 -c 2 -d "$1" /dev/zero 2> /dev/null; }
-bilang() { dbus-send --session --print-reply --dest=org.mpris.MediaPlayer2.streamtube /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player."$1" > /dev/null; }
-hasil() { if [ $1 = $2 ]; then echo "OK $3"; else echo "SALAH $3"; fi; }
-sleep 30; main 22; echo "kartu dilepas app lain: detik 52"
-sleep 69; r=0; main 1 || r=1; hasil $r 1 "lagi muter: kartunya dipegang"
-bilang Pause; sleep 1; r=0; main 2 || r=1; hasil $r 0 "di-pause: kartunya dilepas"
-bilang Play; sleep 2; r=0; main 1 || r=1; hasil $r 1 "diputar lagi: kartunya dipegang"
+bilang() { echo "$(cut -d. -f1 /proc/uptime) $1"; [ "$1" = dilepas ] || dbus-send --session --print-reply --dest=org.mpris.MediaPlayer2.streamtube /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player."$1" > /dev/null; }
+sleep 121; echo 'pcm.!default { type null; }' > /etc/kartu.conf; bilang dilepas
+sleep 3; bilang Pause; sleep 3; bilang Play
 AKHIR
 timeout 210 dbus-run-session -- sh -c 'sh /tmp/suara.sh > /w/shots/suara.txt 2>&1 & exec /w/tes/cheip-shell-test real_app --ignored --nocapture' > /w/shots/cheip.log 2>&1 || r=$?
 cp $XDG_RUNTIME_DIR/cheip-app-linux.ytm-rs.log /w/shots/app.log || true
-head -c 400000 $HOME/.local/share/cheip-apps/linux.ytm-rs/mpv.log > /w/shots/mpv.log || true
-grep -v "frames so far" /w/shots/cheip.log | tail -n 25; echo "== log Stream Tube"; grep -v '^\[perf\]' /w/shots/app.log | head -n 30; echo "== suara"; cat /w/shots/suara.txt; grep "AO: \|Set property: ao\|Failed to init" /w/shots/mpv.log; echo "== angka"; grep "CPU\|gpu\|putar\|perf" /w/shots/angka.txt
+L=$HOME/.local/share/cheip-apps/linux.ytm-rs/mpv.log; head -c 400000 $L > /w/shots/mpv.log || true
+{ echo "minta kartu lagi: $(grep -c 'Run command: ao-reload' $L)x"; grep "AO: \[\|Set property: ao\|draining\|drain timeout" $L | uniq -c -f 2 | tail -n 30; } >> /w/shots/suara.txt || true
+grep -v "frames so far" /w/shots/cheip.log | tail -n 25; echo "== log Stream Tube"; grep -v '^\[perf\]' /w/shots/app.log | head -n 30; echo "== suara"; cat /w/shots/suara.txt; echo "== angka"; grep "CPU\|gpu\|putar\|perf" /w/shots/angka.txt
 exit $r
