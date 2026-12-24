@@ -15,3 +15,5 @@ browser-gpu-tries
 rolex-gpu-frames
 idle-inhibit
 clang-gcc16
+picture-in-picture
+video-decoder
