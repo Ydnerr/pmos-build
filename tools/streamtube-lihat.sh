@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build Stream Tube untuk HP (musl aarch64) lalu foto di layar sebesar rolex, dengan GLES 3.0 seperti
-# Adreno 308. Dipakai .github/workflows/streamtube-lihat.yml, di dalam container alpine:edge, repo di /w
+# Adreno 308. Dipakai .github/workflows/streamtube-lihat.yml, di dalam container alpine:edge, repo di /w:
+# "build" menaruh binary-nya di hasil/, "foto" menjalankannya
 set -eu
 cd /w
 apk upgrade -q
@@ -8,22 +9,28 @@ apk add -q git build-base cargo clang-dev fontconfig-dev freetype-dev libxkbcomm
 	mpv-libs sway grim mesa-dri-gallium mesa-egl mesa-gles dbus font-dejavu ca-certificates zstd
 git config --global --add safe.directory '*'
 
+if [ "$1" = build ]; then
 export CARGO_HOME=/w/cargo-home CARGO_TARGET_DIR=/w/st-target CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_DEBUG=0
 C=$(cat packages/streamtube/commit)
 rm -rf st-src; git init -q st-src; cd st-src
 git fetch -q --depth=1 https://github.com/Ydnerr/Stream-Tube-Desktop "$C"; git checkout -q FETCH_HEAD
 for p in ../packages/streamtube/0*.patch; do git apply "$p" && echo "OK $(basename "$p")"; done
-# yang tidak berubah: tanggalnya disamakan supaya tidak dibuild ulang tiap kali
+# cuma yang berubah sejak build terakhir yang dibuild ulang
+find . -path ./.git -prune -o -type f -exec sha1sum {} + | sort > /tmp/isi
 find . -path ./.git -prune -o -type f -exec touch -d '2026-01-01' {} +
-find src locales build.rs -type f -exec touch {} + 2>/dev/null || true
+[ ! -f "$CARGO_TARGET_DIR/isi" ] || comm -13 "$CARGO_TARGET_DIR/isi" /tmp/isi | cut -c43- | while read -r f; do touch "$f"; done
+mkdir -p "$CARGO_TARGET_DIR"; cp /tmp/isi "$CARGO_TARGET_DIR/isi"
 cargo fetch --locked
 for d in "$CARGO_HOME"/registry/src/*/rquickjs-sys-*/src/bindings; do
 	ln -sf "$(uname -m)-unknown-linux-musl.rs" "$d/$(uname -m)-alpine-linux-musl.rs"
 done
-cargo build --release --locked
-
-cd /w; rm -rf shots hasil; mkdir shots hasil
+cargo build --release --locked 2>&1 | grep -v '^ *Compiling\|^ *Download'
+cd /w; rm -rf hasil; mkdir hasil
 cp st-target/release/streamtube hasil/ && strip hasil/streamtube && ls -l hasil
+exit
+fi
+
+rm -rf shots; mkdir shots
 export XDG_RUNTIME_DIR=/tmp/run; mkdir -p -m 700 $XDG_RUNTIME_DIR
 export LIBGL_ALWAYS_SOFTWARE=1 MESA_GLES_VERSION_OVERRIDE=3.0
 foto() { # nama, skala: jendelanya memenuhi layar 720x1280
@@ -32,9 +39,10 @@ foto() { # nama, skala: jendelanya memenuhi layar 720x1280
 	sleep 3
 	export WAYLAND_DISPLAY="$(ls -t $XDG_RUNTIME_DIR | grep -m1 '^wayland-[0-9]*$')"
 	RUST_LOG=info STREAMTUBE_DATA_DIR="/tmp/data-$1" dbus-run-session -- hasil/streamtube > "shots/$1.log" 2>&1 & A=$!
-	for t in 10 30; do sleep "$([ $t = 10 ] && echo 10 || echo 20)"; grim "shots/$1-$t.png" || echo "$1: tidak bisa difoto"; done
+	for t in 10 30; do sleep "$([ $t = 10 ] && echo 10 || echo 20)"; timeout 20 grim "shots/$1-$t.png" || echo "$1: tidak bisa difoto"; done
 	ps -o rss,comm 2>/dev/null | grep streamtube || true
-	kill $A $S 2>/dev/null || true; wait 2>/dev/null || true
+	echo "== $1: soket ${WAYLAND_DISPLAY:-tidak ada}, $(ls $XDG_RUNTIME_DIR | tr '\n' ' ')"; tail -n 6 "shots/$1-sway.log"; tail -n 6 "shots/$1.log"
+	pkill -9 streamtube; pkill -9 sway; pkill -9 dbus-daemon; rm -f $XDG_RUNTIME_DIR/wayland-* || true
 }
 foto hp 2
 foto lebar 1

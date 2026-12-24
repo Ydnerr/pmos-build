@@ -26,7 +26,9 @@ jobs:
             st-target
           key: streamtube-${{ github.run_id }}
           restore-keys: streamtube-
-      - run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/streamtube-lihat.sh
+      - name: Build
+        timeout-minutes: 90
+        run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/streamtube-lihat.sh build
       - if: always()
         run: sudo chown -R "$USER" .
       # juga kalau gagal: yang lama itu membangun library-nya
@@ -40,6 +42,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: streamtube, path: hasil, if-no-files-found: ignore}
+      - name: Foto
+        timeout-minutes: 8
+        run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/streamtube-lihat.sh foto
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: foto-streamtube, path: shots, if-no-files-found: ignore}
