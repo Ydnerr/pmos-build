@@ -1,3 +1,9 @@
+Runs on a GPU with GLES 3.0 only, such as the Adreno 3xx of older phones
+
+The boxes and letters of a frame come from storage buffers in the vertex
+shader, which GLES 3.0 does not have. The version for the web reads them from
+a texture; that way is taken here too when the GPU needs it.
+
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_context.rs b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 index b566578..35635d0 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_context.rs

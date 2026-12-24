@@ -345,7 +345,7 @@ index 2c9f147..a16ec26 100644
  }
  
 diff --git a/src/ui/app.rs b/src/ui/app.rs
-index 677303c..b755d0e 100644
+index 677303c..8da71bb 100644
 --- a/src/ui/app.rs
 +++ b/src/ui/app.rs
 @@ -1,6 +1,6 @@
@@ -356,7 +356,20 @@ index 677303c..b755d0e 100644
  use crate::i18n::{t, tf};
  use super::*;
  use crate::api::innertube;
-@@ -1407,6 +1407,10 @@ impl Render for Shell {
+@@ -387,7 +387,11 @@ pub fn go_back_keep_playing(window: &mut Window, cx: &mut App) {
+ }
+ 
+ pub fn toggle_fullscreen(window: &mut Window, cx: &mut App) {
+-    window.toggle_fullscreen();
++    // a phone lies on its side in full screen, and not for a video that stands
++    let (w, h) = player(cx).read(cx).video_size;
++    if !phone(cx) || w >= h || window.is_fullscreen() {
++        window.toggle_fullscreen();
++    }
+     let ui = cx.global_mut::<UiState>();
+     if ui.windowed {
+         // windowed fullscreen -> real fullscreen, the layout stays the same
+@@ -1407,6 +1411,10 @@ impl Render for Shell {
              window.set_rem_size(rem);
          }
          let a = self.app.read(cx);
@@ -367,7 +380,18 @@ index 677303c..b755d0e 100644
          let music = super::music::state(cx);
          // music mode's "Now playing" shows the cover art unless the video is asked
          // for (fullscreen always shows the video)
-@@ -4361,8 +4365,7 @@ impl AppView {
+@@ -2894,6 +2902,10 @@ impl AppView {
+     }
+ 
+     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
++        if phone(cx) && cx.global::<UiState>().fullscreen {
++            exit_fullscreen(window, cx);
++            return;
++        }
+         if self.search_on.take().is_some_and(|r| r == self.route) {
+             self.show_suggestions = false;
+             window.focus(&self.focus, cx);
+@@ -4361,8 +4373,7 @@ impl AppView {
                  cx.notify();
              })
          };
@@ -377,7 +401,7 @@ index 677303c..b755d0e 100644
                  .absolute()
                  .right(px(right))
                  .bottom(px(bottom))
-@@ -4377,7 +4380,13 @@ impl AppView {
+@@ -4377,7 +4388,13 @@ impl AppView {
                  // (a click on the video opened the video beneath it instead)
                  .occlude()
                  // the video itself is drawn over this slot by `Shell`
@@ -392,7 +416,26 @@ index 677303c..b755d0e 100644
                  .child(
                      div()
                          .id("mini-info")
-@@ -5511,6 +5520,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5036,11 +5053,15 @@ impl Render for AppView {
+         }
+         let drawer_open = self.drawer_open;
+         let ui = *cx.global::<UiState>();
++        // a phone turned on its side shows the video alone, on the whole screen
++        let lying = |v: Size<Pixels>| v.width > px(480.) && v.height < px(480.);
++        let turned = is_watch && lying(vp) != lying(ui.viewport);
++        if turned && window.is_fullscreen() != lying(vp) {
++            window.defer(cx, |window, _| window.toggle_fullscreen());
++        }
+         if ui.viewport != vp || ui.shorts != is_shorts || ui.tab_bar_open != tab_bar_open || ui.drawer_open != drawer_open {
+             let ui = cx.global_mut::<UiState>();
+-            // a phone turned on its side shows the video alone
+-            let lying = |v: Size<Pixels>| v.width > px(480.) && v.height < px(480.);
+-            if is_watch && lying(vp) != lying(ui.viewport) {
++            if turned {
+                 ui.fullscreen = lying(vp);
+             }
+             ui.viewport = vp;
+@@ -5511,6 +5532,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
          return None;
      }
      let p = pal(cx);
@@ -400,7 +443,7 @@ index 677303c..b755d0e 100644
      let max_h = (window.viewport_size().height - px(16.)).max(px(80.));
      let (pos, content) = cx.global::<OpenMenu>().0.clone()?;
      if let MenuContent::Player(items) = content {
-@@ -5534,6 +5544,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5534,6 +5556,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                          .gap_4()
                          .px_4()
                          .h_9()
@@ -408,7 +451,7 @@ index 677303c..b755d0e 100644
                          .cursor_pointer()
                          .text_sm()
                          .text_color(p.text)
-@@ -5552,10 +5563,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5552,10 +5575,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
              }))
              .into_any_element(),
      };
@@ -420,7 +463,7 @@ index 677303c..b755d0e 100644
                      .id("ctx-menu")
                      .occlude()
                      .min_w(px(240.))
-@@ -5571,12 +5579,11 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5571,12 +5591,11 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                          cx.set_global(OpenMenu(None));
                          cx.refresh_windows();
                      })
