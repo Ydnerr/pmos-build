@@ -8,7 +8,7 @@ tar -xzf /w/kernel.apk -C /tmp/k 2> /dev/null || apk extract --allow-untrusted -
 git clone -q --depth 1 -b v7.1.3-r1 https://github.com/msm89x7-mainline/linux.git /tmp/linux; cd /tmp/linux; rm -rf .git
 bash scripts/extract-ikconfig "$(find /tmp/k -name 'vmlinuz*' -type f | head -n 1)" > /w/hasil/config
 # compiler-nya harus sama: kernel HP dibuild clang dengan CFI, dan modul tanpa CFI bikin kernelnya crash
-export LLVM=1
+export ARCH=arm64 LLVM=1
 cp /w/hasil/config .config; make -s olddefconfig
 diff /w/hasil/config .config | tee /tmp/beda; ! grep '^[<>]' /tmp/beda | grep -v '_VERSION\(_TEXT\)\?=\|CC_CAN_LINK\|_ML_\?DSA' || { echo "config-nya beda"; exit 1; }
 make -s -j"$(nproc)" modules_prepare
@@ -17,7 +17,7 @@ make -j"$(nproc)" M=sound/soc/qcom/qdsp6 KBUILD_MODPOST_WARN=1 modules > /tmp/bu
 for m in q6asm q6asm-dai; do
 	a=$(find /tmp/k -name "$m.ko*"); case "$a" in *.zst) zstd -qdc "$a" ;; *.xz) xz -dc "$a" ;; *.gz) gzip -dc "$a" ;; *) cat "$a" ;; esac > "/tmp/asli/$m.ko"
 	llvm-strip -g "sound/soc/qcom/qdsp6/$m.ko" -o "/w/hasil/$m.ko"
-	for k in "/tmp/asli/$m.ko" "/w/hasil/$m.ko"; do modinfo -F vermagic "$k"; nm -u "$k" | sort > "$k.nm"; size "$k" | tail -n 1; echo "CFI: $(nm "$k" | grep -c __kcfi_typeid)"; llvm-objdump -s -j .comment "$k" | tail -n 3; done
+	for k in "/tmp/asli/$m.ko" "/w/hasil/$m.ko"; do modinfo -F vermagic "$k"; llvm-nm -u "$k" | sort > "$k.nm"; llvm-size "$k" | tail -n 1; echo "CFI: $(llvm-nm "$k" | grep -c __kcfi_typeid)"; llvm-objdump -s -j .comment "$k" | tail -n 3; done
 	echo "== $m: simbol yang asli nggak punya"; ! comm -13 "/tmp/asli/$m.ko.nm" "/w/hasil/$m.ko.nm" | grep .
 	rm "/w/hasil/$m.ko.nm"
 	[ "$(modinfo -F vermagic "/tmp/asli/$m.ko")" = "$(modinfo -F vermagic "/w/hasil/$m.ko")" ]
