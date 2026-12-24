@@ -1,0 +1,83 @@
+# Stream Tube, a native YouTube client, with a layout for phones, for postmarketOS
+# edge on aarch64. Built by .github/workflows/build-streamtube.yml, which puts the
+# source of _commit next to this file and writes the checksums here
+maintainer="Ydnerr <161765315+Ydnerr@users.noreply.github.com>"
+pkgname=streamtube
+_commit=827325dbe9fe034adea365f48c9e83e24452905f
+pkgver=1.2.0_git20261224
+pkgrel=0
+pkgdesc="Stream Tube, a native YouTube client, with a layout for phones"
+url="https://github.com/Ydnerr/Stream-Tube-Desktop"
+arch="aarch64"
+license="MIT"
+# Opened while it runs, so abuild can't see them: the player, Mesa, Wayland's
+# libraries. Without one of these fonts it ends at once
+depends="
+	ca-certificates
+	font-dejavu
+	font-noto-emoji
+	font-roboto
+	mesa-egl
+	mesa-gles
+	mpv-libs
+	wayland-libs-client
+	wayland-libs-cursor
+	wayland-libs-egl
+	"
+makedepends="
+	cargo
+	clang-dev
+	fontconfig-dev
+	freetype-dev
+	libxcb-dev
+	libxkbcommon-dev
+	wayland-dev
+	"
+options="net !check" # crates; its tests want a desktop and the network
+source="
+	$pkgname-$_commit.tar.gz
+	0001-gles3.patch
+	0002-hp.patch
+	0004-instances.patch
+	0005-pixels.patch
+	0006-phone.patch
+	0007-plain.patch
+	0008-uploads.patch
+	0009-sound.patch
+	0010-phone-player.patch
+	$pkgname.sh
+	"
+builddir="$srcdir/$pkgname-$_commit"
+
+prepare() {
+	default_prepare
+
+	cargo fetch --target="$CTARGET" --locked
+
+	# rquickjs has bindings for musl, under the name the target has elsewhere
+	local dir
+	for dir in "$CARGO_HOME"/registry/src/*/rquickjs-sys-*/src/bindings; do
+		ln -sf "$CARCH-unknown-linux-musl.rs" "$dir/$CTARGET.rs"
+	done
+}
+
+build() {
+	# abuild builds for size and ends the program at a panic. This one draws
+	# video, and one bad answer from a server must not close it
+	export CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+	export CARGO_PROFILE_RELEASE_PANIC=unwind
+	export CARGO_PROFILE_RELEASE_LTO=thin
+	export CFLAGS="${CFLAGS/-Os/-O2}"
+	export RUSTFLAGS="${RUSTFLAGS:-} ${STREAMTUBE_RUSTFLAGS:-}"
+
+	cargo build --release --frozen
+}
+
+package() {
+	# Cheip's compositor knows the program by this path, and gives it the GPU
+	install -Dm755 target/release/streamtube "$pkgdir"/usr/lib/streamtube/streamtube
+	install -Dm755 "$srcdir"/streamtube.sh "$pkgdir"/usr/bin/streamtube
+	install -Dm644 packaging/linux/streamtube.desktop "$pkgdir"/usr/share/applications/streamtube.desktop
+	install -Dm644 assets/logo.png "$pkgdir"/usr/share/icons/hicolor/256x256/apps/streamtube.png
+	install -Dm644 LICENSE "$pkgdir"/usr/share/licenses/streamtube/LICENSE
+}

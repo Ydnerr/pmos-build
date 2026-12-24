@@ -1,0 +1,44 @@
+name: Build Stream Tube (package)
+
+# Stream Tube as an Alpine package for postmarketOS edge on aarch64: the recipe and the patches are in
+# packages/streamtube, the source is the commit named there
+on:
+  workflow_dispatch:
+  push:
+    branches: [streamtube-paket]
+
+concurrency:
+  group: streamtube-paket
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source of Stream Tube (the commit in the APKBUILD)
+        run: |
+          C=$(sed -n 's/^_commit=//p' packages/streamtube/APKBUILD)
+          git init -q src && git -C src fetch -q --depth=1 https://github.com/Ydnerr/Stream-Tube-Desktop.git "$C"
+          git -C src archive --prefix="streamtube-$C/" -o "$PWD/packages/streamtube/streamtube-$C.tar.gz" FETCH_HEAD
+      - name: Build the package (Alpine edge)
+        run: |
+          mkdir out
+          docker run --rm -v "$PWD:/w" alpine:edge sh -euc '
+            apk upgrade -q; apk add -q alpine-sdk
+            git config --global --add safe.directory "*"
+            # a key for this build only: its private half goes with the container
+            PACKAGER="Stream Tube CI <streamtube@rolex-build>" abuild-keygen -an
+            K=$(ls /root/.config/abuild/*.rsa.pub /root/.abuild/*.rsa.pub 2>/dev/null | head -n 1); cp "$K" /etc/apk/keys/
+            cd /w/packages/streamtube; abuild -F checksum
+            # the Redmi 4A has Cortex-A53 cores, the smallest of the 64-bit ones
+            STREAMTUBE_RUSTFLAGS="-C target-cpu=cortex-a53" REPODEST=/w/repo abuild -F -r
+            cp /w/repo/packages/aarch64/streamtube-[0-9]*.apk /w/out/
+            apk add -q --allow-untrusted /w/out/streamtube-*.apk
+            apk info -L streamtube; apk info -R streamtube; ls -l /w/out'
+      - uses: actions/upload-artifact@v4
+        with: {name: streamtube-apk, path: out, if-no-files-found: error}
