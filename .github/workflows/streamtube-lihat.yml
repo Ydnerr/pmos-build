@@ -4,61 +4,25 @@ name: Stream Tube - build dan foto di layar HP
 # Binary-nya di artifact streamtube, fotonya di artifact foto-streamtube
 on:
   push:
-    branches: [streamtube-coba]
+    branches: [streamtube-foto]
 
 concurrency:
-  group: streamtube-lihat
+  group: streamtube-foto
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  lihat:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            cargo-home
-            st-target
-          key: streamtube-${{ github.run_id }}
-          restore-keys: streamtube-
-      - name: Build
-        timeout-minutes: 90
-        run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/streamtube-lihat.sh build
-      - if: always()
-        run: sudo chown -R "$USER" .
-      # juga kalau gagal: yang lama itu membangun library-nya
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: |
-            cargo-home
-            st-target
-          key: streamtube-${{ github.run_id }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: streamtube, path: hasil, if-no-files-found: ignore}
-      - name: Foto
-        timeout-minutes: 8
-        run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/streamtube-lihat.sh foto
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: foto-streamtube, path: shots, if-no-files-found: ignore}
-
   # program tes shell r98 dari branch shell-tes (hangus akhir Februari 2027), shell-nya sama seperti di HP
   di-cheip:
-    needs: lihat
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions: {contents: read, actions: read}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: streamtube, path: hasil}
+        with: {name: streamtube, path: hasil, run-id: 51674846475, github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v4
         with: {name: cheip-shell-test, path: tes, run-id: 51663375571, github-token: "${{ github.token }}"}
       - run: |

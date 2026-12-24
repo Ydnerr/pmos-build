@@ -9,14 +9,17 @@ if [ "$(id -u)" = 0 ]; then
 		libxkbcommon xkeyboard-config eudev-libs libinput-libs
 	apk add -q sudo; cd /w/hasil; sh streamtube-tes.sh pasang; cd /
 	# YouTube menolak mesin GitHub, jadi semua video diganti film tes ini: kelihatan kalau warnanya salah atau kebalik
-	apk add -q ffmpeg; ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=30:d=60 -f lavfi -i sine=r=48000:d=60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p /usr/lib/streamtube/film.mp4
+	apk add -q ffmpeg
+	# foto buat README: Big Buck Bunny (c) Blender Foundation, CC BY 3.0
+	for u in https://download.blender.org/peach/bigbuckbunny_movies/big_buck_bunny_480p_h264.mov https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_640x360.m4v https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4; do
+		ffmpeg -v error -y -ss 62 -i "$u" -t 300 -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -ac 2 /usr/lib/streamtube/film.mp4 && { echo "film: $u"; break; }
+	done
 	# kartu suaranya: dipakai app lain (nggak bisa dibuka) sampai file ini diganti sama kartu kosong
 	echo 'pcm.!default { type hw; card 9; }' > /etc/kartu.conf; chown 10000 /etc/kartu.conf
 	sed -i 's|STREAMTUBE_PERF=1|& ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:/etc/kartu.conf|' /usr/bin/streamtube
 	# satu Short yang pasti ada komentarnya
 	sed -i 's|STREAMTUBE_PERF=1|& STREAMTUBE_FILM=/usr/lib/streamtube/film.mp4 STREAMTUBE_SHORT=jNQXAC9IVRw|' /usr/bin/streamtube
-	apk add -q perf; (sleep 67; sh /w/hasil/streamtube-tes.sh profil > /w/shots/profil.txt 2>&1) & # selagi komentarnya digeser
-	echo "nyala sejak: $(cut -d. -f1 /proc/uptime) detik"; adduser -D -u 10000 cheip
+		echo "nyala sejak: $(cut -d. -f1 /proc/uptime) detik"; adduser -D -u 10000 cheip
 	install -d -m 700 -o cheip -g cheip /run/user /run/user/10000
 	chown cheip /w/shots
 	exec su cheip -s /bin/sh -c "sh $0"
@@ -24,7 +27,7 @@ fi
 export HOME=/home/cheip XDG_RUNTIME_DIR=/run/user/10000 XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1
 export MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLES_VERSION_OVERRIDE=3.0 CHEIP_APP=streamtube CHEIP_SHOTS=/w/shots
 # detik, lalu apa yang dilakukan (titik layar 360x612)
-export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text me at the zoo;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 drag 180 500 180 260;38 drag 180 500 180 260;39 shot 19-hasil-geser;40 drag 180 260 180 500;41 drag 180 260 180 500;42 drag 180 260 180 500;44 tap 180 250;55 shot 05-video;56 tap 180 414;61 shot 06-komentar;62 drag 180 500 180 440;65 shot 07-komentar-geser;66 drag 180 560 180 260;67 drag 180 560 180 260;68 drag 180 560 180 260;69 drag 180 560 180 260;70 drag 180 560 180 260;71 drag 180 560 180 260;72 drag 180 560 180 260;73 drag 180 560 180 260;75 back;78 shot 08-komentar-tutup;79 drag 180 560 180 300;80 drag 180 560 180 300;81 drag 180 560 180 300;82 drag 180 560 180 300;83 drag 180 560 180 300;85 shot 16-saran-geser;86 drag 180 420 180 380;87 shot 17-saran-geser-dikit;88 tap 180 420;98 shot 18-saran-dibuka;99 back;103 tap 180 60;105 tap 338 22;107 shot 09-menu;108 tap 180 100;110 back;114 shot 10-mini;115 tap 332 345;118 shot 11-menu-kartu;119 tap 100 60;121 back;124 tap 135 586;134 shot 12-shorts;135 tap 324 368;142 shot 13-shorts-komentar;143 back;145 shot 14-shorts-tutup;146 drag 180 450 180 150;150 shot 15-shorts-2;165 closed 0'
+export CHEIP_STEPS='15 opened 1;16 tap 330 28;19 text big buck bunny blender foundation;24 key 28;37 shot cari;38 tap 180 250;55 shot video;56 tap 180 100;57 shot kontrol;59 tap 180 100;60 tap 338 182;61 size 640 360;66 tap 320 180;67 shot penuh-kontrol;73 shot penuh;74 back;75 size 360 612;78 tap 180 100;79 tap 338 22;81 shot menu;82 tap 180 60;84 drag 180 560 180 330;86 shot saran;88 tap 90 586;98 shot beranda;100 closed 0'
 (sleep 57; sh /w/hasil/streamtube-tes.sh angka > /w/shots/angka.txt 2>&1) &
 r=0
 # kartunya dilepas app lain di detik 152, terus gantian lewat MPRIS kayak shell r98
