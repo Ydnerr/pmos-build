@@ -69,8 +69,8 @@ jobs:
             done
           }
           foto sesudah
-          git fetch -q --deepen=60 origin
-          git fetch -q --depth=60 https://github.com/cheipstudio-cmyk/cheip-os main
+          git fetch -q --deepen=300 origin
+          git fetch -q --depth=300 https://github.com/cheipstudio-cmyk/cheip-os main
           git checkout -q "$(git merge-base HEAD FETCH_HEAD)"
           foto sebelum
           cd ..
