@@ -1,0 +1,32 @@
+Date: 2026-12-24 UTC
+[20:58:47.082] weston 16.0.0
+               https://wayland.freedesktop.org
+               Bug reports to: https://gitlab.freedesktop.org/wayland/weston/issues/
+               Build: 16.0.0
+[20:58:47.082] Command line: weston --backend=headless --renderer=pixman --width=360 --height=5200 --scale=1 --shell=kiosk --socket=tinggi --idle-time=0
+[20:58:47.082] OS: Linux, 7.0.0-1020-azure, #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026, aarch64
+[20:58:47.082] Flight recorder: enabled, scopes subscribed: log
+[20:58:47.082] Starting with no config file.
+[20:58:47.082] Output repaint window is 7 ms maximum.
+[20:58:47.082] Loading module '/usr/lib/libweston-16/headless-backend.so'
+[20:58:47.086] Using Pixman renderer
+[20:58:47.086] Registered plugin API 'weston_windowed_output_api_headless_v2' of size 16
+[20:58:47.086] Color manager: no-op
+                 protocol support: no
+[20:58:47.086] Color representation not supported by renderer
+[20:58:47.086] Output 'headless' attempts EOTF mode SDR and colorimetry mode default.
+[20:58:47.086] Output 'headless' using color profile: stock sRGB color profile
+[20:58:47.086] Output 'headless' enabled with head(s) headless
+[20:58:47.086] Compositor capabilities:
+               arbitrary surface rotation: yes
+               screen capture uses y-flip: no
+               cursor planes: no
+               arbitrary resolutions: no
+               view mask clipping: yes
+               explicit sync: no
+               color operations: no
+               color representation: no
+               in-shader blending: no
+               presentation clock: CLOCK_MONOTONIC_RAW, id 4
+               presentation clock resolution: 0.000000001 s
+[20:58:47.086] Loading module '/usr/lib/weston/kiosk-shell.so'
