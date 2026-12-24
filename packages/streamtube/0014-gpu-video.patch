@@ -3,6 +3,7 @@ The graphics card gives each picture its colours and size, not the processor
 mpv drew in software: 50 ms for each picture of a 1080p video on a Cortex-A53, and
 the window then copied 3 MB to the graphics card, for 10 pictures a second at best.
 Now mpv draws with OpenGL in a texture that the window shows as it is.
+Ambient mode and the crop of black bars need the pixels, and rest meanwhile.
 
 diff --git a/Cargo.lock b/Cargo.lock
 index d862442..0abf177 100644

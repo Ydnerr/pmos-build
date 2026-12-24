@@ -40,7 +40,7 @@ putar) # catatan pemutarnya: kecepatan, suara, buffering
 	grep -E 'property: speed|command: loadfile|audio (ready|playback|start|end)|underrun|buffering|Reset playback|Too many|restart complete|recover|lost|Opening' "$H/mpv.log" | cut -c1-190 | tail -n 90 ;;
 profil) # selagi videonya jalan: CPU-nya habis di fungsi apa
 	command -v perf > /dev/null || sudo apk add perf
-	sudo perf record -q -g -o /tmp/st.perf -p "$(pgrep -x streamtube)" -- sleep 8 2> /tmp/st.perf.txt || cat /tmp/st.perf.txt
+	sudo perf record -q -g -o /tmp/st.perf -p "$(pgrep -x streamtube)" -- sleep 7 2> /tmp/st.perf.txt || cat /tmp/st.perf.txt
 	for s in comm dso,sym; do sudo perf report -i /tmp/st.perf --stdio --no-children -g none -s $s 2> /dev/null | grep -v '^#\|^$' | head -n 32 | cut -c1-120; echo; done
 	sudo rm /tmp/st.perf ;;
 copot)
