@@ -49,7 +49,7 @@ jobs:
         if: always()
         with: {name: foto-streamtube, path: shots, if-no-files-found: ignore}
 
-  # tes compositor dari build Aeri terakhir (branch servo), shell-nya sama seperti di HP
+  # program tes shell r98 dari branch shell-tes (hangus akhir Februari 2027), shell-nya sama seperti di HP
   di-cheip:
     needs: lihat
     runs-on: ubuntu-24.04-arm
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: streamtube, path: hasil}
       - uses: actions/download-artifact@v4
-        with: {name: cheip-shell-test, path: tes, run-id: 51097035771, github-token: "${{ github.token }}"}
+        with: {name: cheip-shell-test, path: tes, run-id: 51663375571, github-token: "${{ github.token }}"}
       - run: |
           mkdir -p shots; chmod +x tes/cheip-shell-test
           sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
