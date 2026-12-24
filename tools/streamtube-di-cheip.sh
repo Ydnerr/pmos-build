@@ -5,7 +5,7 @@ set -eu
 if [ "$(id -u)" = 0 ]; then
 	apk upgrade -q
 	apk add -q ca-certificates wayland-libs-client wayland-libs-cursor wayland-libs-egl bubblewrap dbus \
-		mesa-dri-gallium mesa-egl mesa-gles mesa-gbm libdrm font-dejavu font-roboto fontconfig gstreamer gst-plugins-base \
+		mesa-dri-gallium mesa-egl mesa-gles mesa-gbm libdrm font-dejavu font-roboto font-noto-emoji fontconfig gstreamer gst-plugins-base \
 		libxkbcommon xkeyboard-config eudev-libs libinput-libs
 	mkdir -p /usr/lib/ytm-rs
 	# pasang, balik, pasang lagi pakai alat yang sama seperti di HP (di sini Aeri-nya cuma pura-pura)
@@ -19,7 +19,7 @@ fi
 export HOME=/home/cheip XDG_RUNTIME_DIR=/run/user/10000 XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1
 export MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLES_VERSION_OVERRIDE=3.0 CHEIP_APP=ytm-rs CHEIP_SHOTS=/w/shots
 # detik, lalu apa yang dilakukan (titik layar 360x612)
-export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 drag 180 500 180 200;18 shot 02-geser;19 tap 330 28;22 shot 03-cari;23 text kucing lucu;25 key 28;36 shot 04-hasil;37 tap 180 250;47 shot 05-video;48 drag 180 500 180 250;50 shot 06-video-geser;51 back;54 shot 07-mini;55 tap 135 586;66 shot 08-shorts;67 tap 315 586;72 shot 09-anda;73 tap 288 28;76 shot 10-setelan;77 tap 225 586;82 shot 11-langganan;83 closed 0'
+export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text kucing lucu;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 drag 180 500 180 250;54 shot 06-video-geser;55 back;59 shot 07-mini;60 back;63 shot 08-beranda;64 tap 135 586;75 shot 09-shorts;76 tap 315 586;80 tap 288 28;84 shot 10-setelan;85 size 640 336;89 shot 11-tidur;90 closed 0'
 (sleep 50; sh /w/hasil/streamtube-tes.sh angka > /w/shots/angka.txt 2>&1) &
 r=0
 timeout 200 dbus-run-session -- /w/tes/cheip-shell-test real_app --ignored --nocapture > /w/shots/cheip.log 2>&1 || r=$?

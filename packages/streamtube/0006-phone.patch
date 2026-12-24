@@ -425,7 +425,7 @@ index de9b7c8..af5c3c8 100644
                  .pb_24()
                  .when(!history.is_empty(), |d| {
 diff --git a/src/ui/pages/playlist.rs b/src/ui/pages/playlist.rs
-index c4d262d..e2263b0 100644
+index c4d262d..2c8fd3c 100644
 --- a/src/ui/pages/playlist.rs
 +++ b/src/ui/pages/playlist.rs
 @@ -395,7 +395,7 @@ impl Render for PlaylistPage {
@@ -442,7 +442,7 @@ index c4d262d..e2263b0 100644
              }
          };
 -        page_scroll("pl-scroll", &self.scroll).child(div().flex().items_start().gap_6().px_6().pt_6().pb_24().child(header).child(list))
-+        page_scroll("pl-scroll", &self.scroll).child(div().flex().when(phone(cx), |d| d.flex_col()).items_start().gap_6().px(gutter(cx)).pt_6().pb_24().child(header).child(list))
++        page_scroll("pl-scroll", &self.scroll).child(div().flex().map(|d| if phone(cx) { d.flex_col() } else { d.items_start() }).gap_6().px(gutter(cx)).pt_6().pb_24().child(header).child(list))
      }
  }
 diff --git a/src/ui/pages/search.rs b/src/ui/pages/search.rs
@@ -485,10 +485,10 @@ index e687d4d..ab3b6fa 100644
                  .into_any_element()
              }
 diff --git a/src/ui/pages/settings.rs b/src/ui/pages/settings.rs
-index f7678ab..ad4567a 100644
+index f7678ab..2b26410 100644
 --- a/src/ui/pages/settings.rs
 +++ b/src/ui/pages/settings.rs
-@@ -1579,7 +1579,8 @@ impl Render for SettingsPage {
+@@ -1579,11 +1579,13 @@ impl Render for SettingsPage {
          let p = pal(cx);
          let query = settings_search_text(self.search.read(cx).value().trim());
          QUERY.with(|q| *q.borrow_mut() = query.clone());
@@ -498,7 +498,12 @@ index f7678ab..ad4567a 100644
              div()
                  .flex()
                  .items_center()
-@@ -1651,8 +1652,8 @@ impl Render for SettingsPage {
+                 .gap_2()
++                .when(phone, |d| d.w_full())
+                 .mb_3()
+                 .px_3()
+                 .h_9()
+@@ -1651,8 +1653,8 @@ impl Render for SettingsPage {
              }
              QUERY.with(|q| q.borrow_mut().clear());
              return page_scroll("settings-scroll", &self.scroll).child(
@@ -509,7 +514,7 @@ index f7678ab..ad4567a 100644
                  ),
              );
          }
-@@ -1672,12 +1673,12 @@ impl Render for SettingsPage {
+@@ -1672,12 +1674,12 @@ impl Render for SettingsPage {
          };
          let title = SECTIONS.iter().find(|s| s.0 == self.section).map(|s| t(s.1)).unwrap_or("");
          page_scroll("settings-scroll", &self.scroll).child(
