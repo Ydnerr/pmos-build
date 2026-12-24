@@ -28,10 +28,10 @@ angka)
 		a=$(t); sleep 10
 		echo "CPU $((($(t) - a) / 10))% dari 400%, RAM $(awk '/VmRSS/{print int($2 / 1024)}' "/proc/$p/status") MB, sisa $(awk '/MemAvailable/{print int($2 / 1024)}' /proc/meminfo) MB"
 	fi
-	grep -v '^\[perf\]\|^\[putar\]\|^\[gpu\]\|proxy\]\|^\[hls' "$L" | cut -c1-220 | tail -n 20
-	grep '^\[putar\]' "$L" | tail -n 5; grep '^\[perf\] mpv [1-9]' "$L" | tail -n 3; grep '^\[gpu\]' "$L" | tail -n 15 ;;
+	grep -v '^\[perf\]\|^\[putar\]\|^\[gpu\]\|^\[draw\]\|proxy\]\|^\[hls' "$L" | cut -c1-220 | tail -n 20
+	grep '^\[putar\]' "$L" | tail -n 5; grep '^\[perf\] mpv [1-9]' "$L" | tail -n 3; grep '^\[gpu\]' "$L" | tail -n 12; grep '^\[draw\]' "$L" | tail -n 12 ;;
 fc) # habis nutup sendiri: kata-kata terakhirnya
-	grep -v '^\[perf\]\|^\[putar\]\|^\[gpu\]\|proxy\]\|^\[hls' "$L" | tail -n 25 | cut -c1-600 ;;
+	grep -v '^\[perf\]\|^\[putar\]\|^\[gpu\]\|^\[draw\]\|proxy\]\|^\[hls' "$L" | tail -n 25 | cut -c1-600 ;;
 putar) # catatan pemutarnya: kecepatan, suara, buffering
 	grep -E 'property: speed|command: loadfile|audio (ready|playback|start|end)|underrun|buffering|Reset playback|Too many|restart complete|recover|lost|Opening' "$H/mpv.log" | cut -c1-190 | tail -n 90 ;;
 profil) # selagi videonya jalan: CPU-nya habis di fungsi apa

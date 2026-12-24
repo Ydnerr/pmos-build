@@ -2,10 +2,10 @@ Only for the test on the phone: what the graphics code says, and how many
 frames it draws, go to the log
 
 diff --git a/src/player/controller.rs b/src/player/controller.rs
-index 65e50e2..ca173ea 100644
+index bcc40f9..1248f76 100644
 --- a/src/player/controller.rs
 +++ b/src/player/controller.rs
-@@ -724,6 +724,14 @@ impl Player {
+@@ -727,6 +727,14 @@ impl Player {
          match created {
              Ok(m) => {
                  self.mpv = Some(m.clone());
@@ -20,7 +20,7 @@ index 65e50e2..ca173ea 100644
                  self.engine_generation += 1;
                  self.apply_ab_loop();
                  let generation = self.engine_generation;
-@@ -1567,6 +1575,10 @@ impl Player {
+@@ -1573,6 +1581,10 @@ impl Player {
                          p.load_current(resume, true, cx);
                      }
                      Err(e) => {
@@ -32,7 +32,7 @@ index 65e50e2..ca173ea 100644
                          p.loading = false;
                          if streams::is_unavailable(&e) {
 diff --git a/src/player/mpv.rs b/src/player/mpv.rs
-index 32735ca..137e8c5 100644
+index 5989474..83915b2 100644
 --- a/src/player/mpv.rs
 +++ b/src/player/mpv.rs
 @@ -135,6 +135,7 @@ const RP_SW_FORMAT: c_int = 18;
@@ -43,7 +43,7 @@ index 32735ca..137e8c5 100644
  
  #[repr(C)]
  struct mpv_opengl_init_params {
-@@ -608,6 +609,7 @@ impl Mpv {
+@@ -611,6 +612,7 @@ impl Mpv {
                      break rc;
                  }
              };
@@ -172,3 +172,50 @@ index f897460..ec9234b 100644
          }
      }
  
+diff --git a/vendor/gpui-pre/src/window.rs b/vendor/gpui-pre/src/window.rs
+index 66d469d..b0f34cf 100644
+--- a/vendor/gpui-pre/src/window.rs
++++ b/vendor/gpui-pre/src/window.rs
+@@ -3658,6 +3658,7 @@ impl Window {
+     /// the contents of the new [`Scene`], use [`Self::present`].
+     #[profiling::function]
+     pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
++        let began = cpu_time();
+         // Drain every draw in profiler builds so a previous frame's
+         // first-invalidation timestamp can't be attributed to this one.
+         #[cfg(feature = "profiler")]
+@@ -3810,6 +3811,8 @@ impl Window {
+             self.debug_frame_overlay.record_frame(draw_duration);
+         }
+ 
++        draw_log(self.rendered_frame.scene.moved.is_some(), cpu_time() - began);
++
+         // Exit the scope to obtain the arena-clear token this draw owes; the
+         // scope's teardown itself happens in `ElementArenaScope::drop`.
+         arena_scope.exit(&cx.element_arena)
+@@ -10712,3 +10715,25 @@ mod inspector_tests {
+         .expect("closed inspector has no bookkeeping and no style overrides");
+     }
+ }
++
++/// What this thread has used of a core, in ms
++fn cpu_time() -> f64 {
++    let mut t: libc::timespec = unsafe { std::mem::zeroed() };
++    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
++    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
++}
++
++/// Every two seconds: the frames in which something was only moved, and the others
++fn draw_log(moved: bool, took: f64) {
++    static SEEN: std::sync::Mutex<Option<(std::time::Instant, [[f64; 3]; 2])>> = std::sync::Mutex::new(None);
++    let mut seen = SEEN.lock().unwrap();
++    let (since, sums) = seen.get_or_insert((std::time::Instant::now(), [[0.; 3]; 2]));
++    let [n, sum, longest] = &mut sums[moved as usize];
++    (*n, *sum, *longest) = (*n + 1., *sum + took, longest.max(took));
++    let t = since.elapsed().as_secs_f64();
++    if t >= 2. {
++        let line = |[n, sum, longest]: [f64; 3]| format!("{:.1}/s {:.1} ms, the longest {:.1}", n / t, sum / n.max(1.), longest);
++        eprintln!("[draw] moved {} | drawn {}", line(sums[1]), line(sums[0]));
++        *seen = None;
++    }
++}

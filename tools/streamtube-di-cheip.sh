@@ -24,18 +24,18 @@ fi
 export HOME=/home/cheip XDG_RUNTIME_DIR=/run/user/10000 XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1
 export MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLES_VERSION_OVERRIDE=3.0 CHEIP_APP=streamtube CHEIP_SHOTS=/w/shots
 # detik, lalu apa yang dilakukan (titik layar 360x612)
-export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text me at the zoo;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 tap 180 414;54 shot 06-komentar;55 drag 180 500 180 440;58 shot 07-komentar-geser;59 drag 180 560 180 260;60 drag 180 560 180 260;61 drag 180 560 180 260;62 drag 180 560 180 260;63 drag 180 560 180 260;64 drag 180 560 180 260;65 drag 180 560 180 260;66 drag 180 560 180 260;68 back;71 shot 08-komentar-tutup;72 tap 180 60;74 tap 338 22;76 shot 09-menu;77 tap 180 100;79 back;83 shot 10-mini;84 tap 332 345;87 shot 11-menu-kartu;88 tap 100 60;90 back;93 tap 135 586;103 shot 12-shorts;104 tap 324 368;111 shot 13-shorts-komentar;112 back;114 shot 14-shorts-tutup;115 drag 180 450 180 150;119 shot 15-shorts-2;134 closed 0'
+export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text me at the zoo;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 tap 180 414;54 shot 06-komentar;55 drag 180 500 180 440;58 shot 07-komentar-geser;59 drag 180 560 180 260;60 drag 180 560 180 260;61 drag 180 560 180 260;62 drag 180 560 180 260;63 drag 180 560 180 260;64 drag 180 560 180 260;65 drag 180 560 180 260;66 drag 180 560 180 260;68 back;71 shot 08-komentar-tutup;72 drag 180 560 180 300;73 drag 180 560 180 300;74 drag 180 560 180 300;75 drag 180 560 180 300;76 drag 180 560 180 300;78 shot 16-saran-geser;79 drag 180 420 180 380;80 shot 17-saran-geser-dikit;81 tap 180 420;91 shot 18-saran-dibuka;92 back;96 tap 180 60;98 tap 338 22;100 shot 09-menu;101 tap 180 100;103 back;107 shot 10-mini;108 tap 332 345;111 shot 11-menu-kartu;112 tap 100 60;114 back;117 tap 135 586;127 shot 12-shorts;128 tap 324 368;135 shot 13-shorts-komentar;136 back;138 shot 14-shorts-tutup;139 drag 180 450 180 150;143 shot 15-shorts-2;158 closed 0'
 (sleep 50; sh /w/hasil/streamtube-tes.sh angka > /w/shots/angka.txt 2>&1) &
 r=0
-# kartunya dilepas app lain di detik 121, terus gantian lewat MPRIS kayak shell r98
+# kartunya dilepas app lain di detik 145, terus gantian lewat MPRIS kayak shell r98
 cat > /tmp/suara.sh <<'AKHIR'
 bilang() { echo "$(cut -d. -f1 /proc/uptime) $1"; [ "$1" = dilepas ] || dbus-send --session --print-reply --dest=org.mpris.MediaPlayer2.streamtube /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player."$1" > /dev/null; }
-sleep 121; echo 'pcm.!default { type null; }' > /etc/kartu.conf; bilang dilepas
+sleep 145; echo 'pcm.!default { type null; }' > /etc/kartu.conf; bilang dilepas
 sleep 3; bilang Pause; sleep 3; bilang Play
 AKHIR
-timeout 210 dbus-run-session -- sh -c 'sh /tmp/suara.sh > /w/shots/suara.txt 2>&1 & exec /w/tes/cheip-shell-test real_app --ignored --nocapture' > /w/shots/cheip.log 2>&1 || r=$?
+timeout 235 dbus-run-session -- sh -c 'sh /tmp/suara.sh > /w/shots/suara.txt 2>&1 & exec /w/tes/cheip-shell-test real_app --ignored --nocapture' > /w/shots/cheip.log 2>&1 || r=$?
 cp $XDG_RUNTIME_DIR/cheip-app-linux.streamtube.log /w/shots/app.log || true
 L=$HOME/.local/share/cheip-apps/linux.streamtube/mpv.log; head -c 400000 $L > /w/shots/mpv.log || true
 { echo "minta kartu lagi: $(grep -c 'Run command: ao-reload' $L)x"; grep "AO: \[\|Set property: ao\|draining\|drain timeout" $L | uniq -c -f 2 | tail -n 30; } >> /w/shots/suara.txt || true
-grep -v "frames so far" /w/shots/cheip.log | tail -n 25; echo "== log Stream Tube"; grep -v '^\[perf\]' /w/shots/app.log | head -n 30; echo "== suara"; cat /w/shots/suara.txt; echo "== angka"; grep "CPU\|gpu\|putar\|perf" /w/shots/angka.txt
+grep -v "frames so far" /w/shots/cheip.log | tail -n 25; echo "== log Stream Tube"; grep -v '^\[perf\]\|^\[draw\]\|^\[gpu\]' /w/shots/app.log | head -n 30; echo "== suara"; cat /w/shots/suara.txt; echo "== angka"; grep "CPU\|gpu\|putar\|perf" /w/shots/angka.txt; grep "^\[draw\]" /w/shots/app.log
 exit $r

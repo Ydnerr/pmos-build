@@ -1,0 +1,673 @@
+On a phone a scroll moves the page instead of laying it out again
+
+Each step of a scroll built every card and comment of the page once more, 45 ms
+of an old CPU, so under a playing video it went at 7 to 10 steps a second. Now
+a phone's page is painted 400 points past the screen on either side, and up to
+there the next frames only move what was painted. It is laid out again past
+that, and before a press, which has to find everything where it is seen.
+
+Up next was laid out whole, 20 to 100 cards of it. It and the comments are one
+kind of column now, which lays out what is near the screen and knows how high
+the rest is. Two more things had the page laid out over and over: pictures,
+which now come up together when they come in together, and the wheel that turned
+while more was loading, which is a word on a phone.
+
+diff --git a/src/ui/image_cache.rs b/src/ui/image_cache.rs
+index bae27ea..1013ca4 100644
+--- a/src/ui/image_cache.rs
++++ b/src/ui/image_cache.rs
+@@ -79,6 +79,11 @@ impl Slot {
+                             cache.schedule_trim(cx);
+                         });
+                     }
++                });
++                // Showing one lays the page out again, so those that come in together are shown together
++                let late = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.subsec_millis() % 200);
++                cx.background_executor().timer(std::time::Duration::from_millis(200 - late as u64)).await;
++                cx.update(|cx| {
+                     for v in views {
+                         cx.notify(v);
+                     }
+diff --git a/src/ui/pages/watch.rs b/src/ui/pages/watch.rs
+index 40d6dd2..e4e7376 100644
+--- a/src/ui/pages/watch.rs
++++ b/src/ui/pages/watch.rs
+@@ -55,7 +55,8 @@ pub struct WatchPage {
+     comments: Option<Load<Arc<CommentPage>>>,
+     comments_more_loading: bool,
+     comments_generation: u64,
+-    comment_layout: std::rc::Rc<std::cell::RefCell<CommentLayoutCache>>,
++    comment_heights: std::rc::Rc<std::cell::RefCell<Vec<Pixels>>>,
++    related_heights: std::rc::Rc<std::cell::RefCell<Vec<Pixels>>>,
+     comment_draft: Option<CommentDraft>,
+     sending_reactions: HashSet<String>,
+     comment_sort_new: bool,
+@@ -94,49 +95,6 @@ pub struct WatchPage {
+ 
+ /// The chapters panel beside the player is open (toggled from the player's
+ /// chapter title or the description; closed again for each new video).
+-#[derive(Default)]
+-struct CommentLayoutCache {
+-    generation: u64,
+-    list_top: Option<f32>,
+-    heights: Vec<f32>,
+-}
+-fn comment_window(count: usize, heights: &[f32], list_top: Option<f32>, vp_top: f32, vp_bottom: f32) -> (usize, usize, f32, f32) {
+-    const EST_COMMENT_H: f32 = 110.0;
+-    const COMMENT_OVERSCAN: f32 = 800.0;
+-    if count == 0 {
+-        return (0, 0, 0.0, 0.0);
+-    }
+-    let Some(top0) = list_top.filter(|_| vp_bottom > vp_top) else {
+-        let end = count.min(24);
+-        let bottom_h: f32 = (end..count).map(|i| heights.get(i).copied().filter(|&h| h > 0.0).unwrap_or(EST_COMMENT_H)).sum();
+-        return (0, end, 0.0, bottom_h);
+-    };
+-    let overscan = COMMENT_OVERSCAN.min(vp_bottom - vp_top);
+-    let min_y = vp_top - overscan;
+-    let max_y = vp_bottom + overscan;
+-    let mut start = 0usize;
+-    let mut end = 0usize;
+-    let mut top_h = 0.0f32;
+-    let mut bottom_h = 0.0f32;
+-    let mut y = top0;
+-    let mut in_view = false;
+-    for i in 0..count {
+-        let h = heights.get(i).copied().filter(|&v| v > 0.0).unwrap_or(EST_COMMENT_H);
+-        let y_end = y + h;
+-        if !in_view && y_end < min_y {
+-            top_h += h;
+-            start = i + 1;
+-            end = start;
+-        } else if y <= max_y {
+-            in_view = true;
+-            end = i + 1;
+-        } else {
+-            bottom_h += h;
+-        }
+-        y = y_end;
+-    }
+-    (start, end, top_h, bottom_h)
+-}
+ static CHAPTERS_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ 
+ pub fn toggle_chapters(cx: &mut App) {
+@@ -255,7 +213,8 @@ impl WatchPage {
+             comments: None,
+             comments_more_loading: false,
+             comments_generation: 0,
+-            comment_layout: Default::default(),
++            comment_heights: Default::default(),
++            related_heights: Default::default(),
+             comment_draft: None,
+             sending_reactions: HashSet::new(),
+             comment_sort_new: false,
+@@ -753,6 +712,7 @@ impl WatchPage {
+     fn load_comments(&mut self, token: String, append: bool, cx: &mut Context<Self>) {
+         if !append {
+             self.comments_generation += 1;
++            self.comment_heights.take();
+             self.comments = Some(Load::Loading);
+         }
+         let generation = self.comments_generation;
+@@ -1675,69 +1635,12 @@ impl WatchPage {
+                 );
+             }
+         } else {
+-            let count = data.comments.len();
+-            let vp = self.scroll.bounds();
+-            let vp_top: f32 = vp.origin.y.into();
+-            let vp_bottom = vp_top + f32::from(vp.size.height);
+-            let (start, end, top_h, bottom_h) = {
+-                let mut cache = self.comment_layout.borrow_mut();
+-                if cache.generation != self.comments_generation || cache.heights.len() > count {
+-                    cache.generation = self.comments_generation;
+-                    cache.list_top = None;
+-                    cache.heights.clear();
+-                }
+-                if cache.heights.len() < count {
+-                    cache.heights.resize(count, 0.0);
+-                }
+-                comment_window(count, &cache.heights, cache.list_top, vp_top, vp_bottom)
+-            };
+-            let list_cache = self.comment_layout.clone();
+-            let generation = self.comments_generation;
+-            let mut list_col = div().flex().flex_col().relative().child(
+-                canvas(
+-                    move |b, _, _| {
+-                        let mut c = list_cache.borrow_mut();
+-                        if c.generation == generation {
+-                            c.list_top = Some(b.origin.y.into());
+-                        }
+-                    },
+-                    |_, _, _, _| {},
+-                )
+-                .absolute()
+-                .size_full(),
+-            );
+-            if top_h > 0.0 {
+-                list_col = list_col.child(div().h(px(top_h)));
+-            }
+-            for i in start..end {
+-                let item_cache = self.comment_layout.clone();
+-                list_col = list_col.child(
+-                    div()
+-                        .relative()
+-                        .pb_6()
+-                        .child(self.render_comment(&data.comments[i], false, cx))
+-                        .child(
+-                            canvas(
+-                                move |b, _, _| {
+-                                    let mut c = item_cache.borrow_mut();
+-                                    if c.generation == generation && i < c.heights.len() {
+-                                        c.heights[i] = b.size.height.into();
+-                                    }
+-                                },
+-                                |_, _, _, _| {},
+-                            )
+-                            .absolute()
+-                            .size_full(),
+-                        ),
+-                );
+-            }
+-            if bottom_h > 0.0 {
+-                list_col = list_col.child(div().h(px(bottom_h)));
+-            }
+-            col = col.child(list_col);
++            let (count, data) = (data.comments.len(), data.clone());
++            let part = cx.processor(move |page: &mut Self, i: usize, _, cx| div().pb_6().child(page.render_comment(&data.comments[i], false, cx)).into_any_element());
++            col = col.child(long_column(&self.scroll, &self.comment_heights, count, part));
+         }
+         if data.continuation.is_some() && self.comments_more_loading {
+-            col = col.child(spinner(cx));
++            col = col.child(loading_more(cx));
+         }
+         col.into_any_element()
+     }
+@@ -2246,15 +2149,12 @@ impl WatchPage {
+                         }),
+                 ),
+         );
+-        let mut shorts = Vec::new();
++        let (mut shorts, mut cards) = (Vec::new(), Vec::new());
+         for it in &w.related {
+             match it {
+                 Item::Video(v) if store::is_filtered(v, &s) => {}
+                 Item::Video(v) if v.is_short => shorts.push(v.clone()),
+-                Item::Video(v) if phone(cx) => {
+-                    let width = content_width(cx);
+-                    col = col.child(div().pb_4().child(video_card(v, width, true, cx)));
+-                }
++                Item::Video(_) | Item::Playlist(_) if phone(cx) => cards.push(it.clone()),
+                 Item::Video(v) => col = col.child(compact_row(v, thumb_size, false, None, Vec::new(), cx)),
+                 Item::Playlist(pl) => {
+                     let id = pl.id.clone();
+@@ -2281,6 +2181,11 @@ impl WatchPage {
+                 Item::Channel(_) => {}
+             }
+         }
++        if !cards.is_empty() {
++            let (count, width) = (cards.len(), content_width(cx));
++            let card = move |i: usize, _: &mut Window, cx: &mut App| div().pb_6().child(grid_item(&cards[i], width, true, cx)).into_any_element();
++            col = col.child(long_column(&self.scroll, &self.related_heights, count, card));
++        }
+         if !shorts.is_empty() && !s.hide_shorts {
+             col = col.child(
+                 div()
+@@ -2293,7 +2198,7 @@ impl WatchPage {
+             );
+         }
+         if self.related_more_loading {
+-            col = col.child(spinner(cx));
++            col = col.child(loading_more(cx));
+         }
+         col.into_any_element()
+     }
+diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
+index fd5ee20..ec65d51 100644
+--- a/src/ui/widgets.rs
++++ b/src/ui/widgets.rs
+@@ -3,7 +3,7 @@ use super::*;
+ use crate::api::types::DescriptionLink;
+ use crate::i18n::{t, tf};
+ use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle, ScrollbarMode};
+-use std::cell::Cell;
++use std::cell::{Cell, RefCell};
+ use std::rc::Rc;
+ use std::time::Instant;
+ 
+@@ -62,7 +62,85 @@ impl ParentElement for PageScroll {
+ 
+ impl RenderOnce for PageScroll {
+     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+-        scroll_viewport(self.id, &self.handle, self.inner, window, cx)
++        let ahead = scroll_ahead(cx);
++        scroll_viewport(self.id, &self.handle, self.inner.scroll_ahead(ahead), window, cx)
++    }
++}
++
++/// How far past the screen a phone's page is painted. Up to there a scroll only moves it, which
++/// is a tenth of the work of laying the page out again
++pub fn scroll_ahead(cx: &App) -> Pixels {
++    px(if phone(cx) { 400. } else { 0. })
++}
++
++/// A long column in a page that scrolls. Only its parts near the screen are laid out
++pub struct LongColumn {
++    scroll: ScrollHandle,
++    heights: Rc<RefCell<Vec<Pixels>>>,
++    part: Box<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>,
++}
++
++/// `heights`, which are of the parts as last seen, belong to the page
++pub fn long_column(scroll: &ScrollHandle, heights: &Rc<RefCell<Vec<Pixels>>>, count: usize, part: impl Fn(usize, &mut Window, &mut App) -> AnyElement + 'static) -> LongColumn {
++    heights.borrow_mut().resize(count, px(200.));
++    LongColumn { scroll: scroll.clone(), heights: heights.clone(), part: Box::new(part) }
++}
++
++impl IntoElement for LongColumn {
++    type Element = Self;
++    fn into_element(self) -> Self {
++        self
++    }
++}
++
++impl Element for LongColumn {
++    type RequestLayoutState = ();
++    type PrepaintState = Vec<AnyElement>;
++
++    fn id(&self) -> Option<ElementId> {
++        None
++    }
++
++    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
++        None
++    }
++
++    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
++        let height = self.heights.borrow().iter().fold(px(0.), |sum, height| sum + *height);
++        let mut style = Style::default();
++        style.size = size(relative(1.).into(), height.into());
++        style.flex_shrink = 0.;
++        (window.request_layout(style, [], cx), ())
++    }
++
++    fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
++        let view = self.scroll.bounds();
++        let ahead = scroll_ahead(cx).max(view.size.height / 2.);
++        let (top, bottom) = (view.top() - ahead, view.bottom() + ahead);
++        let (mut at, mut parts) = (bounds.origin, Vec::new());
++        let count = self.heights.borrow().len();
++        for i in 0..count {
++            let mut height = self.heights.borrow()[i];
++            if at.y + height >= top && at.y <= bottom {
++                let mut part = (self.part)(i, window, cx);
++                height = part.layout_as_root(size(AvailableSpace::Definite(bounds.size.width), AvailableSpace::MinContent), window, cx).height;
++                part.prepaint_at(at, window, cx);
++                self.heights.borrow_mut()[i] = height;
++                parts.push(part);
++            }
++            at.y += height;
++        }
++        // near its end, the page has to know how long it really is
++        if (at.y - bounds.bottom()).abs() > px(1.) && at.y.min(bounds.bottom()) <= bottom {
++            window.request_animation_frame();
++        }
++        parts
++    }
++
++    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), parts: &mut Vec<AnyElement>, window: &mut Window, cx: &mut App) {
++        for part in parts {
++            part.paint(window, cx);
++        }
+     }
+ }
+ 
+@@ -95,7 +173,7 @@ pub fn scroll_viewport<H: PageScrollHandle + Clone + 'static, E: IntoElement>(
+         })
+         .child(content)
+         // Keep the scrollbar overlay in viewport coordinates as the content moves underneath it.
+-        .when(!window.is_inspector_picking(cx), |page| {
++        .when(!window.is_inspector_picking(cx) && !phone(cx), |page| {
+             page.child(div().absolute().inset_0().child(
+                 Scrollbar::vertical(handle).id("page-scrollbar").mode(mode).viewport_from_layout(),
+             ))
+@@ -529,6 +607,15 @@ pub fn comments_sheet(top: Pixels, count: &str, list: impl IntoElement, write: O
+     deferred(anchored().position(point(px(0.), top)).child(sheet)).with_priority(1).into_any_element()
+ }
+ 
++/// The rest of a page is on its way. On a phone these are words: for a wheel that turns, all of
++/// the page is laid out 20 times a second
++pub fn loading_more(cx: &App) -> AnyElement {
++    if !phone(cx) {
++        return spinner(cx).into_any_element();
++    }
++    div().py_4().text_center().text_sm().text_color(pal(cx).text2).child(t("Loading…").to_string()).into_any_element()
++}
++
+ /// The room a page leaves on either side
+ pub fn gutter(cx: &App) -> Pixels {
+     px(if phone(cx) { 12. } else { 24. })
+diff --git a/vendor/gpui-pre/src/elements/div.rs b/vendor/gpui-pre/src/elements/div.rs
+index 59554cc..6413e16 100644
+--- a/vendor/gpui-pre/src/elements/div.rs
++++ b/vendor/gpui-pre/src/elements/div.rs
+@@ -1598,6 +1598,14 @@ pub trait StatefulInteractiveElement: InteractiveElement {
+         self
+     }
+ 
++    /// Paint this element's content for `reach` past its edges, so that scrolling up to there
++    /// moves what was painted in place of drawing it again. It takes `track_scroll`, and nothing
++    /// inside of it can do the same.
++    fn scroll_ahead(mut self, reach: Pixels) -> Self {
++        self.interactivity().scroll_ahead = reach;
++        self
++    }
++
+     /// Track the scroll state of this element with the given handle.
+     fn anchor_scroll(mut self, scroll_anchor: Option<ScrollAnchor>) -> Self {
+         self.interactivity().scroll_anchor = scroll_anchor;
+@@ -2197,6 +2205,7 @@ pub struct Interactivity {
+     pub(crate) scroll_anchor: Option<ScrollAnchor>,
+     pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
+     pub(crate) ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
++    pub(crate) scroll_ahead: Pixels,
+     pub(crate) group: Option<SharedString>,
+     /// The base style of the element, before any modifications are applied
+     /// by focus, active, etc.
+@@ -2666,7 +2675,15 @@ impl Interactivity {
+                                             }
+                                         }
+ 
+-                                        f(&style, window, cx);
++                                        match self.scroll_offset.clone() {
++                                            Some(offset) if !self.scroll_ahead.is_zero() => window
++                                                .paint_scrolled(
++                                                    offset,
++                                                    self.scroll_ahead,
++                                                    |window| f(&style, window, cx),
++                                                ),
++                                            _ => f(&style, window, cx),
++                                        }
+ 
+                                         if let Some(_hitbox) = hitbox {
+                                             #[cfg(any(feature = "inspector", debug_assertions))]
+@@ -3397,6 +3414,12 @@ impl Interactivity {
+             let line_height = window.line_height();
+             let hitbox = hitbox.clone();
+             let current_view = window.current_view();
++            let scroll_ahead = self.scroll_ahead;
++            let drawn = self
++                .tracked_scroll_handle
++                .as_ref()
++                .filter(|_| !scroll_ahead.is_zero())
++                .map(|handle| (handle.max_offset(), scroll_offset.borrow().y));
+             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+                     let mut scroll_offset = scroll_offset.borrow_mut();
+@@ -3439,8 +3462,17 @@ impl Interactivity {
+                     }
+                     scroll_offset.y += delta_y;
+                     scroll_offset.x += delta_x;
++                    let moved = drawn.map(|(max_offset, drawn_at)| {
++                        *scroll_offset = scroll_offset.clamp(&-max_offset, &Point::default());
++                        (scroll_offset.y - drawn_at).abs()
++                    });
+                     if *scroll_offset != old_scroll_offset {
+-                        cx.notify(current_view);
++                        if moved.is_some_and(|moved| moved < scroll_ahead) {
++                            // the next frame moves what was painted
++                            window.invalidator.set_dirty(true);
++                        } else {
++                            cx.notify(current_view);
++                        }
+                     }
+                 }
+             });
+diff --git a/vendor/gpui-pre/src/scene.rs b/vendor/gpui-pre/src/scene.rs
+index a4116aa..5555b5c 100644
+--- a/vendor/gpui-pre/src/scene.rs
++++ b/vendor/gpui-pre/src/scene.rs
+@@ -5,13 +5,15 @@ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ 
+ use crate::{
+-    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, Hsla, Pixels,
+-    Point, Radians, ScaledPixels, Size, bounds_tree::BoundsTree, point,
++    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, EntityId, Hsla,
++    Pixels, Point, Radians, ScaledPixels, Size, bounds_tree::BoundsTree, point,
+ };
+ use std::{
++    cell::RefCell,
+     fmt::Debug,
+     iter::Peekable,
+     ops::{Add, Range, Sub},
++    rc::Rc,
+     slice,
+ };
+ 
+@@ -42,6 +44,11 @@ pub struct Scene {
+     pub(crate) paint_operations: Vec<PaintOperation>,
+     primitive_bounds: BoundsTree<ScaledPixels>,
+     layer_stack: Vec<DrawOrder>,
++    /// While something that scrolls is painted: how far it has moved since it was drawn, and the
++    /// part of it that is shown
++    scrolled: Option<(Point<ScaledPixels>, Bounds<ScaledPixels>)>,
++    /// The view with something in it that has moved since it was drawn
++    pub(crate) moved: Option<EntityId>,
+     pub shadows: Vec<Shadow>,
+     pub quads: Vec<Quad>,
+     pub paths: Vec<Path<ScaledPixels>>,
+@@ -58,6 +65,8 @@ impl Scene {
+         self.paint_operations.clear();
+         self.primitive_bounds.clear();
+         self.layer_stack.clear();
++        self.scrolled = None;
++        self.moved = None;
+         self.paths.clear();
+         self.shadows.clear();
+         self.quads.clear();
+@@ -73,7 +82,10 @@ impl Scene {
+     }
+ 
+     pub fn push_layer(&mut self, bounds: Bounds<ScaledPixels>) {
+-        let order = self.primitive_bounds.insert(bounds);
++        let seen = self
++            .scrolled
++            .map_or(bounds, |(by, shown)| (bounds + by).intersect(&shown));
++        let order = self.primitive_bounds.insert(seen);
+         self.layer_stack.push(order);
+         self.paint_operations
+             .push(PaintOperation::StartLayer(bounds));
+@@ -84,15 +96,41 @@ impl Scene {
+         self.paint_operations.push(PaintOperation::EndLayer);
+     }
+ 
++    /// What is painted from here to `pop_scrolled` moves with its scroll offset when it is replayed
++    pub(crate) fn push_scrolled(&mut self, scrolled: Scrolled) {
++        let by = *scrolled.offset.borrow() - scrolled.drawn_at;
++        let by = by.map(|by| ScaledPixels((by.0 * scrolled.scale).round()));
++        if by != Point::default() {
++            self.moved = Some(scrolled.view);
++        }
++        self.scrolled = Some((by, scrolled.shown));
++        self.paint_operations
++            .push(PaintOperation::StartScrolled(scrolled));
++    }
++
++    pub(crate) fn pop_scrolled(&mut self) {
++        self.scrolled = None;
++        self.paint_operations.push(PaintOperation::EndScrolled);
++    }
++
+     pub fn insert_primitive(&mut self, primitive: impl Into<Primitive>) {
+         let mut primitive = primitive.into();
+-        let clipped_bounds = primitive
++        let mut clipped_bounds = primitive
+             .bounds()
+             .intersect(&primitive.content_mask().bounds);
+ 
+         if clipped_bounds.is_empty() {
+             return;
+         }
++        if let Some((by, shown)) = self.scrolled {
++            // kept where it was drawn, which is where the next frame moves it from
++            self.paint_operations
++                .push(PaintOperation::Primitive(primitive.clone()));
++            clipped_bounds = primitive.move_by(by, shown);
++            if clipped_bounds.is_empty() {
++                return;
++            }
++        }
+ 
+         let order = self
+             .layer_stack
+@@ -134,8 +172,10 @@ impl Scene {
+                 self.surfaces.push(surface.clone());
+             }
+         }
+-        self.paint_operations
+-            .push(PaintOperation::Primitive(primitive));
++        if self.scrolled.is_none() {
++            self.paint_operations
++                .push(PaintOperation::Primitive(primitive));
++        }
+     }
+ 
+     pub fn replay(&mut self, range: Range<usize>, prev_scene: &Scene) {
+@@ -144,6 +184,8 @@ impl Scene {
+                 PaintOperation::Primitive(primitive) => self.insert_primitive(primitive.clone()),
+                 PaintOperation::StartLayer(bounds) => self.push_layer(*bounds),
+                 PaintOperation::EndLayer => self.pop_layer(),
++                PaintOperation::StartScrolled(scrolled) => self.push_scrolled(scrolled.clone()),
++                PaintOperation::EndScrolled => self.pop_scrolled(),
+             }
+         }
+     }
+@@ -215,6 +257,19 @@ pub(crate) enum PaintOperation {
+     Primitive(Primitive),
+     StartLayer(Bounds<ScaledPixels>),
+     EndLayer,
++    StartScrolled(Scrolled),
++    EndScrolled,
++}
++
++/// Something that scrolls, painted past the edges of the part that is shown
++#[derive(Clone)]
++pub(crate) struct Scrolled {
++    pub view: EntityId,
++    pub offset: Rc<RefCell<Point<Pixels>>>,
++    /// the offset it was drawn at
++    pub drawn_at: Point<Pixels>,
++    pub shown: Bounds<ScaledPixels>,
++    pub scale: f32,
+ }
+ 
+ #[derive(Clone)]
+@@ -257,6 +312,41 @@ impl Primitive {
+             Primitive::Surface(surface) => &surface.content_mask,
+         }
+     }
++
++    /// Returns the part of it that is seen, all of which is in `shown`
++    fn move_by(
++        &mut self,
++        by: Point<ScaledPixels>,
++        shown: Bounds<ScaledPixels>,
++    ) -> Bounds<ScaledPixels> {
++        let (bounds, mask) = match self {
++            Primitive::Shadow(shadow) => {
++                shadow.element_bounds.origin += by;
++                (&mut shadow.bounds, &mut shadow.content_mask)
++            }
++            Primitive::Quad(quad) => (&mut quad.bounds, &mut quad.content_mask),
++            Primitive::Path(path) => {
++                for vertex in &mut path.vertices {
++                    vertex.xy_position += by;
++                }
++                (&mut path.bounds, &mut path.content_mask)
++            }
++            Primitive::Underline(underline) => (&mut underline.bounds, &mut underline.content_mask),
++            Primitive::MonochromeSprite(sprite) => {
++                sprite.transformation.move_by(by);
++                (&mut sprite.bounds, &mut sprite.content_mask)
++            }
++            Primitive::SubpixelSprite(sprite) => {
++                sprite.transformation.move_by(by);
++                (&mut sprite.bounds, &mut sprite.content_mask)
++            }
++            Primitive::PolychromeSprite(sprite) => (&mut sprite.bounds, &mut sprite.content_mask),
++            Primitive::Surface(surface) => (&mut surface.bounds, &mut surface.content_mask),
++        };
++        bounds.origin += by;
++        mask.bounds = (mask.bounds + by).intersect(&shown);
++        bounds.intersect(&mask.bounds)
++    }
+ }
+ 
+ #[cfg_attr(
+@@ -686,6 +776,13 @@ impl TransformationMatrix {
+         }
+     }
+ 
++    /// For something that is moved: it still turns and grows around the same point of it
++    fn move_by(&mut self, by: Point<ScaledPixels>) {
++        let [[a, b], [c, d]] = self.rotation_scale;
++        self.translation[0] += by.x.0 - a * by.x.0 - b * by.y.0;
++        self.translation[1] += by.y.0 - c * by.x.0 - d * by.y.0;
++    }
++
+     /// Apply transformation to a point, mainly useful for debugging
+     pub fn apply(&self, point: Point<Pixels>) -> Point<Pixels> {
+         let input = [point.x.0, point.y.0];
+diff --git a/vendor/gpui-pre/src/window.rs b/vendor/gpui-pre/src/window.rs
+index abc92de..66d469d 100644
+--- a/vendor/gpui-pre/src/window.rs
++++ b/vendor/gpui-pre/src/window.rs
+@@ -4800,6 +4800,32 @@ impl Window {
+         result
+     }
+ 
++    /// Paints something that scrolls with `offset`, and the `reach` of it past the part that is
++    /// shown: the frames that follow move it, in place of drawing it again
++    pub(crate) fn paint_scrolled<R>(
++        &mut self,
++        offset: Rc<RefCell<Point<Pixels>>>,
++        reach: Pixels,
++        f: impl FnOnce(&mut Self) -> R,
++    ) -> R {
++        let mut mask = self.content_mask();
++        let scrolled = crate::scene::Scrolled {
++            view: self.current_view(),
++            drawn_at: *offset.borrow(),
++            offset,
++            shown: self.cover_bounds(mask.bounds),
++            scale: self.scale_factor(),
++        };
++        self.next_frame.scene.push_scrolled(scrolled);
++        mask.bounds.origin.y -= reach;
++        mask.bounds.size.height += reach * 2.;
++        self.content_mask_stack.push(mask);
++        let result = f(self);
++        self.content_mask_stack.pop();
++        self.next_frame.scene.pop_scrolled();
++        result
++    }
++
+     /// Paint the drop (non-inset) shadows from `shadows` into the scene at the current
+     /// z-index. Inset shadows are skipped; paint those with [`Self::paint_inset_shadows`]
+     /// after the element's background so they layer on top of the fill.
+@@ -6211,6 +6237,13 @@ impl Window {
+     }
+ 
+     fn dispatch_mouse_event(&mut self, event: &dyn Any, cx: &mut App) {
++        // A press is for what is seen under it, so what was only moved there is drawn there first
++        if let Some(view) = self.rendered_frame.scene.moved
++            && !event.is::<crate::ScrollEvent>()
++        {
++            cx.notify(view);
++            self.draw(cx).clear(cx);
++        }
+         self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position());
+ 
+         #[cfg(any(feature = "inspector", debug_assertions))]
