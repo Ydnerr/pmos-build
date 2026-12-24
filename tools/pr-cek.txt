@@ -1,1 +1,1 @@
-bluetooth-share files
+bluetooth-receive files
