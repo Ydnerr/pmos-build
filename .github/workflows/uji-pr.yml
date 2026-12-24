@@ -38,7 +38,7 @@ jobs:
           sh ytta/tools/gabung.sh && cd src
           VER="$(tr -d ' \n' < RELEASE)"; echo "VER=$VER" >> "$GITHUB_ENV"
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
-          sed -i "s/^pkgver=.*/pkgver=$VER/; s/^pkgrel=.*/pkgrel=92/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
+          sed -i "s/^pkgver=.*/pkgver=$VER/; s/^pkgrel=.*/pkgrel=93/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
       - run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
         working-directory: src
       - uses: dtolnay/rust-toolchain@stable
