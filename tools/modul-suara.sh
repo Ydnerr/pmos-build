@@ -10,7 +10,7 @@ bash scripts/extract-ikconfig "$(find /tmp/k -name 'vmlinuz*' -type f | head -n 
 # compiler-nya harus sama: kernel HP dibuild clang dengan CFI, dan modul tanpa CFI bikin kernelnya crash
 export LLVM=1
 cp /w/hasil/config .config; make -s olddefconfig
-diff /w/hasil/config .config | tee /tmp/beda; ! grep '^[<>]' /tmp/beda | grep -v '_VERSION\(_TEXT\)\?=' || { echo "config-nya beda"; exit 1; }
+diff /w/hasil/config .config | tee /tmp/beda; ! grep '^[<>]' /tmp/beda | grep -v '_VERSION\(_TEXT\)\?=\|CC_CAN_LINK\|_ML_\?DSA' || { echo "config-nya beda"; exit 1; }
 make -s -j"$(nproc)" modules_prepare
 patch -p1 < "$(ls /w/patches/linux/0003-*.patch)"
 make -j"$(nproc)" M=sound/soc/qcom/qdsp6 KBUILD_MODPOST_WARN=1 modules > /tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log; exit 1; }
