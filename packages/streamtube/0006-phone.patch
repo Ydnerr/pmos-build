@@ -22,21 +22,53 @@ index 2b778ff..f4ff3e7 100644
                  #[cfg(target_os = "linux")]
                  window_decorations: Some(WindowDecorations::Client),
 diff --git a/src/player/view.rs b/src/player/view.rs
-index bd540e2..1c3a0b5 100644
+index bd540e2..2c9f147 100644
 --- a/src/player/view.rs
 +++ b/src/player/view.rs
-@@ -974,6 +974,11 @@ impl Render for PlayerView {
+@@ -641,6 +641,10 @@ impl Render for PlayerView {
+             && !mini
+             && !self.pip;
+         let aspect = if full_height { aspect.without_zoom() } else { aspect };
++        // on a phone a Short fills the page, and has a line for a control bar
++        let phone = crate::ui::widgets::phone(cx);
++        let phone_short = phone && ui.shorts && !mini && !self.pip;
++        let aspect = if phone_short && vsize.1 as f32 > vsize.0 as f32 * 1.4 { aspect::Mode::Fill } else { aspect };
+         let auto_trim = pl.auto_crop.trim;
+         let short_cover = video.as_ref().filter(|_| ui.shorts && !mini && !self.pip && !audio_only && (pl.loading || frame.is_none()) && error.is_none());
+         let picture = frame.clone().filter(|_| !audio_only && short_cover.is_none());
+@@ -652,7 +656,7 @@ impl Render for PlayerView {
+         // A card's overflow_hidden clips to a rectangle in GPUI, so the player rounds its
+         // own corners: all four on the watch page, the top two in the mini player (its
+         // title sits below), none when it fills the window.
+-        let round_all = !mini && !self.pip && !ui.fullscreen && !ui.windowed && !settings.theater_mode;
++        let round_all = !phone && !mini && !self.pip && !ui.fullscreen && !ui.windowed && !settings.theater_mode;
+         // The mini player's video sits inside the card's one-pixel border.
+         let radius = if mini { (mini_player_radius().to_pixels(window.rem_size()) - px(1.)).max(px(0.)) } else { px(12.) };
+         let corners = if round_all {
+@@ -974,6 +978,11 @@ impl Render for PlayerView {
                          return_to_player(&this.player, window, cx);
                          return;
                      }
 +                    // a finger can't hover: a tap brings the buttons, the next one pauses
-+                    if crate::ui::widgets::phone(cx) && !this.controls_shown {
++                    if crate::ui::widgets::phone(cx) && !cx.global::<UiState>().shorts && !this.controls_shown {
 +                        this.poke(cx);
 +                        return;
 +                    }
                      let now = Instant::now();
                      let dbl = this.last_click.map(|t| now.duration_since(t) < Duration::from_millis(300)).unwrap_or(false);
                      this.last_click = Some(now);
+@@ -1182,7 +1191,10 @@ impl Render for PlayerView {
+             // the controls faded out under a still pointer: no hover-out comes for them
+             self.vol_hover = false;
+         }
+-        if show {
++        if phone_short {
++            let done = if duration > 0. { (time / duration) as f32 } else { 0. };
++            root = root.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(white().opacity(0.3)).child(div().h_full().w(relative(done)).bg(p.accent)));
++        } else if show {
+             if !self.mini && !self.pip && store::settings_snapshot().show_player_title {
+                 if let Some(v) = &self.player.read(cx).video {
+                     // youtube.com's top bar: a shade fading down from the top edge,
 diff --git a/src/ui/app.rs b/src/ui/app.rs
 index 91daf3c..6689ba5 100644
 --- a/src/ui/app.rs
@@ -530,7 +562,7 @@ index f7678ab..2b26410 100644
                      .child(section_title(title, cx).text_2xl())
                      .child(content),
 diff --git a/src/ui/pages/shorts.rs b/src/ui/pages/shorts.rs
-index 47c3b7d..38a6690 100644
+index 47c3b7d..f7a6d31 100644
 --- a/src/ui/pages/shorts.rs
 +++ b/src/ui/pages/shorts.rs
 @@ -8,7 +8,7 @@ use crate::store;
@@ -551,20 +583,173 @@ index 47c3b7d..38a6690 100644
              .h(h)
              .rounded_xl()
              .overflow_hidden()
-@@ -979,7 +979,7 @@ impl Render for ShortsPage {
+@@ -947,9 +947,22 @@ impl ShortsPage {
+     }
+ }
+ 
++/// What lies on the video, as on a phone: white in either theme
++fn on_video(p: Pal) -> Pal {
++    Pal { text: white(), text2: white().opacity(0.8), chip: transparent_black(), ..p }
++}
++
++/// Darker toward the bottom, under that. A gradient costs an old GPU more than
++/// ten boxes do.
++fn shade() -> Div {
++    div().absolute().left_0().right_0().bottom_0().children((1..=10).map(|i| div().h(px(20.)).bg(black().opacity(0.05 * i as f32))))
++}
++
+ impl Render for ShortsPage {
+     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+-        let p = pal(cx);
++        // there the video fills the page
++        let phone = phone(cx);
++        let p = if phone { on_video(pal(cx)) } else { pal(cx) };
+         let ui = *cx.global::<UiState>();
+         let pl = player(cx);
+         let playing = pl.read(cx);
+@@ -979,7 +992,7 @@ impl Render for ShortsPage {
          let v = self.list[self.idx].clone();
          let rem = window.rem_size();
          let yt_layout = store::settings_snapshot().shorts_yt_layout;
 -        let available_h = if ui.fullscreen { ui.viewport.height.max(px(240.)) } else { (ui.viewport.height - px(88.)).max(px(400.)) };
-+        let available_h = if ui.fullscreen { ui.viewport.height.max(px(240.)) } else { (ui.viewport.height - px(if phone(cx) { 60. } else { 88. })).max(px(400.)) };
++        let available_h = if ui.fullscreen { ui.viewport.height.max(px(240.)) } else { if phone { ui.viewport.height - px(54.) } else { (ui.viewport.height - px(88.)).max(px(400.)) } };
          let video_w = available_h * (9. / 16.);
          // Use the space beside the video first. On small windows give the title its own row.
          let side_space = if ui.fullscreen {
-@@ -1299,6 +1299,7 @@ impl Render for ShortsPage {
+@@ -990,19 +1003,19 @@ impl Render for ShortsPage {
+         };
+         // a title column narrower than this wrapped a word or two per line and split
+         // hashtags mid-word, in either layout
+-        let below = side_space < rem * 12.;
+-        let info_width = if yt_layout { px(250.) } else { side_space.min(px(250.)) };
++        let below = side_space < rem * 12. && !phone;
++        let info_width = if phone { ui.viewport.width - px(88.) } else if yt_layout { px(250.) } else { side_space.min(px(250.)) };
+         let compact_channel = below && !ui.fullscreen && !v.channel_name.is_empty();
+         let caption_h = rem * if compact_channel { 4.5 } else { 3.5 };
+         let h = if below { available_h - caption_h } else { available_h };
+-        let w = (h * (9. / 16.)).min(ui.viewport.width);
++        let w = if phone { ui.viewport.width } else { (h * (9. / 16.)).min(ui.viewport.width) };
+         let title = |color: Hsla| {
+             selectable_text(SharedString::from(format!("shorts-title-{}", v.id)), v.title.clone())
+                 .min_w_0()
+                 .text_base()
+                 .font_weight(FontWeight::SEMIBOLD)
+                 .text_color(color)
+-                .text_ellipsis().line_clamp(if below { 2 } else { 4 })
++                .text_ellipsis().line_clamp(if below || phone { 2 } else { 4 })
+         };
+         let video_column = |video: Div| {
+             div().w(w).min_w_0().flex().flex_col().child(video).when(below, |d| {
+@@ -1047,7 +1060,7 @@ impl Render for ShortsPage {
+                         .absolute()
+                         .top(offset - stride)
+                         .size_full()
+-                        .when(!ui.fullscreen, |d| d.rounded_xl())
++                        .when(!ui.fullscreen && !phone, |d| d.rounded_xl())
+                         .overflow_hidden()
+                         .bg(black())
+                         .child(img(source).absolute().size_full().object_fit(fit)),
+@@ -1062,7 +1075,7 @@ impl Render for ShortsPage {
+             .absolute()
+             .top(offset)
+             .size_full()
+-            .when(!ui.fullscreen, |d| d.rounded_xl())
++            .when(!ui.fullscreen && !phone, |d| d.rounded_xl())
+             .overflow_hidden()
+             .bg(black())
+             .child(crate::ui::slot::player_slot(cx));
+@@ -1091,7 +1104,7 @@ impl Render for ShortsPage {
+         let rating = store::rating(&v.id);
+         let pop = self.rating_pop;
+         let action_on = |id: &'static str, ic: &'static str, label: String, active: bool, cx: &App| {
+-            let p = pal(cx);
++            let p = if phone { on_video(pal(cx)) } else { pal(cx) };
+             // like / dislike: a solid thumb in the same grey circle, as on youtube.com
+             let thumb = match ic {
+                 "thumbs-up" => Some(1),
+@@ -1115,7 +1128,7 @@ impl Render for ShortsPage {
+                         .flex()
+                         .items_center()
+                         .justify_center()
+-                        .size_12()
++                        .map(|d| if phone { d.size_8() } else { d.size_12() })
+                         .rounded_full()
+                         .bg(if active && thumb.is_none() { p.hover } else { p.chip })
+                         .hover(move |s| s.bg(p.hover))
+@@ -1157,7 +1170,7 @@ impl Render for ShortsPage {
+         let can_down = self.idx + 1 < self.list.len();
+         let st = store::settings_snapshot();
+         let edge_nav = yt_layout && st.shorts_edge_nav;
+-        let show_subscribe = yt_layout && st.shorts_show_subscribe;
++        let show_subscribe = (yt_layout || phone) && st.shorts_show_subscribe;
+         let show_dislike = !yt_layout || st.shorts_show_dislike;
+         let dislike_btn = show_dislike.then(|| {
+             action_on(
+@@ -1192,6 +1205,7 @@ impl Render for ShortsPage {
+             } else {
+                 None
+             };
++            let (beside, sub_btn) = if phone { (sub_btn, None) } else { (None, sub_btn) };
+             let meta_line = meta.filter(|_| yt_layout).and_then(|m| {
+                 let parts: Vec<&str> = [m.views_text.as_str(), m.date_text.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
+                 (!parts.is_empty()).then(|| parts.join(" • "))
+@@ -1200,6 +1214,7 @@ impl Render for ShortsPage {
+                 .w(info_width)
+                 .min_w_0()
+                 .h(h)
++                .when(phone, |d| d.absolute().left_3().bottom_0())
+                 .flex()
+                 .flex_col()
+                 .justify_end()
+@@ -1235,12 +1250,15 @@ impl Render for ShortsPage {
+                                         .child(gpui_kit::base::SelectableText::new(SharedString::from(format!("sh-ch-name-{}", v.id)), v.channel_name.clone())),
+                                 )
+                                 .when_some(subs_text, |d, t| d.child(div().text_xs().text_color(p.text2).truncate().child(t))),
+-                        ),
++                        )
++                        .children(beside.map(|button| div().ml_2().flex_none().child(button))),
+                 )
+                 .when_some(sub_btn, |d, btn| d.child(div().flex().items_center().child(btn)))
+                 .child(title(p.text))
+                 .when_some(meta_line, |d, t| d.child(selectable_text(SharedString::from(format!("sh-meta-{}", v.id)), t).text_xs().text_color(p.text2)))
+         });
++        // deferred: the player is drawn over the page, and these go over it
++        let over = |d: Div| if phone { deferred(d).with_priority(1).into_any_element() } else { d.into_any_element() };
+         div()
+             .id("shorts")
+             .size_full()
+@@ -1249,13 +1267,15 @@ impl Render for ShortsPage {
+             .items_center()
+             .justify_center()
+             // Balance the wider title column when there is room beside the controls.
+-            .when(!below && !self.show_comments, |d| d.pr((side_space - info_width).clamp(px(0.), rem * 4.)))
++            .when(!below && !phone && !self.show_comments, |d| d.pr((side_space - info_width).clamp(px(0.), rem * 4.)))
+             .gap_4()
+             .on_scroll(cx.listener(Self::scroll_shorts))
+-            .children(info_panel)
++            .children(phone.then(|| over(shade())))
++            .children(info_panel.map(&over))
+             .child(video_column(cards.child(current)))
+-            .child(
++            .child(over(
+                 div()
++                    .when(phone, |d| d.absolute().right_1().bottom_0().w(px(64.)))
+                     .flex()
+                     .flex_col()
+                     .justify_end()
+@@ -1292,13 +1312,14 @@ impl Render for ShortsPage {
+                     .child(action("sh-watch", "monitor-play", t("Open video").into(), cx).on_click(move |_, window, cx| {
+                         navigate(Route::Watch { id: watch_id.clone(), playlist: None, start: None }, window, cx)
+                     })),
+-            )
++            ))
+             .when_some(panel_beside, |d, panel| d.child(tracked(panel)))
+             .child(
+                 div()
                      .flex()
                      .flex_col()
                      .gap_4()
-+                    .when(phone(cx), |d| d.hidden())
++                    .when(phone, |d| d.hidden())
                      .when(edge_nav, |d| d.absolute().right(px(24.)).top_0().bottom_0().justify_center())
                      .child(icon_button("sh-up", "arrow-up", cx).size_12().bg(p.chip).when(!can_up, |d| d.opacity(0.3)).on_click(cx.listener(|t, _, _, cx| t.step(-1, cx))))
                      .child(icon_button("sh-down", "arrow-down", cx).size_12().bg(p.chip).when(!can_down, |d| d.opacity(0.3)).on_click(cx.listener(|t, _, _, cx| t.step(1, cx)))),

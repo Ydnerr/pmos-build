@@ -6,53 +6,66 @@ plain background as big as the screen. An Adreno 308 gets below 20 frames a
 second that way. Now the vertices bring what a pixel needs.
 
 diff --git a/vendor/gpui-pre-wgpu/src/shaders.wgsl b/vendor/gpui-pre-wgpu/src/shaders.wgsl
-index 9be210b..ce1ba28 100644
+index 9be210b..12152c7 100644
 --- a/vendor/gpui-pre-wgpu/src/shaders.wgsl
 +++ b/vendor/gpui-pre-wgpu/src/shaders.wgsl
-@@ -536,6 +536,10 @@ struct QuadVarying {
+@@ -530,12 +530,17 @@ struct Quad {
+ struct QuadVarying {
+     @builtin(position) position: vec4<f32>,
+     @location(0) @interpolate(flat) border_color: vec4<f32>,
+-    @location(1) @interpolate(flat) quad_id: u32,
+     // TODO: use `clip_distance` once Naga supports it
+     @location(2) clip_distances: vec4<f32>,
      @location(3) @interpolate(flat) background_solid: vec4<f32>,
      @location(4) @interpolate(flat) background_color0: vec4<f32>,
      @location(5) @interpolate(flat) background_color1: vec4<f32>,
 +    @location(6) @interpolate(flat) bounds: vec4<f32>,
 +    @location(7) @interpolate(flat) corner_radii: vec4<f32>,
 +    @location(8) @interpolate(flat) border_widths: vec4<f32>,
-+    @location(9) @interpolate(flat) border_style_and_tag: vec2<u32>,
++    // The rest of the background: tag and color space, then the angle and both stops
++    @location(9) @interpolate(flat) kinds: vec3<u32>,
++    @location(10) @interpolate(flat) stops: vec3<f32>,
  }
  
  @vertex
-@@ -558,6 +562,12 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
+@@ -556,8 +561,15 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
+     out.background_color0 = gradient.color0;
+     out.background_color1 = gradient.color1;
      out.border_color = hsla_to_rgba(quad.border_color);
-     out.quad_id = instance_id;
+-    out.quad_id = instance_id;
      out.clip_distances = distance_from_clip_rect(unit_vertex, quad.bounds, quad.content_mask);
 +    out.bounds = vec4<f32>(quad.bounds.origin, quad.bounds.size);
 +    out.corner_radii = vec4<f32>(quad.corner_radii.top_left, quad.corner_radii.top_right,
 +        quad.corner_radii.bottom_right, quad.corner_radii.bottom_left);
 +    out.border_widths = vec4<f32>(quad.border_widths.top, quad.border_widths.right,
 +        quad.border_widths.bottom, quad.border_widths.left);
-+    out.border_style_and_tag = vec2<u32>(quad.border_style, quad.background.tag);
++    out.kinds = vec3<u32>(quad.border_style, quad.background.tag, quad.background.color_space);
++    out.stops = vec3<f32>(quad.background.gradient_angle_or_pattern_height,
++        quad.background.colors[0].percentage, quad.background.colors[1].percentage);
      return out;
  }
  
-@@ -568,7 +578,17 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+@@ -568,7 +580,18 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
          return vec4<f32>(0.0);
      }
  
 -    let quad = load_quad(input.quad_id);
-+    // What nearly every pixel needs comes with the vertices: loading the quad
-+    // here is ten reads of a texture for each pixel where there are no storage
-+    // buffers. Only a gradient or a pattern asks for the rest.
++    // What a pixel needs comes with the vertices: loading the quad here is ten
++    // reads of a texture for each pixel where there are no storage buffers.
 +    var quad = Quad();
-+    if (input.border_style_and_tag.y != 0u) {
-+        quad = load_quad(input.quad_id);
-+    }
-+    quad.border_style = input.border_style_and_tag.x;
++    quad.border_style = input.kinds.x;
++    quad.background.tag = input.kinds.y;
++    quad.background.color_space = input.kinds.z;
++    quad.background.gradient_angle_or_pattern_height = input.stops.x;
++    quad.background.colors[0].percentage = input.stops.y;
++    quad.background.colors[1].percentage = input.stops.z;
 +    quad.bounds = Bounds(input.bounds.xy, input.bounds.zw);
 +    quad.corner_radii = Corners(input.corner_radii.x, input.corner_radii.y, input.corner_radii.z, input.corner_radii.w);
 +    quad.border_widths = Edges(input.border_widths.x, input.border_widths.y, input.border_widths.z, input.border_widths.w);
  
      let background_color = gradient_color(quad.background, input.position.xy, quad.bounds,
          input.background_solid, input.background_color0, input.background_color1);
-@@ -1274,8 +1294,10 @@ struct PolychromeSprite {
+@@ -1274,8 +1297,10 @@ struct PolychromeSprite {
  struct PolySpriteVarying {
      @builtin(position) position: vec4<f32>,
      @location(0) tile_position: vec2<f32>,
@@ -64,7 +77,7 @@ index 9be210b..ce1ba28 100644
  }
  
  @vertex
-@@ -1286,8 +1308,11 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
+@@ -1286,8 +1311,11 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
      var out = PolySpriteVarying();
      out.position = to_device_position(unit_vertex, sprite.bounds);
      out.tile_position = to_tile_position(unit_vertex, sprite.tile);
@@ -77,7 +90,7 @@ index 9be210b..ce1ba28 100644
      return out;
  }
  
-@@ -1299,15 +1324,15 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
+@@ -1299,15 +1327,15 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
          return vec4<f32>(0.0);
      }
  
