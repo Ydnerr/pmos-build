@@ -1,6 +1,6 @@
 name: Cek kirim file Bluetooth
 
-# Sekali pakai: shell/src/obex.rs dari branch bluetooth-share lawan obexd tiruan di dbus-daemon asli,
+# Sekali pakai: shell/src/obex.rs dari branch bluetooth-receive lawan obexd tiruan di dbus-daemon asli,
 # termasuk obexd yang baru dinyalakan bus waktu dipanggil
 on:
   push:
@@ -17,9 +17,44 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: ytta, sparse-checkout: tools}
       - uses: actions/checkout@v4
-        with: {repository: Ydnerr/cheip-os, ref: bluetooth-share, path: src}
+        with: {repository: Ydnerr/cheip-os, ref: bluetooth-receive, path: src}
       - run: for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq dbus python3-dbus python3-gi libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev > /dev/null && break; sleep 20; done
       - uses: dtolnay/rust-toolchain@stable
+      - name: Kirim dan terima lawan obexd tiruan
+        working-directory: src/shell
+        run: |
+          cp src/obex.rs /tmp/obex.rs
+          cat >> src/obex.rs <<'R'
+          #[cfg(test)]
+          mod uji {
+              use super::*;
+              #[test]
+              fn kirim() {
+                  let bus = std::env::var("UJI_BUS").unwrap();
+                  let say = |f: &Path, p: f32| println!("{} {:.0}%", f.display(), p * 100.0);
+                  println!("kirim: {:?}", send(&bus, "AA:BB:CC:DD:EE:FF", &[PathBuf::from("/tmp/dua.txt")], say));
+              }
+              #[test]
+              fn terima() {
+                  let bus = std::env::var("UJI_BUS").unwrap();
+                  std::thread::spawn(move || {
+                      let ask = |mac: &str, f: &str, n: u64| { println!("tanya {mac} {f} {n}"); (!mac.starts_with("00")).then(|| "vivo X60".to_string()) };
+                      let said = |who: &str, f: &str, p: Option<f32>| if p.is_none_or(|p| p == 1.0 || (p * 100.0) as i32 % 25 == 0) { println!("kartu {who} {f} {p:?}") };
+                      println!("selesai: {:?}", receive(&bus, Path::new("/tmp/Downloads"), ask, said));
+                  });
+                  std::thread::sleep(Duration::from_secs(8));
+              }
+          }
+          R
+          cargo test --no-default-features --features screens --lib --no-run > /tmp/log 2>&1 || { sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A14 "^error" | head -n 90; exit 1; }
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A8 "^warning: unused\|never used\|never read" | head -20
+          echo halo > /tmp/dua.txt; mkdir -p /tmp/data/dbus-1/services /tmp/run /tmp/Downloads; echo lama > "/tmp/Downloads/dari vivo.jpg"
+          printf '[D-BUS Service]\nName=org.bluez.obex\nExec=/bin/sh -c "exec /usr/bin/python3 %s >> /tmp/tiruan.log 2>&1"\n' "$GITHUB_WORKSPACE/ytta/tools/obexd-tiruan.py" > /tmp/data/dbus-1/services/org.bluez.obex.service
+          XDG_DATA_HOME=/tmp/data dbus-daemon --session --fork --address=unix:path=/tmp/run/bus
+          UJI_BUS=/tmp/run/bus timeout 60 cargo test --no-default-features --features screens --lib obex -- --nocapture --test-threads=1 2>/dev/null
+          echo "== obexd tiruan"; cat /tmp/tiruan.log; echo "== Downloads"; ls -l /tmp/Downloads; echo "== sisa di cache"; ls /tmp/cache/obexd
+          cp /tmp/obex.rs src/obex.rs
+          cargo test --no-default-features --features screens --lib 2>/dev/null | grep "test result\|FAILED\|panicked"
       - run: sudo apt-get install -y -qq faketime poppler-utils ffmpeg > /dev/null
       - working-directory: src/shell
         run: |
@@ -29,9 +64,10 @@ jobs:
           s=s.replace(a,a+"""              let look = cheip_shell::controller::entries_for(&ui, &["settings".into()]).pop().unwrap_or_default();
               let to = |n: &str| cheip_shell::AppEntry { name: n.into(), glyph: ui.global::<cheip_shell::Icons>().get_bluetooth_f(), ..look.clone() };
               let g = ui.global::<cheip_shell::ShareG>();
-              g.set_text("IMG_20261121_06.jpg".into());
-              g.set_files(true);
-              g.set_targets(slint::ModelRc::new(slint::VecModel::from(vec![to("vivo X60"), to("Laptop"), to("JBL Flip 4")])));
+              let i = ui.global::<cheip_shell::Icons>();
+              g.set_heading("Take a file from vivo X60?".into());
+              g.set_text("IMG_20261224_134200.jpg  ·  3.2 MB".into());
+              g.set_targets(slint::ModelRc::new(slint::VecModel::from(vec![cheip_shell::AppEntry { glyph: i.get_check(), ..to("Accept") }, cheip_shell::AppEntry { glyph: i.get_close(), ..to("Decline") }])));
               g.set_open(true);
               ctx.advance(600);
               ctx.shot("photo-share");
@@ -44,7 +80,6 @@ jobs:
           export PATH=/tmp/bin:$PATH CHEIP_ONLY=files
           target/debug/cheip-screens /tmp/foto/tegak > /dev/null
           CHEIP_W=1280 CHEIP_H=720 target/debug/cheip-screens /tmp/foto/miring > /dev/null
-          CHEIP_ONLY= CHEIP_APPS=files target/debug/cheip-screens /tmp/foto/apps > /dev/null
           find /tmp/foto -name '*.png' | sort | tr '\n' ' '
       - uses: actions/upload-artifact@v4
         with: {name: foto-kirim, path: /tmp/foto}
