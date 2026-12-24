@@ -29,10 +29,33 @@ index 0984d93..cc66847 100644
              let outcome = self.renderer.render_and_present(rotation)?;
              if !matches!(outcome, DrawOutcome::Success) {
 diff --git a/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs b/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs
-index 44f29b6..afdb251 100644
+index 44f29b6..cb43cf5 100644
 --- a/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs
 +++ b/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs
-@@ -1025,8 +1025,9 @@ impl SkiaRenderer {
+@@ -854,6 +854,10 @@ impl SkiaRenderer {
+             let mut dirty_region_to_visualize = None;
+ 
+             if let Some(partial_rendering_state) = self.partial_rendering_state() {
++                // Cheip OS: what the last frame drew is on no buffer that will be shown
++                if opengl_surface::FAILS.load(std::sync::atomic::Ordering::Relaxed) > 0 {
++                    partial_rendering_state.force_screen_refresh();
++                }
+                 partial_renderer =
+                     partial_rendering_state.create_partial_renderer(skia_item_renderer);
+ 
+@@ -968,6 +972,11 @@ impl SkiaRenderer {
+ 
+             post_render(item_renderer);
+ 
++            // Cheip OS: a snapshot took what is new, and it is not on the screen
++            if !invoke_rendering_notifier && let Some(state) = self.partial_rendering_state() {
++                state.force_screen_refresh();
++            }
++
+             if let Some(path) = dirty_region_to_visualize {
+                 let mut paint = skia_safe::Paint::new(
+                     skia_safe::Color4f { a: 0.5, r: 1.0, g: 0., b: 0. },
+@@ -1025,8 +1034,9 @@ impl SkiaRenderer {
      }
  
      fn partial_rendering_state(&self) -> Option<&PartialRenderingState> {
@@ -45,10 +68,28 @@ index 44f29b6..afdb251 100644
  }
  
 diff --git a/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs b/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs
-index 75e78f6..1a6ac76 100644
+index 75e78f6..24597e5 100644
 --- a/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs
 +++ b/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs
-@@ -194,6 +194,12 @@ impl super::Surface for OpenGLSurface {
+@@ -49,6 +49,9 @@ impl Drop for GlutinContext {
+     }
+ }
+ 
++/// Cheip OS: frames in a row that did not get to the screen
++pub(crate) static FAILS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++
+ /// This surface type renders into the given window with OpenGL, using glutin and glow libraries.
+ pub struct OpenGLSurface {
+     fb_info: skia_safe::gpu::gl::FramebufferInfo,
+@@ -149,7 +152,6 @@ impl super::Surface for OpenGLSurface {
+         // holding the carveout) used to end the shell ("out of memory" on
+         // swap). Drop the GPU caches and skip the frame; give up only if it
+         // keeps failing for a few seconds
+-        static FAILS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+         match self.glutin_surface.swap_buffers(current_context) {
+             Ok(_) => {
+                 FAILS.store(0, std::sync::atomic::Ordering::Relaxed);
+@@ -194,6 +196,12 @@ impl super::Surface for OpenGLSurface {
          Ok(rgb_bits + config.alpha_size())
      }
  
