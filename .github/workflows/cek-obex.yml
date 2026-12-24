@@ -66,7 +66,7 @@ jobs:
               let g = ui.global::<cheip_shell::ShareG>();
               let i = ui.global::<cheip_shell::Icons>();
               g.set_heading("Take a file from vivo X60?".into());
-              g.set_text("IMG_20261224_134200.jpg  ·  3.2 MB".into());
+              g.set_text("IMG_20261224_134200.jpg\\n3.2 MB".into());
               g.set_targets(slint::ModelRc::new(slint::VecModel::from(vec![cheip_shell::AppEntry { glyph: i.get_check(), ..to("Accept") }, cheip_shell::AppEntry { glyph: i.get_close(), ..to("Decline") }])));
               g.set_open(true);
               ctx.advance(600);
