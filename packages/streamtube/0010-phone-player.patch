@@ -30,7 +30,7 @@ index 75a60d2..b257260 100644
          if self.recovering_picture {
              opts.push("hwdec=no".into());
 diff --git a/src/player/view.rs b/src/player/view.rs
-index 2c9f147..a16ec26 100644
+index 2c9f147..feb1231 100644
 --- a/src/player/view.rs
 +++ b/src/player/view.rs
 @@ -614,7 +614,7 @@ impl Render for PlayerView {
@@ -60,7 +60,7 @@ index 2c9f147..a16ec26 100644
          } else if mini {
              Corners { top_left: radius, top_right: radius, bottom_left: px(0.), bottom_right: px(0.) }
          } else {
-@@ -891,6 +893,33 @@ impl Render for PlayerView {
+@@ -891,6 +893,34 @@ impl Render for PlayerView {
                      cx.notify();
                  }),
              )
@@ -71,7 +71,8 @@ index 2c9f147..a16ec26 100644
 +                    |_, _, _| {},
 +                    move |_, _, window, _| {
 +                        window.on_mouse_event(move |ev: &TouchDragEvent, phase, window, cx| {
-+                            let on_bar = bar.get().size.width > px(0.) && (ev.start_position.y - bar.get().origin.y).abs() < px(22.);
++                            let off = f32::from(ev.start_position.y - bar.get().origin.y);
++                            let on_bar = bar.get().size.width > px(0.) && off > -22. && off < 8.;
 +                            if phase != DispatchPhase::Bubble || !on_bar {
 +                                return;
 +                            }
@@ -94,7 +95,7 @@ index 2c9f147..a16ec26 100644
              .on_mouse_up(
                  MouseButton::Left,
                  cx.listener(|this, _: &MouseUpEvent, _, cx| this.finish_drag(cx)),
-@@ -907,7 +936,8 @@ impl Render for PlayerView {
+@@ -907,7 +937,8 @@ impl Render for PlayerView {
                  .id("click-layer")
                  .absolute()
                  .inset_0()
@@ -104,7 +105,7 @@ index 2c9f147..a16ec26 100644
                      layer.on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
                          if crate::ui::music::scroll_volume_of(ev, &this.player, cx) {
                              this.player.update(cx, |p, cx| p.show_keyboard_feedback(KeyboardFeedback::Volume(p.volume), cx));
-@@ -932,6 +962,10 @@ impl Render for PlayerView {
+@@ -932,6 +963,10 @@ impl Render for PlayerView {
                              this.pip_press = Some(ev.position);
                              return;
                          }
@@ -115,7 +116,7 @@ index 2c9f147..a16ec26 100644
                          let at = Instant::now();
                          this.press = Some(at);
                          this.press_boosted = false;
-@@ -978,9 +1012,14 @@ impl Render for PlayerView {
+@@ -978,9 +1013,14 @@ impl Render for PlayerView {
                          return_to_player(&this.player, window, cx);
                          return;
                      }
@@ -133,7 +134,7 @@ index 2c9f147..a16ec26 100644
                          return;
                      }
                      let now = Instant::now();
-@@ -1102,6 +1141,9 @@ impl Render for PlayerView {
+@@ -1102,6 +1142,9 @@ impl Render for PlayerView {
              );
          }
  
@@ -143,7 +144,7 @@ index 2c9f147..a16ec26 100644
          if mini {
              return root.child(self.render_mini_controls(show, paused, time, duration, radius, cx)).into_any_element();
          }
-@@ -1194,6 +1236,8 @@ impl Render for PlayerView {
+@@ -1194,6 +1237,8 @@ impl Render for PlayerView {
          if phone_short {
              let done = if duration > 0. { (time / duration) as f32 } else { 0. };
              root = root.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(white().opacity(0.3)).child(div().h_full().w(relative(done)).bg(p.accent)));
@@ -152,7 +153,7 @@ index 2c9f147..a16ec26 100644
          } else if show {
              if !self.mini && !self.pip && store::settings_snapshot().show_player_title {
                  if let Some(v) = &self.player.read(cx).video {
-@@ -1886,6 +1930,140 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
+@@ -1886,6 +1931,140 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
  }
  
  impl PlayerView {
@@ -293,7 +294,7 @@ index 2c9f147..a16ec26 100644
      fn render_mini_controls(&self, show: bool, paused: bool, time: f64, duration: f64, radius: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
          let frac = if duration > 0.0 { (time / duration) as f32 } else { 0.0 };
          let pp = self.player.clone();
-@@ -2774,7 +2952,8 @@ impl PlayerView {
+@@ -2774,7 +2953,8 @@ impl PlayerView {
              .with_animation("stats-in", Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()), |d, t| d.opacity(t))
      }
  
@@ -303,7 +304,7 @@ index 2c9f147..a16ec26 100644
          let pl = self.player.read(cx);
          let row = |id: SharedString, icon_name: Option<&str>, label: String, value: Option<String>, active: bool| {
              div()
-@@ -2784,6 +2963,7 @@ impl PlayerView {
+@@ -2784,6 +2964,7 @@ impl PlayerView {
                  .gap_3()
                  .px_4()
                  .h_10()
@@ -311,7 +312,7 @@ index 2c9f147..a16ec26 100644
                  .w_full()
                  .cursor_pointer()
                  .text_sm()
-@@ -2835,6 +3015,14 @@ impl PlayerView {
+@@ -2835,6 +3016,14 @@ impl PlayerView {
                      cx.notify();
                  }
              }));
@@ -326,7 +327,7 @@ index 2c9f147..a16ec26 100644
          match menu {
              Menu::Main => {
                  let q = if pl.audio_only {
-@@ -3425,6 +3613,9 @@ impl PlayerView {
+@@ -3425,6 +3614,9 @@ impl PlayerView {
                  }
              }
          }
@@ -336,7 +337,7 @@ index 2c9f147..a16ec26 100644
          div()
              .id("player-menu-wrap")
              .absolute()
-@@ -3432,6 +3623,7 @@ impl PlayerView {
+@@ -3432,6 +3624,7 @@ impl PlayerView {
              .bottom(px(64.))
              .on_scroll(|_, _, cx| cx.stop_propagation())
              .child(panel.relative().right_0().bottom_0())
@@ -345,7 +346,7 @@ index 2c9f147..a16ec26 100644
  }
  
 diff --git a/src/ui/app.rs b/src/ui/app.rs
-index 677303c..8da71bb 100644
+index 4317b5c..6d60cce 100644
 --- a/src/ui/app.rs
 +++ b/src/ui/app.rs
 @@ -1,6 +1,6 @@
@@ -435,7 +436,7 @@ index 677303c..8da71bb 100644
                  ui.fullscreen = lying(vp);
              }
              ui.viewport = vp;
-@@ -5511,6 +5532,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5516,6 +5537,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
          return None;
      }
      let p = pal(cx);
@@ -443,7 +444,7 @@ index 677303c..8da71bb 100644
      let max_h = (window.viewport_size().height - px(16.)).max(px(80.));
      let (pos, content) = cx.global::<OpenMenu>().0.clone()?;
      if let MenuContent::Player(items) = content {
-@@ -5534,6 +5556,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5539,6 +5561,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                          .gap_4()
                          .px_4()
                          .h_9()
@@ -451,7 +452,7 @@ index 677303c..8da71bb 100644
                          .cursor_pointer()
                          .text_sm()
                          .text_color(p.text)
-@@ -5552,10 +5575,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5557,10 +5580,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
              }))
              .into_any_element(),
      };
@@ -463,7 +464,7 @@ index 677303c..8da71bb 100644
                      .id("ctx-menu")
                      .occlude()
                      .min_w(px(240.))
-@@ -5571,12 +5591,11 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5576,12 +5596,11 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                          cx.set_global(OpenMenu(None));
                          cx.refresh_windows();
                      })

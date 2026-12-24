@@ -6,23 +6,24 @@ touch: a slow frame hands over all of its touches at once, so a small move
 became the fastest flick there is. They keep their own time now.
 
 diff --git a/vendor/gpui-pre-linux/src/linux/wayland/client.rs b/vendor/gpui-pre-linux/src/linux/wayland/client.rs
-index 34e5b16..b80ac76 100644
+index 34e5b16..3190cd4 100644
 --- a/vendor/gpui-pre-linux/src/linux/wayland/client.rs
 +++ b/vendor/gpui-pre-linux/src/linux/wayland/client.rs
-@@ -2075,6 +2075,12 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
+@@ -2075,6 +2075,13 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
  
          // Raw touches go to GPUI's portable recognizer (Window::dispatch_touch_event),
          // which turns taps into clicks and pans into ScrollSource::Touch scrolls with momentum.
 +        let time = match event {
 +            wl_touch::Event::Down { time, .. } | wl_touch::Event::Motion { time, .. } | wl_touch::Event::Up { time, .. } => {
-+                Some(frame_callback_signal_at(time))
++                // (longer ago than this, and it is not our clock)
++                Some(frame_callback_signal_at(time)).filter(|at| at.elapsed() < Duration::from_secs(1))
 +            }
 +            _ => None,
 +        };
          let (window, input) = match event {
              wl_touch::Event::Down {
                  surface,
-@@ -2128,6 +2134,7 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
+@@ -2128,6 +2135,7 @@ impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
                  position,
                  predicted_position: None,
                  force: None,

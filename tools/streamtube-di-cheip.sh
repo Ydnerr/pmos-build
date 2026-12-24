@@ -16,7 +16,7 @@ if [ "$(id -u)" = 0 ]; then
 	sh streamtube-tes.sh copot; A=ytm-rs sh streamtube-tes.sh pasang; cd /
 	# satu Short yang pasti ada komentarnya
 	sed -i 's/STREAMTUBE_PERF=1/& STREAMTUBE_SHORT=jNQXAC9IVRw/' /usr/bin/ytm-rs
-	adduser -D -u 10000 cheip
+	echo "nyala sejak: $(cut -d. -f1 /proc/uptime) detik"; adduser -D -u 10000 cheip
 	install -d -m 700 -o cheip -g cheip /run/user /run/user/10000
 	chown cheip /w/shots
 	exec su cheip -s /bin/sh -c "sh $0"
