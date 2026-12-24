@@ -20,9 +20,10 @@ class Session(dbus.service.Object):
         GLib.timeout_add(300, lambda: t.say(Status="error" if "tolak" in f else "complete", Transferred=size))
         return dbus.ObjectPath(path), {"Status": "queued", "Name": os.path.basename(f), "Size": dbus.UInt64(size), "Filename": f}
 class Root(dbus.service.Object):
+    n = -1
     @dbus.service.method("org.bluez.obex.Client1", in_signature="sa{sv}", out_signature="o")
     def CreateSession(self, mac, args):
         print("sesi", mac, dict(args), flush=True)
         if mac.startswith("00"): raise dbus.DBusException("Unable to find service record", name="org.bluez.obex.Error.Failed")
-        self.s = Session(bus, "/org/bluez/obex/client/session0"); return dbus.ObjectPath("/org/bluez/obex/client/session0")
+        Root.n += 1; path = f"/org/bluez/obex/client/session{Root.n}"; self.s = Session(bus, path); return dbus.ObjectPath(path)
 Root(bus, "/org/bluez/obex"); GLib.MainLoop().run()
