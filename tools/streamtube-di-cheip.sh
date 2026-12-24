@@ -27,7 +27,7 @@ fi
 export HOME=/home/cheip XDG_RUNTIME_DIR=/run/user/10000 XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1
 export MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLES_VERSION_OVERRIDE=3.0 CHEIP_APP=streamtube CHEIP_SHOTS=/w/shots
 # detik, lalu apa yang dilakukan (titik layar 360x612)
-export CHEIP_STEPS='15 opened 1;16 tap 330 28;19 text big buck bunny blender foundation;24 key 28;37 shot cari;38 tap 180 250;52 tap 299 292;54 tap 90 60;55 shot video;60 tap 90 60;61 tap 338 22;63 shot menu;64 back;67 tap 90 60;68 tap 338 174;69 size 640 360;73 tap 160 100;74 shot penuh-kontrol;80 shot penuh;81 closed 0'
+export CHEIP_STEPS='15 opened 1;16 tap 330 28;19 text big buck bunny blender foundation;24 key 28;37 tap 180 250;52 tap 90 60;53 tap 338 22;55 shot a-menu;56 back;58 shot b-habis-back;60 tap 90 60;61 shot c-tap;62 tap 338 174;64 shot d-penuh;65 size 640 360;68 shot e-miring;70 tap 160 100;71 shot f-tap;74 back;75 size 360 612;78 shot g-habis-back;79 closed 0'
 (sleep 57; sh /w/hasil/streamtube-tes.sh angka > /w/shots/angka.txt 2>&1) &
 r=0
 # kartunya dilepas app lain di detik 152, terus gantian lewat MPRIS kayak shell r98
