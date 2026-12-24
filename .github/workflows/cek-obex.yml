@@ -1,6 +1,7 @@
-name: Cek obexctl
+name: Cek kirim file Bluetooth
 
-# Sekali pakai: apa yang ada di Alpine edge buat kirim dan terima file lewat Bluetooth tanpa Python
+# Sekali pakai: shell/src/obex.rs dari branch bluetooth-share lawan obexd tiruan di dbus-daemon asli,
+# termasuk obexd yang baru dinyalakan bus waktu dipanggil
 on:
   push:
     branches: [cek-obex]
@@ -9,14 +10,38 @@ permissions:
   contents: read
 
 jobs:
-  lihat:
-    runs-on: ubuntu-24.04-arm
+  kirim:
+    runs-on: ubuntu-24.04
+    env: {CARGO_INCREMENTAL: 0, CARGO_PROFILE_DEV_DEBUG: 0}
     steps:
-      - run: |
-          docker run --rm alpine:edge sh -c '
-            apk add -q bluez bluez-obexd dbus coreutils > /dev/null 2>&1
-            for f in /usr/bin/obexctl /usr/bin/bluetoothctl $(apk info -L bluez-obexd | grep "^usr" | sed "s#^#/#"); do echo "$f $(apk info -W $f 2>/dev/null | sed "s/.*owned by//")"; done
-            apk info -s bluez-obexd | tail -2
-            cat /etc/dbus-1/system.d/bluetooth.conf /usr/share/dbus-1/system.d/bluetooth.conf 2>/dev/null
-            echo "=== obexctl"; O=$(ls /usr/lib/bluetooth/obexd /usr/libexec/bluetooth/obexd 2>/dev/null | head -1); $O --help | tail -20
-            dbus-run-session -- sh -c "$O -n -P bluetooth & sleep 1; (echo help; sleep 1; echo agent on; sleep 1; echo connect AA:BB:CC:DD:EE:FF opp; sleep 4; echo quit) | timeout 20 obexctl" | cat -v | cut -c1-160'
+      - uses: actions/checkout@v4
+        with: {path: ytta, sparse-checkout: tools}
+      - uses: actions/checkout@v4
+        with: {repository: Ydnerr/cheip-os, ref: bluetooth-share, path: src}
+      - run: for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq dbus python3-dbus python3-gi libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev > /dev/null && break; sleep 20; done
+      - uses: dtolnay/rust-toolchain@stable
+      - working-directory: src/shell
+        run: |
+          cat >> src/obex.rs <<'R'
+          #[cfg(test)]
+          mod uji {
+              use super::*;
+              #[test]
+              fn kirim() {
+                  let bus = std::env::var("UJI_BUS").unwrap();
+                  let say = |f: &Path, p: f32| println!("{} {:.0}%", f.display(), p * 100.0);
+                  let f = |n: &str| PathBuf::from(format!("/tmp/{n}"));
+                  println!("dua file: {:?}", send(&bus, "AA:BB:CC:DD:EE:FF", &[f("foto satu.jpg"), f("dua.txt")], say));
+                  println!("ditolak: {:?}", send(&bus, "AA:BB:CC:DD:EE:FF", &[f("tolak.jpg")], say));
+                  println!("tidak ada: {:?}", send(&bus, "00:00:00:00:00:00", &[f("dua.txt")], say));
+              }
+          }
+          R
+          cargo test --no-default-features --features screens --lib --no-run > /tmp/log 2>&1 || { sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A14 "^error" | head -n 90; exit 1; }
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A8 "^warning: unused\|never used\|never read" | head -20
+          head -c 300000 /dev/urandom > "/tmp/foto satu.jpg"; echo halo > /tmp/dua.txt; cp /tmp/dua.txt /tmp/tolak.jpg
+          mkdir -p /tmp/data/dbus-1/services /tmp/run
+          printf '[D-BUS Service]\nName=org.bluez.obex\nExec=/usr/bin/python3 %s\n' "$GITHUB_WORKSPACE/ytta/tools/obexd-tiruan.py" > /tmp/data/dbus-1/services/org.bluez.obex.service
+          XDG_DATA_HOME=/tmp/data dbus-daemon --session --fork --address=unix:path=/tmp/run/bus
+          UJI_BUS=/tmp/run/bus timeout 60 cargo test --no-default-features --features screens --lib obex -- --nocapture 2>/dev/null
+          cargo test --no-default-features --features screens --lib 2>/dev/null | grep "test result\|FAILED\|panicked"
