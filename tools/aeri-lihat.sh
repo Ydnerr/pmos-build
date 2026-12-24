@@ -48,7 +48,7 @@ layar hp 612 2
 # Back (k:BrowserBack): dari kategori ke daftar Settings, dari daftar ke Home
 # Mix lagu di Home: riwayat putar buatan, HP-nya bahasa Indonesia
 mkdir -p /tmp/mix; python3 /w/tools/aeri-riwayat.py /tmp/mix/history.db
-foto hp mix 45 "3:s:mix-1;16:s:mix-2;17:d:300,300;17.1:m:270,300;17.2:m:210,300;17.3:m:150,300;17.4:u:140,300;19:s:mix-3;20:d:180,560;20.1:m:180,500;20.2:m:180,400;20.3:m:180,300;20.5:u:180,300;23:s:mix-4;24:q" LANG=id_ID.UTF-8 LC_ALL=id_ID.UTF-8
+foto hp mix 45 "3:s:mix-1;16:s:mix-2;17:d:300,300;17.1:m:270,300;17.2:m:210,300;17.3:m:150,300;17.4:u:140,300;19:s:mix-3;20:d:180,500;20.1:m:180,440;20.2:m:180,340;20.3:m:180,240;20.5:u:180,240;23:s:mix-4;24:c:288,250;26:s:mix-5;27:q" LANG=id_ID.UTF-8 LC_ALL=id_ID.UTF-8
 foto hp hp 60 "16:s:hp-home;17:c:315,590;19:s:hp-settings;20:p:3;22:s:hp-lirik;23:k:BrowserBack;25:s:hp-back-1;26:k:BrowserBack;28:s:hp-back-2;29:q"
 # pemutar: Cover, Lyrics, Up next, lalu Back ke halaman
 foto hp pemutar 90 "45:s:hp-np-1;46:c:135,595;50:s:hp-np-2;51:c:225,595;54:s:hp-np-3;55:c:45,595;58:s:hp-np-4;59:k:BrowserBack;62:s:hp-np-5;63:q" YTM_SMOKE=tulus YTM_NOWPLAYING=1
