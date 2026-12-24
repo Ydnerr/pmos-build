@@ -1,0 +1,300 @@
+Home on a phone starts with the songs played last
+
+As in the app of YouTube Music: four rows to a column with cover, title and
+artist, the next column a finger away, and a button that plays all of them.
+They come from the listening history on the phone, so they are there before
+the network answers.
+
+The moods are one row that scrolls sideways instead of three, and a shelf has
+no arrows: the card cut off at the edge of the screen says there's more, and
+the shelf comes to rest with a card at its left edge.
+
+
+diff --git a/locales/en-US/details.ftl b/locales/en-US/details.ftl
+index c063a5d..e06b3bb 100644
+--- a/locales/en-US/details.ftl
++++ b/locales/en-US/details.ftl
+@@ -5,6 +5,7 @@ ui-unpin-window = Stop keeping on top
+ ui-scroll-right = Scroll { $title } right
+ ui-scroll-left = Scroll { $title } left
+ nav-listen-again = Listen again
++nav-song-mix = Song mix
+ nav-quick-picks = Quick picks
+ nav-mood-genres = Moods & genres
+ nav-your-mixes = Your mixes
+diff --git a/locales/id-ID/details.ftl b/locales/id-ID/details.ftl
+index 0c330dc..abc3ed9 100644
+--- a/locales/id-ID/details.ftl
++++ b/locales/id-ID/details.ftl
+@@ -5,6 +5,7 @@ ui-unpin-window = Batalkan selalu di atas
+ ui-scroll-right = Geser { $title } ke kanan
+ ui-scroll-left = Geser { $title } ke kiri
+ nav-listen-again = Dengarkan lagi
++nav-song-mix = Mix lagu
+ nav-quick-picks = Pilihan cepat
+ nav-mood-genres = Suasana hati & genre
+ nav-your-mixes = Mix Anda
+diff --git a/locales/id-ID/interface.ftl b/locales/id-ID/interface.ftl
+index 59e4bea..7b38259 100644
+--- a/locales/id-ID/interface.ftl
++++ b/locales/id-ID/interface.ftl
+@@ -3,6 +3,7 @@
+ ui-try-again = Coba lagi
+ ui-new-playlist = Playlist baru
+ ui-play = Putar
++ui-play-all = Putar semua
+ ui-pause = Jeda
+ ui-previous = Sebelumnya
+ ui-next = Berikutnya
+diff --git a/src/history.rs b/src/history.rs
+index 7ad6aba..661d770 100644
+--- a/src/history.rs
++++ b/src/history.rs
+@@ -17,6 +17,7 @@ use crossbeam_channel::{Receiver, Sender};
+ use rusqlite::{Connection, OptionalExtension, params};
+ 
+ use crate::audio::AudioStatus;
++use crate::model::{Link, Thumb, Track};
+ 
+ const FILE: &str = "history.db";
+ const BACKUP: &str = "history-backup.db";
+@@ -120,6 +121,8 @@ enum Msg {
+ 
+ /// What the writer reports back, for the UI to show.
+ pub enum Note {
++    /// The songs played last, newest first.
++    Recent(Vec<Track>),
+     Cleared,
+     Exported(usize),
+     Failed(String),
+@@ -303,7 +306,11 @@ fn run(dir: &Path, status: &AudioStatus, rx: &Receiver<Msg>, notes: &Sender<Note
+     backup_if_due(&db, dir);
+     let mut row: Option<Row> = None;
+     let heard = |r: &Row| status.listened_us().saturating_sub(r.since) / 1000;
++    let mut changed = true;
+     loop {
++        if std::mem::take(&mut changed) {
++            log_err(recent(&db).map(|songs| drop(notes.send(Note::Recent(songs)))));
++        }
+         let msg = match rx.recv_timeout(TICK) {
+             Ok(m) => m,
+             Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+@@ -315,6 +322,7 @@ fn run(dir: &Path, status: &AudioStatus, rx: &Receiver<Msg>, notes: &Sender<Note
+             }
+             Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+         };
++        changed = matches!(msg, Msg::Begin { .. } | Msg::Retag(_) | Msg::Drop | Msg::Clear);
+         match msg {
+             Msg::Begin { song, account, context, started_ms, since } => {
+                 if let Some(r) = row.take() {
+@@ -523,6 +531,35 @@ fn begin(db: &mut Connection, song: &Song, account: Option<&str>, context: Optio
+     Ok(id)
+ }
+ 
++/// The last songs played, newest first, each once.
++fn recent(db: &Connection) -> anyhow::Result<Vec<Track>> {
++    let mut artists = db.prepare("SELECT name, artist_id FROM song_artists WHERE song_id = ?1 ORDER BY pos")?;
++    let mut songs = db.prepare(
++        "SELECT s.id, s.title, s.album, s.album_id, s.length_ms, s.art FROM plays p JOIN songs s ON s.id = p.song_id
++         GROUP BY s.id ORDER BY max(p.id) DESC LIMIT 20",
++    )?;
++    let songs = songs.query_map([], |r| {
++        let id: String = r.get(0)?;
++        Ok(Track {
++            artists: artists.query_map([&id], |a| Ok(Link { name: a.get(0)?, id: a.get(1)? }))?.collect::<Result<_, _>>()?,
++            title: r.get(1)?,
++            album: r.get::<_, Option<String>>(2)?.map(|name| Ok::<_, rusqlite::Error>(Link { name, id: r.get(3)? })).transpose()?,
++            duration: r.get::<_, Option<u32>>(4)?.map(|ms| ms / 1000),
++            thumbs: r.get::<_, Option<String>>(5)?.map(thumb).into_iter().collect(),
++            id,
++            ..Track::default()
++        })
++    })?;
++    Ok(songs.collect::<Result<_, _>>()?)
++}
++
++/// A song's art, whose size isn't kept: a video's is 16:9 where YouTube cut it, 4:3 as it
++/// first made it.
++fn thumb(url: String) -> Thumb {
++    let height = if !url.contains("i.ytimg.com") { 480 } else if url.contains("sqp=") { 270 } else { 360 };
++    Thumb { url, width: 480, height }
++}
++
+ fn retag(db: &mut Connection, id: i64, song: &Song) -> anyhow::Result<()> {
+     let tx = db.transaction()?;
+     upsert_song(&tx, song)?;
+@@ -689,6 +726,21 @@ mod tests {
+         assert!(skipped(10_000, "changed") && !skipped(10_000, "done") && !skipped(31_000, "changed"));
+     }
+ 
++    #[test]
++    fn the_last_songs_come_first_and_once() {
++        let dir = temp_dir();
++        let mut db = open(&dir).unwrap();
++        for id in ["a", "b", "a"] {
++            begin(&mut db, &Song { album: Some((None, "Album".into())), art: Some("https://i.ytimg.com/vi/a/hqdefault.jpg".into()), ..song(id) }, None, None, 1).unwrap();
++        }
++        let songs = recent(&db).unwrap();
++        assert_eq!(songs.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
++        assert_eq!((songs[0].artist_line().as_str(), songs[0].duration, songs[0].thumbs[0].height), ("Artist", Some(200), 360));
++        assert_eq!(songs[0].album, Some(Link { name: "Album".into(), id: None }));
++        drop(db);
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++
+     #[test]
+     fn a_crash_leaves_the_play_ended_crash() {
+         let dir = temp_dir();
+diff --git a/src/ui/mod.rs b/src/ui/mod.rs
+index ab5ca71..5040733 100644
+--- a/src/ui/mod.rs
++++ b/src/ui/mod.rs
+@@ -806,6 +806,8 @@ pub struct App {
+     /// Settings › Storage › Keep listening history, and the history itself.
+     listening_on: bool,
+     listening: crate::history::History,
++    /// The songs played last, first on a phone's Home.
++    played: Vec<crate::model::Track>,
+     /// Settings › Playback › Find speakers on your network, which network speakers need.
+     local_network: bool,
+     backup_prompt: BackupPrompt,
+@@ -1561,6 +1563,7 @@ impl App {
+             audio_cache_gb,
+             listening_on,
+             listening,
++            played: Vec::new(),
+             local_network: get("local_network").is_some_and(|v| v == "1"),
+             backup_prompt: BackupPrompt::default(),
+             reveal_backup_setting: false,
+diff --git a/src/ui/pages.rs b/src/ui/pages.rs
+index 41dedf4..636f29c 100644
+--- a/src/ui/pages.rs
++++ b/src/ui/pages.rs
+@@ -321,7 +321,8 @@ fn song_grid(ui: &mut Ui, rows_ctx: &Rows, liked: &HashSet<String>, acts: &mut V
+     // Columns of about 360 that fill the width exactly, as the shelf shows whole ones only.
+     let avail = ui.available_width();
+     let cols = ((avail + 16.0) / (360.0 + 16.0)).round().max(1.0);
+-    let col_w = ((avail + 16.0) / cols - 16.0).max(1.0);
++    // On a phone the next column shows a little.
++    let col_w = ((avail + 16.0) / cols - if crate::phone::narrow() { 48.0 } else { 16.0 }).max(1.0);
+     let mut picked = None;
+     let dur_w = widgets::list_dur_w(tracks.iter().copied());
+     let (_, reached_end) = h_scroll(ui, id, nudge, tracks.len().div_ceil(rows.max(1)), col_w, 16.0, |ui| {
+@@ -666,7 +667,7 @@ fn home(app: &mut App, ui: &mut Ui, now: f64) {
+     {
+         ui.add_space(6.0);
+         let g = arrive::group(ui, "home-chips");
+-        ui.horizontal_wrapped(|ui| {
++        let chips = |ui: &mut Ui| {
+             ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
+             for (i, c) in h.chips.iter().enumerate() {
+                 if arrive::item(ui, g, i, 6.0, |ui| chip(ui, browse_label(&c.title), c.selected)).clicked() {
+@@ -674,7 +675,18 @@ fn home(app: &mut App, ui: &mut Ui, now: f64) {
+                     app.actions.push(Action::HomeChip(params));
+                 }
+             }
+-        });
++        };
++        if crate::phone::on() {
++            let widths: Vec<f32> = h.chips.iter().map(|c| widgets::chip_label(ui, browse_label(&c.title), c.selected).size().x + 28.0).collect();
++            widgets::h_scroll_widths(ui, "home-chips", 0, &widths, 10.0, chips);
++        } else {
++            ui.horizontal_wrapped(chips);
++        }
++    }
++    let rows = Rows::new(app, now);
++    // On a phone the songs played last come first, also while the rest is on its way.
++    if crate::phone::on() && !app.played.is_empty() && app.home.as_ref().is_none_or(|h| h.chips.iter().all(|c| !c.selected)) {
++        song_grid(ui, &rows, &app.liked, &mut app.actions, "home-played", crate::tr!("nav-song-mix"), None, &app.played, 4, true, false, None);
+     }
+     // A refresh keeps showing the current feed; the skeleton is only for an empty one.
+     if app.home.as_ref().is_none_or(|h| app.home_loading && h.shelves.is_empty()) {
+@@ -682,7 +694,6 @@ fn home(app: &mut App, ui: &mut Ui, now: f64) {
+         return;
+     }
+     let widescreen = app.home_videos && app.home_video_widescreen;
+-    let rows = Rows::new(app, now);
+     let Some(h) = &app.home else { return };
+     if h.shelves.is_empty() {
+         ui.add_space(40.0);
+diff --git a/src/ui/playback.rs b/src/ui/playback.rs
+index 3a0aaec..5c2db34 100644
+--- a/src/ui/playback.rs
++++ b/src/ui/playback.rs
+@@ -1294,6 +1294,7 @@ impl App {
+             self.listening.retag(song);
+         }
+         match note {
++            Some(crate::history::Note::Recent(songs)) => self.played = songs,
+             Some(crate::history::Note::Cleared) => self.toast(crate::tr!("settings-history-cleared")),
+             Some(crate::history::Note::Exported(n)) => self.toast(crate::tr!("settings-history-exported", count = n)),
+             Some(crate::history::Note::Failed(e)) => self.toast(e),
+diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
+index 2934fed..ea09b8e 100644
+--- a/src/ui/widgets.rs
++++ b/src/ui/widgets.rs
+@@ -758,11 +758,17 @@ pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
+     chip_at_least(ui, label, selected, 0.0)
+ }
+ 
++/// A chip's label, which is 28 narrower than the chip.
++pub fn chip_label(ui: &Ui, label: &str, selected: bool) -> std::sync::Arc<egui::Galley> {
++    let chips = &crate::preset::active().app.chip_look;
++    let weight = if selected { chips.selected_weight.unwrap_or(chips.weight) } else { chips.weight };
++    ui.painter().layout_no_wrap(label.to_owned(), theme::weighted(weight, 13.5), Color32::PLACEHOLDER)
++}
++
+ /// A chip at least `width` wide, its label in the middle: a row of them sharing a width.
+ pub fn chip_at_least(ui: &mut Ui, label: &str, selected: bool, width: f32) -> Response {
+     let chips = &crate::preset::active().app.chip_look;
+-    let weight = if selected { chips.selected_weight.unwrap_or(chips.weight) } else { chips.weight };
+-    let text = ui.painter().layout_no_wrap(label.to_owned(), theme::weighted(weight, 13.5), Color32::PLACEHOLDER);
++    let text = chip_label(ui, label, selected);
+     let (rect, resp) = ui.allocate_exact_size(vec2((text.size().x + 28.0).max(width), chips.height), Sense::click());
+     let resp = named(resp, label).on_hover_cursor(egui::CursorIcon::PointingHand);
+     let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
+@@ -2795,6 +2801,8 @@ impl<'a> HeaderButton<'a> {
+ /// given. Where the title wouldn't fit on one line beside them, those with an icon show only
+ /// that. Returns the arrow clicks and which button was clicked.
+ pub fn shelf_header_buttons(ui: &mut Ui, title: &str, strap: Option<&str>, strap_thumb: Option<&str>, arrows: Option<(bool, bool)>, buttons: &[HeaderButton], hide: Option<&mut bool>) -> ((bool, bool), Option<usize>) {
++    // A finger moves the shelf itself, and the card cut off at the edge says there's more.
++    let arrows = arrows.filter(|_| !crate::phone::on());
+     let mut res = (false, false);
+     let mut clicked = None;
+     let look = &crate::preset::active().app;
+@@ -3110,7 +3118,8 @@ fn scroll_strip<R>(
+         (target, coast) = (None, None);
+         stop_glide(ui.ctx());
+     }
+-    let viewport = page_width_for(stops, page_widths, target.unwrap_or(current), full);
++    let phone = crate::phone::on();
++    let viewport = if phone { full } else { page_width_for(stops, page_widths, target.unwrap_or(current), full) };
+     let drag_max = (content_width - viewport).max(0.0);
+     match drag {
+         ShelfDrag::Move(dx) => {
+@@ -3119,7 +3128,12 @@ fn scroll_strip<R>(
+             held = Some((current - dx).clamp(0.0, drag_max));
+         }
+         ShelfDrag::Coast(dx) => {
+-            let c = (current - dx).clamp(0.0, drag_max);
++            let mut c = (current - dx).clamp(0.0, drag_max);
++            if phone {
++                // It comes to rest with a card at its left edge.
++                c = xs.iter().copied().min_by(|a, b| (a - c).abs().total_cmp(&(b - c).abs())).unwrap_or(c).min(drag_max);
++                reached_end = has_more && drag_max - c < 0.5;
++            }
+             ui.ctx().animate_value_with_time(anim_id, current, 0.0);
+             coast = Some(c);
+             ui.ctx().data_mut(|d| d.insert_temp(coast_id, c));
+@@ -3146,8 +3160,9 @@ fn scroll_strip<R>(
+         // At either end, that end's card is whole: its shadow reaches past the shelf into
+         // the page's margin instead of being cut off at the shelf's edge.
+         let (clip, start) = (ui.clip_rect(), ui.max_rect().left());
+-        let left = if clip.left() - start < 0.5 { clip.left() - SHADOW_ROOM } else { clip.left() };
+-        let right = if start + content_width - clip.right() < 0.5 { clip.right() + SHADOW_ROOM } else { clip.right() };
++        // A phone's go on to the edge of the screen.
++        let left = if phone || clip.left() - start < 0.5 { clip.left() - SHADOW_ROOM } else { clip.left() };
++        let right = if phone || start + content_width - clip.right() < 0.5 { clip.right() + SHADOW_ROOM } else { clip.right() };
+         ui.set_clip_rect(Rect::from_x_y_ranges(left..=right, clip.y_range()).intersect(page_clip));
+         ui.set_min_width(content_width);
+         add(ui)
