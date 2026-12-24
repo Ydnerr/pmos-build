@@ -70,7 +70,7 @@ index bd540e2..2c9f147 100644
                  if let Some(v) = &self.player.read(cx).video {
                      // youtube.com's top bar: a shade fading down from the top edge,
 diff --git a/src/ui/app.rs b/src/ui/app.rs
-index 91daf3c..a155652 100644
+index 91daf3c..4317b5c 100644
 --- a/src/ui/app.rs
 +++ b/src/ui/app.rs
 @@ -1,5 +1,6 @@
@@ -274,7 +274,7 @@ index 91daf3c..a155652 100644
              .text_color(p.text)
              .font_family(".SystemUIFont")
 +            // the font of YouTube's app; and emoji in colour, DejaVu has some without
-+            .when(phone(cx), |root| {
++            .when(phone, |root| {
 +                let emoji = gpui::FontFallbacks::from_fonts(vec!["Noto Color Emoji".into()]);
 +                root.font(gpui::Font { fallbacks: Some(emoji), ..gpui::font("Roboto") })
 +            })
