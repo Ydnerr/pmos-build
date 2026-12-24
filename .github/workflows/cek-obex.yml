@@ -20,28 +20,26 @@ jobs:
         with: {repository: Ydnerr/cheip-os, ref: bluetooth-share, path: src}
       - run: for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq dbus python3-dbus python3-gi libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev > /dev/null && break; sleep 20; done
       - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get install -y -qq faketime poppler-utils ffmpeg > /dev/null
       - working-directory: src/shell
         run: |
-          cat >> src/obex.rs <<'R'
-          #[cfg(test)]
-          mod uji {
-              use super::*;
-              #[test]
-              fn kirim() {
-                  let bus = std::env::var("UJI_BUS").unwrap();
-                  let say = |f: &Path, p: f32| println!("{} {:.0}%", f.display(), p * 100.0);
-                  let f = |n: &str| PathBuf::from(format!("/tmp/{n}"));
-                  println!("dua file: {:?}", send(&bus, "AA:BB:CC:DD:EE:FF", &[f("foto satu.jpg"), f("dua.txt")], say));
-                  println!("ditolak: {:?}", send(&bus, "AA:BB:CC:DD:EE:FF", &[f("tolak.jpg")], say));
-                  println!("tidak ada: {:?}", send(&bus, "00:00:00:00:00:00", &[f("dua.txt")], say));
-              }
-          }
-          R
-          cargo test --no-default-features --features screens --lib --no-run > /tmp/log 2>&1 || { sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A14 "^error" | head -n 90; exit 1; }
-          sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A8 "^warning: unused\|never used\|never read" | head -20
-          head -c 300000 /dev/urandom > "/tmp/foto satu.jpg"; echo halo > /tmp/dua.txt; cp /tmp/dua.txt /tmp/tolak.jpg
-          mkdir -p /tmp/data/dbus-1/services /tmp/run
-          printf '[D-BUS Service]\nName=org.bluez.obex\nExec=/usr/bin/python3 %s\n' "$GITHUB_WORKSPACE/ytta/tools/obexd-tiruan.py" > /tmp/data/dbus-1/services/org.bluez.obex.service
-          XDG_DATA_HOME=/tmp/data dbus-daemon --session --fork --address=unix:path=/tmp/run/bus
-          UJI_BUS=/tmp/run/bus timeout 60 cargo test --no-default-features --features screens --lib obex -- --nocapture 2>/dev/null
-          cargo test --no-default-features --features screens --lib 2>/dev/null | grep "test result\|FAILED\|panicked"
+          mkdir -p /tmp/bin && printf '#!/bin/sh\necho "Device AA:BB:CC:DD:EE:01 vivo X60"\necho "Device AA:BB:CC:DD:EE:02 Laptop"\n' > /tmp/bin/bluetoothctl && chmod +x /tmp/bin/bluetoothctl
+          python3 - <<'P'
+          p='src/bin/screens.rs'; s=open(p).read(); a='    ctx.shot("photo");\n'; assert s.count(a)==1
+          s=s.replace(a,a+"""    ui.global::<cheip_shell::Sys>().set_bt_on(true);
+              files.invoke_share_viewer();
+              std::thread::sleep(std::time::Duration::from_millis(500));
+              ctx.advance(600);
+              ctx.shot("photo-share");
+              ui.global::<cheip_shell::ShareG>().set_open(false);
+              ctx.advance(300);
+          """)
+          open(p,'w').write(s)
+          P
+          cargo build --no-default-features --features screens --bin cheip-screens > /tmp/log 2>&1 || { sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A14 "^error" | head -n 60; exit 1; }
+          export PATH=/tmp/bin:$PATH CHEIP_ONLY=files
+          target/debug/cheip-screens /tmp/foto/tegak > /dev/null
+          CHEIP_W=1280 CHEIP_H=720 target/debug/cheip-screens /tmp/foto/miring > /dev/null
+          find /tmp/foto -name '*.png' | sort | tr '\n' ' '
+      - uses: actions/upload-artifact@v4
+        with: {name: foto-kirim, path: /tmp/foto}
