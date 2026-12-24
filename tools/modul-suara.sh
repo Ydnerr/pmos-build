@@ -2,7 +2,7 @@
 # Dua modul suara dengan patches/linux/0003, buat kernel 7.1.3-r2 yang ada di HP: config dan modul aslinya dari
 # kernel.apk (release kernel-bin). Dipakai .github/workflows/modul-suara.yml di alpine:edge, repo di /w
 set -eu
-apk add -q git build-base bash bc bison flex perl openssl-dev elfutils-dev linux-headers python3 findutils xz zstd kmod diffutils tar
+apk add -q git build-base bash grep coreutils gzip bc bison flex perl openssl-dev elfutils-dev linux-headers python3 findutils xz zstd kmod diffutils tar
 mkdir -p /tmp/k /tmp/asli /w/hasil
 tar -xzf /w/kernel.apk -C /tmp/k 2> /dev/null || apk extract --allow-untrusted --destination /tmp/k /w/kernel.apk
 git clone -q --depth 1 -b v7.1.3-r1 https://github.com/msm89x7-mainline/linux.git /tmp/linux; cd /tmp/linux; rm -rf .git
