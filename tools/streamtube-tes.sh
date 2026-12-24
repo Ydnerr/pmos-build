@@ -14,7 +14,11 @@ angka)
 	p=$(pgrep -x streamtube) || { echo "Stream Tube lagi nggak jalan"; p=; }
 	if [ "$p" ]; then
 		t() { awk '{print $14 + $15}' "/proc/$p/stat"; }
-		a=$(t); sleep 10
+		# milidetik GPU yang dipakai satu proses (fd yang sama dihitung sekali)
+		g() { cat /proc/$1/fdinfo/* 2> /dev/null | awk '/^drm-client-id/{c = $2} /^drm-engine-gpu/{v[c] = $2} END{for (i in v) s += v[i]; printf "%d", s / 1000000}'; }
+		s=$(pgrep -o -x cheip-shell || echo 1)
+		a=$(t); b=$(g "$p"); c=$(g "$s"); sleep 10
+		echo "GPU: Stream Tube $((($(g "$p") - b) / 100))%, shell $((($(g "$s") - c) / 100))%"
 		echo "CPU $((($(t) - a) / 10))% dari 400%, RAM $(awk '/VmRSS/{print int($2 / 1024)}' "/proc/$p/status") MB, sisa $(awk '/MemAvailable/{print int($2 / 1024)}' /proc/meminfo) MB"
 	fi
 	L="/run/user/$(id -u)/cheip-app-linux.ytm-rs.log"

@@ -52,10 +52,10 @@ index d6c7c32..35299bd 100644
              texture,
              view,
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-index fbfc042..9375688 100644
+index 430cad4..b187a14 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-@@ -193,6 +193,8 @@ struct WgpuResources {
+@@ -194,6 +194,8 @@ struct WgpuResources {
      globals_bind_group: wgpu::BindGroup,
      path_globals_bind_group: wgpu::BindGroup,
      instance_data: InstanceData,
@@ -64,7 +64,16 @@ index fbfc042..9375688 100644
      path_intermediate_texture: Option<wgpu::Texture>,
      path_intermediate_view: Option<wgpu::TextureView>,
      path_msaa_texture: Option<wgpu::Texture>,
-@@ -1404,6 +1406,7 @@ impl WgpuRendererCore {
+@@ -229,6 +231,8 @@ struct WgpuRendererCore {
+     adapter_info: wgpu::AdapterInfo,
+     target_format: wgpu::TextureFormat,
+     max_texture_size: u32,
++    /// What globals_buffer holds
++    written_globals: Vec<u8>,
+ }
+ 
+ /// GPU resources of a windowed renderer. A surface is only ever configured against the
+@@ -1418,6 +1422,7 @@ impl WgpuRendererCore {
                  globals_bind_group,
                  path_globals_bind_group,
                  instance_data,
@@ -72,7 +81,15 @@ index fbfc042..9375688 100644
                  path_intermediate_texture: None,
                  path_intermediate_view: None,
                  path_msaa_texture: None,
-@@ -1490,6 +1493,7 @@ impl WgpuRendererCore {
+@@ -1436,6 +1441,7 @@ impl WgpuRendererCore {
+             adapter_info: context.adapter.get_info(),
+             target_format,
+             max_texture_size,
++            written_globals: Vec::new(),
+         }
+     }
+ 
+@@ -1504,6 +1510,7 @@ impl WgpuRendererCore {
  
          self.atlas.before_frame();
          self.ensure_intermediate_textures(size);
@@ -80,7 +97,38 @@ index fbfc042..9375688 100644
  
          let gamma_params = GammaParams {
              gamma_ratios: self.rendering_params.gamma_ratios,
-@@ -2126,6 +2130,25 @@ impl WgpuRendererCore {
+@@ -1521,21 +1528,15 @@ impl WgpuRendererCore {
+             premultiplied_alpha: 0,
+             ..globals
+         };
+-        self.resources.queue.write_buffer(
+-            &self.resources.globals_buffer,
+-            0,
+-            bytemuck::bytes_of(&globals),
+-        );
+-        self.resources.queue.write_buffer(
+-            &self.resources.globals_buffer,
+-            self.path_globals_offset,
+-            bytemuck::bytes_of(&path_globals),
+-        );
+-        self.resources.queue.write_buffer(
+-            &self.resources.globals_buffer,
+-            self.gamma_offset,
+-            bytemuck::bytes_of(&gamma_params),
+-        );
++        // The same from frame to frame, and the last one still reads them
++        let parts = [bytemuck::bytes_of(&globals), bytemuck::bytes_of(&path_globals), bytemuck::bytes_of(&gamma_params)];
++        let all = parts.concat();
++        if self.written_globals != all {
++            for (offset, part) in [0, self.path_globals_offset, self.gamma_offset].into_iter().zip(parts) {
++                self.resources.queue.write_buffer(&self.resources.globals_buffer, offset, part);
++            }
++            self.written_globals = all;
++        }
+ 
+         self.record_frame(scene, target_view, size, clear_color)
+             .inspect_err(|_| {
+@@ -2144,6 +2145,25 @@ impl WgpuRendererCore {
          }
      }
  
@@ -106,7 +154,7 @@ index fbfc042..9375688 100644
      fn grow_instance_data(&mut self, required: u64) -> Result<()> {
          let capacity = (self.instance_data_capacity * 2)
              .max(required.next_power_of_two())
-@@ -2154,6 +2177,7 @@ impl WgpuRendererCore {
+@@ -2172,6 +2192,7 @@ impl WgpuRendererCore {
              let (instance_data, actual_capacity) =
                  Self::create_instance_texture(&resources.device, capacity, max_texture_dimension);
              resources.instance_data = instance_data;

@@ -6,10 +6,10 @@ gradients for each of their pixels. On an Adreno 308 a frame of the home page
 took 57 ms, and one of a video with the glow around it 424 ms.
 
 diff --git a/vendor/gpui-pre-wgpu/src/shaders.wgsl b/vendor/gpui-pre-wgpu/src/shaders.wgsl
-index ce1ba28..139ffd4 100644
+index 12152c7..2ab4419 100644
 --- a/vendor/gpui-pre-wgpu/src/shaders.wgsl
 +++ b/vendor/gpui-pre-wgpu/src/shaders.wgsl
-@@ -1335,6 +1335,59 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
+@@ -1338,6 +1338,59 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
      return blend_color(color, input.grayscale_and_opacity.y * saturate(0.5 - distance));
  }
  
@@ -70,7 +70,7 @@ index ce1ba28..139ffd4 100644
  
  struct SurfaceParams {
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 3e9b843..73795ad 100644
+index dbbe8e7..430cad4 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -4,8 +4,8 @@ use anyhow::{Context as _, Result};
@@ -84,15 +84,16 @@ index 3e9b843..73795ad 100644
  };
  use log::warn;
  #[cfg(not(target_family = "wasm"))]
-@@ -126,6 +126,7 @@ pub struct WgpuSurfaceConfig {
+@@ -126,6 +126,8 @@ pub struct WgpuSurfaceConfig {
  
  struct WgpuPipelines {
      quads: wgpu::RenderPipeline,
 +    plain_quads: wgpu::RenderPipeline,
++    solid_quads: wgpu::RenderPipeline,
      shadows: wgpu::RenderPipeline,
      path_rasterization: wgpu::RenderPipeline,
      paths: wgpu::RenderPipeline,
-@@ -133,6 +134,7 @@ struct WgpuPipelines {
+@@ -133,6 +135,7 @@ struct WgpuPipelines {
      mono_sprites: wgpu::RenderPipeline,
      subpixel_sprites: Option<wgpu::RenderPipeline>,
      poly_sprites: wgpu::RenderPipeline,
@@ -100,7 +101,7 @@ index 3e9b843..73795ad 100644
      #[allow(dead_code)]
      surfaces: wgpu::RenderPipeline,
  }
-@@ -822,6 +824,19 @@ impl WgpuRendererCore {
+@@ -822,6 +825,31 @@ impl WgpuRendererCore {
              &shader_module,
          );
  
@@ -116,11 +117,23 @@ index 3e9b843..73795ad 100644
 +            1,
 +            &shader_module,
 +        );
++        let solid_quads = create_pipeline(
++            "solid_quads",
++            "vs_plain_quad",
++            "fs_plain_quad",
++            &layouts.globals,
++            &layouts.instances,
++            None,
++            wgpu::PrimitiveTopology::TriangleStrip,
++            &[Some(wgpu::ColorTargetState { blend: None, ..color_target.clone() })],
++            1,
++            &shader_module,
++        );
 +
          let shadows = create_pipeline(
              "shadows",
              "vs_shadow",
-@@ -942,6 +957,19 @@ impl WgpuRendererCore {
+@@ -942,6 +970,19 @@ impl WgpuRendererCore {
              &shader_module,
          );
  
@@ -140,15 +153,16 @@ index 3e9b843..73795ad 100644
          let surfaces = create_pipeline(
              "surfaces",
              "vs_surface",
-@@ -957,6 +985,7 @@ impl WgpuRendererCore {
+@@ -957,6 +998,8 @@ impl WgpuRendererCore {
  
          WgpuPipelines {
              quads,
 +            plain_quads,
++            solid_quads,
              shadows,
              path_rasterization,
              paths,
-@@ -964,6 +993,7 @@ impl WgpuRendererCore {
+@@ -964,6 +1007,7 @@ impl WgpuRendererCore {
              mono_sprites,
              subpixel_sprites,
              poly_sprites,
@@ -156,8 +170,29 @@ index 3e9b843..73795ad 100644
              surfaces,
          }
      }
-@@ -1550,12 +1580,16 @@ impl WgpuRendererCore {
+@@ -1493,7 +1537,7 @@ impl WgpuRendererCore {
+             bytemuck::bytes_of(&gamma_params),
+         );
  
+-        self.record_frame(scene, target_view, clear_color)
++        self.record_frame(scene, target_view, size, clear_color)
+             .inspect_err(|_| {
+                 // Queue writes are staged before encoding; flush them even if the frame fails.
+                 self.resources.queue.submit(std::iter::empty());
+@@ -1504,6 +1548,7 @@ impl WgpuRendererCore {
+         &mut self,
+         scene: &Scene,
+         frame_view: &wgpu::TextureView,
++        size: Size<DevicePixels>,
+         clear_color: wgpu::Color,
+     ) -> Result<wgpu::SubmissionIndex> {
+         let mut instance_offset = 0;
+@@ -1546,14 +1591,21 @@ impl WgpuRendererCore {
+                 ..Default::default()
+             });
+ 
++            // What lies under the last box over the whole window is not seen
++            let floor = scene.quads.iter().rposition(|quad| covers(quad, size)).unwrap_or(0);
              for batch in scene.batches() {
                  match batch {
 -                    PrimitiveBatch::Quads(range) => self.draw_instances(
@@ -168,8 +203,9 @@ index 3e9b843..73795ad 100644
 -                    ),
 +                    PrimitiveBatch::Quads(range) => {
 +                        let pipelines = &self.resources().pipelines;
-+                        for (plain, run) in runs(&scene.quads, range, is_plain_quad) {
-+                            let pipeline = if plain { &pipelines.plain_quads } else { &pipelines.quads };
++                        let range = range.start.max(floor)..range.end.max(floor);
++                        for (kind, run) in runs(&scene.quads, range, quad_kind) {
++                            let pipeline = [&pipelines.quads, &pipelines.plain_quads, &pipelines.solid_quads][kind];
 +                            self.draw_instances(&instance_bindings.quads, pipeline, run, &mut pass);
 +                        }
 +                    }
@@ -179,7 +215,7 @@ index 3e9b843..73795ad 100644
                      PrimitiveBatch::Shadows(range) => self.draw_instances(
                          &instance_bindings.shadows,
                          &self.resources().pipelines.shadows,
-@@ -1628,13 +1662,11 @@ impl WgpuRendererCore {
+@@ -1626,13 +1678,11 @@ impl WgpuRendererCore {
                          )?;
                      }
                      PrimitiveBatch::PolychromeSprites { texture_id, range } => {
@@ -192,32 +228,45 @@ index 3e9b843..73795ad 100644
 -                        )?;
 +                        let pipelines = &self.resources().pipelines;
 +                        for (plain, run) in runs(&scene.polychrome_sprites, range, is_plain_sprite) {
-+                            let pipeline = if plain { &pipelines.plain_sprites } else { &pipelines.poly_sprites };
++                            let pipeline = if plain == 1 { &pipelines.plain_sprites } else { &pipelines.poly_sprites };
 +                            self.draw_sprites(&instance_bindings.polychrome_sprites, texture_id, pipeline, run, &mut pass)?;
 +                        }
                      }
                      // Surfaces are macOS-only for video playback and are not
                      // implemented by the WGPU renderer.
-@@ -2586,6 +2618,24 @@ impl gpui::PlatformHeadlessRenderer for WgpuHeadlessRenderer {
+@@ -2584,6 +2634,37 @@ impl gpui::PlatformHeadlessRenderer for WgpuHeadlessRenderer {
      }
  }
  
-+/// Neighbours that are all plain, or all not
-+fn runs<T>(all: &[T], range: Range<usize>, plain: fn(&T) -> bool) -> impl Iterator<Item = (bool, Range<u32>)> {
++/// Neighbours of one kind
++fn runs<T>(all: &[T], range: Range<usize>, kind: fn(&T) -> usize) -> impl Iterator<Item = (usize, Range<u32>)> {
 +    let mut end = range.start as u32;
-+    all[range].chunk_by(move |a, b| plain(a) == plain(b)).map(move |run| {
++    all[range].chunk_by(move |a, b| kind(a) == kind(b)).map(move |run| {
 +        let start = end;
 +        end += run.len() as u32;
-+        (plain(&run[0]), start..end)
++        (kind(&run[0]), start..end)
 +    })
 +}
 +
-+fn is_plain_quad(quad: &Quad) -> bool {
-+    quad.background.as_solid().is_some() && quad.corner_radii == Corners::default() && quad.border_widths == Edges::default()
++/// 0: with corners, borders or a gradient; 1: one colour that lets through; 2: one colour
++fn quad_kind(quad: &Quad) -> usize {
++    match quad.background.as_solid() {
++        Some(color) if quad.corner_radii == Corners::default() && quad.border_widths == Edges::default() => 1 + usize::from(color.a >= 1.),
++        _ => 0,
++    }
 +}
 +
-+fn is_plain_sprite(sprite: &PolychromeSprite) -> bool {
-+    sprite.grayscale == false.into() && sprite.corner_radii == Corners::default()
++fn covers(quad: &Quad, size: Size<DevicePixels>) -> bool {
++    let seen = quad.bounds.intersect(&quad.content_mask.bounds);
++    quad_kind(quad) == 2
++        && f32::from(seen.origin.x) <= 0.
++        && f32::from(seen.origin.y) <= 0.
++        && f32::from(seen.origin.x + seen.size.width) >= size.width.0 as f32
++        && f32::from(seen.origin.y + seen.size.height) >= size.height.0 as f32
++}
++
++fn is_plain_sprite(sprite: &PolychromeSprite) -> usize {
++    usize::from(sprite.grayscale == false.into() && sprite.corner_radii == Corners::default())
 +}
 +
  fn instance_range(range: Range<usize>) -> Range<u32> {

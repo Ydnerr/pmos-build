@@ -2,7 +2,7 @@ Only for the test on the phone: what the graphics code says, and how many
 frames it draws, go to the log
 
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_context.rs b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
-index 2b03c01..3c1b95a 100644
+index 2b03c01..8d8045d 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 @@ -533,6 +533,7 @@ impl WgpuContext {
@@ -13,7 +13,7 @@ index 2b03c01..3c1b95a 100644
          let mut adapters: Vec<_> = instance.enumerate_adapters(wgpu::Backends::all()).await;
  
          if adapters.is_empty() {
-@@ -843,3 +844,39 @@ mod tests {
+@@ -843,3 +844,41 @@ mod tests {
          );
      }
  }
@@ -34,6 +34,8 @@ index 2b03c01..3c1b95a 100644
 +
 +/// Every two seconds of drawing: the frames that went to the screen, and the time each took
 +/// here: to get a buffer, to send the drawing, to show it
++/// Millions of pixels: boxes with corners, see-through, plain; pictures with corners, plain; letters
++pub(crate) static AREAS: std::sync::Mutex<[f64; 6]> = std::sync::Mutex::new([0.; 6]);
 +pub(crate) static DRAWS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 +pub(crate) fn frame_log(at: [std::time::Instant; 3]) {
 +    static SEEN: std::sync::Mutex<Option<(std::time::Instant, u32, [f64; 4])>> = std::sync::Mutex::new(None);
@@ -49,15 +51,15 @@ index 2b03c01..3c1b95a 100644
 +    let t = ms(*since, now) / 1000.0;
 +    if t >= 2.0 {
 +        let k = *n as f64;
-+        eprintln!("[gpu] {:.1} frames/s: buffer {:.1} + drawing {:.1} + show {:.1} ms, the longest {:.1}, {:.0} draws", k / t, sum[0] / k, sum[1] / k, sum[2] / k, sum[3], DRAWS.swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / k);
++        eprintln!("[gpu] {:.1} frames/s: buffer {:.1} + drawing {:.1} + show {:.1} ms, the longest {:.1}, {:.0} draws, Mpx {:.2?}", k / t, sum[0] / k, sum[1] / k, sum[2] / k, sum[3], DRAWS.swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / k, std::mem::take(&mut *AREAS.lock().unwrap()).map(|a| a / k));
 +        *seen = None;
 +    }
 +}
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 9375688..3b7e03b 100644
+index b187a14..d11de46 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-@@ -1221,6 +1221,7 @@ impl WgpuRenderer {
+@@ -1237,6 +1237,7 @@ impl WgpuRenderer {
              self.failed_frame_count = 0;
          }
  
@@ -65,7 +67,7 @@ index 9375688..3b7e03b 100644
          let frame = match surface.get_current_texture() {
              wgpu::CurrentSurfaceTexture::Success(frame) => frame,
              wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
-@@ -1242,6 +1243,7 @@ impl WgpuRenderer {
+@@ -1258,6 +1259,7 @@ impl WgpuRenderer {
              }
          };
  
@@ -73,7 +75,7 @@ index 9375688..3b7e03b 100644
          // The acquired texture is the authority on frame dimensions; the surface
          // configuration is only a request.
          let size = Size {
-@@ -1264,7 +1266,9 @@ impl WgpuRenderer {
+@@ -1280,7 +1282,9 @@ impl WgpuRenderer {
              return false;
          }
  
@@ -83,7 +85,24 @@ index 9375688..3b7e03b 100644
          true
      }
  }
-@@ -1798,6 +1802,7 @@ impl WgpuRendererCore {
+@@ -1594,6 +1598,16 @@ impl WgpuRendererCore {
+ 
+             // What lies under the last box over the whole window is not seen
+             let floor = scene.quads.iter().rposition(|quad| covers(quad, size)).unwrap_or(0);
++            {
++                let mut areas = crate::wgpu_context::AREAS.lock().unwrap();
++                let mut add = |i: usize, a: Bounds<ScaledPixels>, b: Bounds<ScaledPixels>| {
++                    let seen = a.intersect(&b).size;
++                    areas[i] += f64::from(f32::from(seen.width).max(0.) * f32::from(seen.height).max(0.)) / 1e6;
++                };
++                scene.quads[floor..].iter().for_each(|q| add(quad_kind(q), q.bounds, q.content_mask.bounds));
++                scene.polychrome_sprites.iter().for_each(|s| add(3 + is_plain_sprite(s), s.bounds, s.content_mask.bounds));
++                scene.monochrome_sprites.iter().for_each(|s| add(5, s.bounds, s.content_mask.bounds));
++            }
+             for batch in scene.batches() {
+                 match batch {
+                     PrimitiveBatch::Quads(range) => {
+@@ -1813,6 +1827,7 @@ impl WgpuRendererCore {
      fn draw_boxes(pass: &mut wgpu::RenderPass<'_>, instances: Range<u32>) {
          for first in instances.clone().step_by(255) {
              pass.draw(0..4, first..instances.end.min(first + 255));
