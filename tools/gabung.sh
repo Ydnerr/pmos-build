@@ -8,4 +8,4 @@ for b in $(cat ../ytta/tools/uji-pr.txt); do
 	case $b in pull/*) r=cheipstudio-cmyk ;; *) r=Ydnerr ;; esac
 	git fetch -q "https://github.com/$r/cheip-os" "$b" && git merge -q --no-edit FETCH_HEAD && echo "OK $b"
 done
-for p in aeri streamtube; do git apply -3 "../ytta/tools/$p.patch" && git commit -qam "$p" && echo "OK $p"; done
+for p in aeri streamtube gpu-partial; do git apply -3 "../ytta/tools/$p.patch" && git commit -qam "$p" && echo "OK $p"; done

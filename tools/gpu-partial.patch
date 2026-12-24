@@ -1,0 +1,63 @@
+The GPU draws only what changed, as the CPU does
+
+Every frame was the whole screen, for a clock that moved on or a key that was
+pressed too. Slint can keep the rest, it is only off for OpenGL.
+
+diff --git a/shell/vendor/i-slint-backend-linuxkms-1.19.1/fullscreenwindowadapter.rs b/shell/vendor/i-slint-backend-linuxkms-1.19.1/fullscreenwindowadapter.rs
+index 0984d93..cc66847 100644
+--- a/shell/vendor/i-slint-backend-linuxkms-1.19.1/fullscreenwindowadapter.rs
++++ b/shell/vendor/i-slint-backend-linuxkms-1.19.1/fullscreenwindowadapter.rs
+@@ -9,8 +9,9 @@ use std::rc::Rc;
+ use i_slint_core::api::PhysicalSize as PhysicalWindowSize;
+ use i_slint_core::cursor::{MouseCursorHandling, MouseCursorInner};
+ use i_slint_core::graphics::Image;
++use i_slint_core::lengths::{LogicalRect, logical_size_from_api};
+ use i_slint_core::platform::WindowEvent;
+-use i_slint_core::renderer::DrawOutcome;
++use i_slint_core::renderer::{DrawOutcome, RendererSealed};
+ use i_slint_core::slice::Slice;
+ use i_slint_core::{platform::PlatformError, window::WindowAdapter, window::WindowAdapterInternal};
+ 
+@@ -154,6 +155,9 @@ impl FullscreenWindowAdapter {
+             if rotation != self.drawn_rotation.replace(rotation) {
+                 let size = self.size().to_logical(self.window.scale_factor());
+                 self.window.dispatch_event(WindowEvent::Resized { size });
++                // from one side to the other nothing changes its size, but all of it turns
++                let all = LogicalRect::from_size(logical_size_from_api(size));
++                self.renderer.as_core_renderer().mark_dirty_region(all.into());
+             }
+             let outcome = self.renderer.render_and_present(rotation)?;
+             if !matches!(outcome, DrawOutcome::Success) {
+diff --git a/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs b/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs
+index 44f29b6..afdb251 100644
+--- a/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs
++++ b/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs
+@@ -1025,8 +1025,9 @@ impl SkiaRenderer {
+     }
+ 
+     fn partial_rendering_state(&self) -> Option<&PartialRenderingState> {
+-        // We don't know where the application might render to, so disable partial rendering.
+-        if self.has_rendering_notifier.get() { None } else { self.partial_rendering_state.as_ref() }
++        // Cheip OS: also with a rendering notifier. The shell's draws nothing, it
++        // only tells the apps that their picture is on the screen
++        self.partial_rendering_state.as_ref()
+     }
+ }
+ 
+diff --git a/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs b/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs
+index 75e78f6..1a6ac76 100644
+--- a/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs
++++ b/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs
+@@ -194,6 +194,12 @@ impl super::Surface for OpenGLSurface {
+         Ok(rgb_bits + config.alpha_size())
+     }
+ 
++    /// Cheip OS: what did not change stays as it is in the buffer, whose age says
++    /// what is old in it (0 = nobody knows: all of it is drawn)
++    fn use_partial_rendering(&self) -> bool {
++        true
++    }
++
+     fn import_opengl_texture(
+         &self,
+         canvas: &skia_safe::Canvas,
