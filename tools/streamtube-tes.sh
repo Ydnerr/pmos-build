@@ -4,7 +4,7 @@
 set -eu
 case "$1" in
 pasang)
-	sudo apk add mpv-libs libxkbcommon-x11
+	sudo apk add mpv-libs libxkbcommon-x11 font-dejavu
 	sudo install -m 755 streamtube /usr/lib/ytm-rs/streamtube
 	[ -e /usr/lib/ytm-rs/ytm-rs.sh ] || sudo cp /usr/bin/ytm-rs /usr/lib/ytm-rs/ytm-rs.sh
 	printf '#!/bin/sh\nSTREAMTUBE_PERF=1 exec /usr/lib/ytm-rs/streamtube\n' | sudo tee /usr/bin/ytm-rs > /dev/null
@@ -24,6 +24,6 @@ balik)
 	pkill -x streamtube || true
 	sudo mv /usr/lib/ytm-rs/ytm-rs.sh /usr/bin/ytm-rs
 	sudo rm /usr/lib/ytm-rs/streamtube
-	sudo apk del mpv-libs libxkbcommon-x11
+	sudo apk del mpv-libs libxkbcommon-x11 font-dejavu
 	echo "BERES. Ikonnya Aeri lagi" ;;
 esac
