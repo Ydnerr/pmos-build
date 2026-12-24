@@ -8,7 +8,7 @@ bottom of the screen. Under the video one line each for the title, what is
 known of it, and the channel with the buttons.
 
 diff --git a/src/player/view.rs b/src/player/view.rs
-index 2c9f147..8df7a22 100644
+index 2c9f147..9afb0c6 100644
 --- a/src/player/view.rs
 +++ b/src/player/view.rs
 @@ -661,6 +661,8 @@ impl Render for PlayerView {
@@ -91,7 +91,7 @@ index 2c9f147..8df7a22 100644
          } else if show {
              if !self.mini && !self.pip && store::settings_snapshot().show_player_title {
                  if let Some(v) = &self.player.read(cx).video {
-@@ -1886,6 +1925,134 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
+@@ -1886,6 +1925,135 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
  }
  
  impl PlayerView {
@@ -114,7 +114,8 @@ index 2c9f147..8df7a22 100644
 +    /// Pause and close, always there; anywhere else a tap opens the video
 +    fn phone_mini_controls(&self, paused: bool, time: f64, duration: f64, cx: &mut Context<Self>) -> AnyElement {
 +        let button = |id: &'static str, name: &'static str| {
-+            div().id(id).absolute().top_0().flex().items_center().justify_center().size(px(44.)).cursor_pointer().child(
++            // the press stays here too: the video would take it for a finger held down, which is 2x
++            div().id(id).absolute().top_0().flex().items_center().justify_center().size(px(44.)).cursor_pointer().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(
 +                div().flex().items_center().justify_center().size(px(32.)).rounded_full().bg(black().opacity(0.4)).child(icon(name).size_5().text_color(white())),
 +            )
 +        };
@@ -147,7 +148,7 @@ index 2c9f147..8df7a22 100644
 +        let live = pl.streams.as_ref().is_some_and(|s| s.is_live);
 +        let autoplay = store::settings_snapshot().autoplay_next;
 +        let button = |id: &'static str, name: &'static str, size: f32| {
-+            div().id(id).flex().flex_none().items_center().justify_center().size(px(size + 20.)).cursor_pointer().child(icon(name).size(px(size)).text_color(white()))
++            div().id(id).flex().flex_none().items_center().justify_center().size(px(size + 20.)).cursor_pointer().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(icon(name).size(px(size)).text_color(white()))
 +        };
 +        over.bg(black().opacity(0.45))
 +            .child(
@@ -226,7 +227,7 @@ index 2c9f147..8df7a22 100644
      fn render_mini_controls(&self, show: bool, paused: bool, time: f64, duration: f64, radius: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
          let frac = if duration > 0.0 { (time / duration) as f32 } else { 0.0 };
          let pp = self.player.clone();
-@@ -2774,7 +2941,8 @@ impl PlayerView {
+@@ -2774,7 +2942,8 @@ impl PlayerView {
              .with_animation("stats-in", Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()), |d, t| d.opacity(t))
      }
  
@@ -236,7 +237,7 @@ index 2c9f147..8df7a22 100644
          let pl = self.player.read(cx);
          let row = |id: SharedString, icon_name: Option<&str>, label: String, value: Option<String>, active: bool| {
              div()
-@@ -2784,6 +2952,7 @@ impl PlayerView {
+@@ -2784,6 +2953,7 @@ impl PlayerView {
                  .gap_3()
                  .px_4()
                  .h_10()
@@ -244,7 +245,31 @@ index 2c9f147..8df7a22 100644
                  .w_full()
                  .cursor_pointer()
                  .text_sm()
-@@ -3425,6 +3594,9 @@ impl PlayerView {
+@@ -2835,6 +3005,14 @@ impl PlayerView {
+                     cx.notify();
+                 }
+             }));
++        if phone {
++            let tall = cx.global::<UiState>().viewport.height > px(450.);
++            panel = panel.max_h(px(if tall { 480. } else { 310. })).bg(hsla(0., 0., 0.13, 1.));
++            // the other way round: quality, speed and captions first
++            if tall && matches!(menu, Menu::Main) {
++                panel = panel.flex().flex_col_reverse();
++            }
++        }
+         match menu {
+             Menu::Main => {
+                 let q = if pl.audio_only {
+@@ -2898,7 +3076,7 @@ impl PlayerView {
+             }
+             Menu::Quality => {
+                 let cur = pl.quality;
+-                let quals: Vec<(u32, f64)> = pl.available_qualities().into_iter().map(|q| (q, pl.quality_fps(q))).collect();
++                let quals: Vec<(u32, f64)> = pl.available_qualities().into_iter().filter(|q| !phone || *q <= 720).map(|q| (q, pl.quality_fps(q))).collect();
+                 let playing = pl.current_height();
+                 let playing_fps = pl.current_fps();
+                 panel = panel.child(header("Quality", Menu::Main, cx));
+@@ -3425,6 +3603,9 @@ impl PlayerView {
                  }
              }
          }
@@ -254,7 +279,7 @@ index 2c9f147..8df7a22 100644
          div()
              .id("player-menu-wrap")
              .absolute()
-@@ -3432,6 +3604,7 @@ impl PlayerView {
+@@ -3432,6 +3613,7 @@ impl PlayerView {
              .bottom(px(64.))
              .on_scroll(|_, _, cx| cx.stop_propagation())
              .child(panel.relative().right_0().bottom_0())

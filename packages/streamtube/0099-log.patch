@@ -2,7 +2,7 @@ Only for the test on the phone: what the graphics code says, and how many
 frames it draws, go to the log
 
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_context.rs b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
-index 2b03c01..c047781 100644
+index 2b03c01..3c1b95a 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 @@ -533,6 +533,7 @@ impl WgpuContext {
@@ -13,7 +13,7 @@ index 2b03c01..c047781 100644
          let mut adapters: Vec<_> = instance.enumerate_adapters(wgpu::Backends::all()).await;
  
          if adapters.is_empty() {
-@@ -843,3 +844,38 @@ mod tests {
+@@ -843,3 +844,39 @@ mod tests {
          );
      }
  }
@@ -34,6 +34,7 @@ index 2b03c01..c047781 100644
 +
 +/// Every two seconds of drawing: the frames that went to the screen, and the time each took
 +/// here: to get a buffer, to send the drawing, to show it
++pub(crate) static DRAWS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 +pub(crate) fn frame_log(at: [std::time::Instant; 3]) {
 +    static SEEN: std::sync::Mutex<Option<(std::time::Instant, u32, [f64; 4])>> = std::sync::Mutex::new(None);
 +    let now = std::time::Instant::now();
@@ -48,15 +49,15 @@ index 2b03c01..c047781 100644
 +    let t = ms(*since, now) / 1000.0;
 +    if t >= 2.0 {
 +        let k = *n as f64;
-+        eprintln!("[gpu] {:.1} frames/s: buffer {:.1} + drawing {:.1} + show {:.1} ms, the longest {:.1}", k / t, sum[0] / k, sum[1] / k, sum[2] / k, sum[3]);
++        eprintln!("[gpu] {:.1} frames/s: buffer {:.1} + drawing {:.1} + show {:.1} ms, the longest {:.1}, {:.0} draws", k / t, sum[0] / k, sum[1] / k, sum[2] / k, sum[3], DRAWS.swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / k);
 +        *seen = None;
 +    }
 +}
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 49c58fb..1943329 100644
+index 9375688..3b7e03b 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-@@ -1189,6 +1189,7 @@ impl WgpuRenderer {
+@@ -1221,6 +1221,7 @@ impl WgpuRenderer {
              self.failed_frame_count = 0;
          }
  
@@ -64,7 +65,7 @@ index 49c58fb..1943329 100644
          let frame = match surface.get_current_texture() {
              wgpu::CurrentSurfaceTexture::Success(frame) => frame,
              wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
-@@ -1210,6 +1211,7 @@ impl WgpuRenderer {
+@@ -1242,6 +1243,7 @@ impl WgpuRenderer {
              }
          };
  
@@ -72,7 +73,7 @@ index 49c58fb..1943329 100644
          // The acquired texture is the authority on frame dimensions; the surface
          // configuration is only a request.
          let size = Size {
-@@ -1232,7 +1234,9 @@ impl WgpuRenderer {
+@@ -1264,7 +1266,9 @@ impl WgpuRenderer {
              return false;
          }
  
@@ -82,3 +83,11 @@ index 49c58fb..1943329 100644
          true
      }
  }
+@@ -1798,6 +1802,7 @@ impl WgpuRendererCore {
+     fn draw_boxes(pass: &mut wgpu::RenderPass<'_>, instances: Range<u32>) {
+         for first in instances.clone().step_by(255) {
+             pass.draw(0..4, first..instances.end.min(first + 255));
++            crate::wgpu_context::DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+         }
+     }
+ 

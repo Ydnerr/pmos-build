@@ -1,6 +1,6 @@
 #!/bin/sh
 # Stream Tube di tempat Aeri, cuma buat tes: shell cuma punya ikon untuk app yang dia kenal, dan cuma program di
-# folder Aeri yang dikasih GPU. Dijalankan di rolex: "pasang", "angka" selagi videonya jalan, "balik" ke Aeri
+# folder Aeri yang dikasih GPU. Dijalankan di rolex: "pasang", "angka" dan "profil" selagi videonya jalan, "fc" habis nutup sendiri, "balik" ke Aeri
 set -eu
 case "$1" in
 pasang)
@@ -20,6 +20,13 @@ angka)
 	L="/run/user/$(id -u)/cheip-app-linux.ytm-rs.log"
 	grep -v '^\[perf\]\|^\[gpu\]\|proxy\]\|^\[hls' "$L" | cut -c1-220 | tail -n 20
 	grep '^\[perf\] mpv [1-9]' "$L" | tail -n 3; grep '^\[gpu\]' "$L" | tail -n 15 ;;
+fc) # habis nutup sendiri: kata-kata terakhirnya
+	grep -v '^\[perf\]\|^\[gpu\]\|proxy\]\|^\[hls' "/run/user/$(id -u)/cheip-app-linux.ytm-rs.log" | tail -n 25 | cut -c1-600 ;;
+profil) # selagi videonya jalan: CPU-nya habis di fungsi apa
+	command -v perf > /dev/null || sudo apk add perf
+	sudo perf record -q -g -o /tmp/st.perf -p "$(pgrep -x streamtube)" -- sleep 8 2> /tmp/st.perf.txt || cat /tmp/st.perf.txt
+	for s in comm dso,sym; do sudo perf report -i /tmp/st.perf --stdio --no-children -g none -s $s 2> /dev/null | grep -v '^#\|^$' | head -n 32 | cut -c1-120; echo; done
+	sudo rm /tmp/st.perf ;;
 balik)
 	pkill -x streamtube || true
 	sudo mv /usr/lib/ytm-rs/ytm-rs.sh /usr/bin/ytm-rs

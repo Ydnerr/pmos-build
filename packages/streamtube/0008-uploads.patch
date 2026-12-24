@@ -5,7 +5,7 @@ the instances of a frame and each frame of a video now go to a texture that is
 not in use.
 
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
-index d6c7c32..19bb3e0 100644
+index d6c7c32..35299bd 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
 @@ -159,13 +159,19 @@ impl AtlasBackend for WgpuAtlasTextures {
@@ -34,16 +34,25 @@ index d6c7c32..19bb3e0 100644
          };
  
 -        let size = min_size.min(&max_atlas_size).max(&DEFAULT_ATLAS_SIZE);
-+        let size = if has_own_texture(min_size) {
-+            min_size.map(|side| DevicePixels((side.0 as u32).next_multiple_of(64) as i32)).min(&max_atlas_size)
-+        } else {
-+            min_size.min(&max_atlas_size).max(&DEFAULT_ATLAS_SIZE)
-+        };
++        // Exactly as big as the picture: wgpu clears a texture that the first upload
++        // does not fill, and that takes as long again. The allocator rounds up.
++        let own = has_own_texture(min_size);
++        let size = if own { min_size.min(&max_atlas_size) } else { min_size.min(&max_atlas_size).max(&DEFAULT_ATLAS_SIZE) };
++        let room = if own { size.map(|side| DevicePixels((side.0 as u32).next_multiple_of(64) as i32)) } else { size };
          let format = match kind {
              AtlasTextureKind::Monochrome => wgpu::TextureFormat::R8Unorm,
              AtlasTextureKind::Subpixel | AtlasTextureKind::Polychrome => self.color_texture_format,
+@@ -230,7 +240,7 @@ impl WgpuAtlasTextures {
+                 kind,
+             },
+             generation,
+-            allocator: BucketedAtlasAllocator::new(device_size_to_etagere(size)),
++            allocator: BucketedAtlasAllocator::new(device_size_to_etagere(room)),
+             format,
+             texture,
+             view,
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 820623c..8a119e1 100644
+index fbfc042..9375688 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -193,6 +193,8 @@ struct WgpuResources {
@@ -55,7 +64,7 @@ index 820623c..8a119e1 100644
      path_intermediate_texture: Option<wgpu::Texture>,
      path_intermediate_view: Option<wgpu::TextureView>,
      path_msaa_texture: Option<wgpu::Texture>,
-@@ -1408,6 +1410,7 @@ impl WgpuRendererCore {
+@@ -1404,6 +1406,7 @@ impl WgpuRendererCore {
                  globals_bind_group,
                  path_globals_bind_group,
                  instance_data,
@@ -63,7 +72,7 @@ index 820623c..8a119e1 100644
                  path_intermediate_texture: None,
                  path_intermediate_view: None,
                  path_msaa_texture: None,
-@@ -1494,6 +1497,7 @@ impl WgpuRendererCore {
+@@ -1490,6 +1493,7 @@ impl WgpuRendererCore {
  
          self.atlas.before_frame();
          self.ensure_intermediate_textures(size);
@@ -71,7 +80,7 @@ index 820623c..8a119e1 100644
  
          let gamma_params = GammaParams {
              gamma_ratios: self.rendering_params.gamma_ratios,
-@@ -2130,6 +2134,25 @@ impl WgpuRendererCore {
+@@ -2126,6 +2130,25 @@ impl WgpuRendererCore {
          }
      }
  
@@ -97,7 +106,7 @@ index 820623c..8a119e1 100644
      fn grow_instance_data(&mut self, required: u64) -> Result<()> {
          let capacity = (self.instance_data_capacity * 2)
              .max(required.next_power_of_two())
-@@ -2158,6 +2181,7 @@ impl WgpuRendererCore {
+@@ -2154,6 +2177,7 @@ impl WgpuRendererCore {
              let (instance_data, actual_capacity) =
                  Self::create_instance_texture(&resources.device, capacity, max_texture_dimension);
              resources.instance_data = instance_data;
