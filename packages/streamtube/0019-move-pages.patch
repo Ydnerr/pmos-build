@@ -6,11 +6,14 @@ a phone's page is painted 400 points past the screen on either side, and up to
 there the next frames only move what was painted. It is laid out again past
 that, and before a press, which has to find everything where it is seen.
 
-Up next was laid out whole, 20 to 100 cards of it. It and the comments are one
-kind of column now, which lays out what is near the screen and knows how high
-the rest is. Two more things had the page laid out over and over: pictures,
-which now come up together when they come in together, and the wheel that turned
-while more was loading, which is a word on a phone.
+Up next was laid out whole, 20 to 100 cards of it, and so were the comments of
+a Short. They and the comments of a video are one kind of column now, which
+lays out what is near the screen and knows how high the rest is.
+
+Three more things had the page laid out over and over, and don't on a phone:
+pictures, which come up together when they come in together; the wheel that
+turned while more was loading, which is a word; and a GIF in a comment, which
+stands still.
 
 diff --git a/src/ui/image_cache.rs b/src/ui/image_cache.rs
 index bae27ea..1013ca4 100644
@@ -28,8 +31,69 @@ index bae27ea..1013ca4 100644
                      for v in views {
                          cx.notify(v);
                      }
+diff --git a/src/ui/pages/shorts.rs b/src/ui/pages/shorts.rs
+index 67a1857..d569711 100644
+--- a/src/ui/pages/shorts.rs
++++ b/src/ui/pages/shorts.rs
+@@ -8,7 +8,7 @@ use crate::store;
+ use crate::ui::app::{Route, UiState, navigate};
+ use crate::ui::*;
+ use crate::ui::pages::watch::{CommentDraft, comment_look, reply_count_label, reply_parents, thread_branch};
+-use crate::ui::widgets::{Load, comment_body, comments_sheet, has_text_selection, phone, selectable_text};
++use crate::ui::widgets::{Load, comment_body, comments_sheet, has_text_selection, long_column, phone, scroll_ahead, selectable_text};
+ use gpui_kit::component::input::{Input, InputState};
+ use std::collections::{HashMap, HashSet};
+ use std::time::{Duration, Instant};
+@@ -69,6 +69,8 @@ pub struct ShortsPage {
+     sending_reactions: HashSet<String>,
+     /// where the comments panel was drawn: the wheel scrolls comments there, not Shorts
+     comments_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
++    comments_scroll: ScrollHandle,
++    comment_heights: std::rc::Rc<std::cell::RefCell<Vec<Pixels>>>,
+     _sub: Subscription,
+ }
+ 
+@@ -123,6 +125,8 @@ impl ShortsPage {
+             comment_draft: None,
+             sending_reactions: HashSet::new(),
+             comments_bounds: Default::default(),
++            comments_scroll: ScrollHandle::new(),
++            comment_heights: Default::default(),
+             _sub: sub,
+         };
+         let from_channel = cx.has_global::<ChannelShorts>().then(|| cx.remove_global::<ChannelShorts>());
+@@ -868,6 +872,8 @@ impl ShortsPage {
+             .size_full()
+             .min_h_0()
+             .overflow_y_scroll()
++            .track_scroll(&self.comments_scroll)
++            .scroll_ahead(scroll_ahead(cx))
+             .px_4()
+             .py_3()
+             .flex()
+@@ -879,13 +885,15 @@ impl ShortsPage {
+             None | Some(Load::Loading) => body = body.child(div().py_8().flex().justify_center().child(spinner(cx))),
+             Some(Load::Error(e)) => body = body.child(div().text_sm().text_color(p.text2).child(t(e).to_string())),
+             Some(Load::Ready(page)) => {
+-                let (list, more) = (page.comments.clone(), page.continuation.clone());
+-                if list.is_empty() {
++                let (count, more) = (page.comments.len(), page.continuation.clone());
++                if count == 0 {
+                     body = body.child(div().text_sm().text_color(p.text2).child(t("No comments yet.")));
+                 }
+-                for c in &list {
+-                    body = body.child(self.comment_row(c, false, false, cx));
+-                }
++                let part = cx.processor(|t: &mut Self, i: usize, _, cx| {
++                    let c = t.comments.as_ref().and_then(|c| c.ready()).and_then(|page| page.comments.get(i)).cloned();
++                    div().pb_4().children(c.map(|c| t.comment_row(&c, false, false, cx))).into_any_element()
++                });
++                body = body.child(long_column(&self.comments_scroll, &self.comment_heights, count, part));
+                 if let Some(tok) = more {
+                     body = body.child(
+                         div()
 diff --git a/src/ui/pages/watch.rs b/src/ui/pages/watch.rs
-index 40d6dd2..e4e7376 100644
+index 40d6dd2..948e6d4 100644
 --- a/src/ui/pages/watch.rs
 +++ b/src/ui/pages/watch.rs
 @@ -55,7 +55,8 @@ pub struct WatchPage {
@@ -102,15 +166,7 @@ index 40d6dd2..e4e7376 100644
              comment_draft: None,
              sending_reactions: HashSet::new(),
              comment_sort_new: false,
-@@ -753,6 +712,7 @@ impl WatchPage {
-     fn load_comments(&mut self, token: String, append: bool, cx: &mut Context<Self>) {
-         if !append {
-             self.comments_generation += 1;
-+            self.comment_heights.take();
-             self.comments = Some(Load::Loading);
-         }
-         let generation = self.comments_generation;
-@@ -1675,69 +1635,12 @@ impl WatchPage {
+@@ -1675,69 +1634,12 @@ impl WatchPage {
                  );
              }
          } else {
@@ -184,7 +240,7 @@ index 40d6dd2..e4e7376 100644
          }
          col.into_any_element()
      }
-@@ -2246,15 +2149,12 @@ impl WatchPage {
+@@ -2246,15 +2148,12 @@ impl WatchPage {
                          }),
                  ),
          );
@@ -202,7 +258,7 @@ index 40d6dd2..e4e7376 100644
                  Item::Video(v) => col = col.child(compact_row(v, thumb_size, false, None, Vec::new(), cx)),
                  Item::Playlist(pl) => {
                      let id = pl.id.clone();
-@@ -2281,6 +2181,11 @@ impl WatchPage {
+@@ -2281,6 +2180,11 @@ impl WatchPage {
                  Item::Channel(_) => {}
              }
          }
@@ -214,7 +270,7 @@ index 40d6dd2..e4e7376 100644
          if !shorts.is_empty() && !s.hide_shorts {
              col = col.child(
                  div()
-@@ -2293,7 +2198,7 @@ impl WatchPage {
+@@ -2293,7 +2197,7 @@ impl WatchPage {
              );
          }
          if self.related_more_loading {
@@ -224,7 +280,7 @@ index 40d6dd2..e4e7376 100644
          col.into_any_element()
      }
 diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
-index fd5ee20..ec65d51 100644
+index fd5ee20..6dd89cc 100644
 --- a/src/ui/widgets.rs
 +++ b/src/ui/widgets.rs
 @@ -3,7 +3,7 @@ use super::*;
@@ -259,7 +315,7 @@ index fd5ee20..ec65d51 100644
 +    part: Box<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>,
 +}
 +
-+/// `heights`, which are of the parts as last seen, belong to the page
++/// `heights`, of its parts as last seen, belong to the page
 +pub fn long_column(scroll: &ScrollHandle, heights: &Rc<RefCell<Vec<Pixels>>>, count: usize, part: impl Fn(usize, &mut Window, &mut App) -> AnyElement + 'static) -> LongColumn {
 +    heights.borrow_mut().resize(count, px(200.));
 +    LongColumn { scroll: scroll.clone(), heights: heights.clone(), part: Box::new(part) }
@@ -348,6 +404,19 @@ index fd5ee20..ec65d51 100644
  /// The room a page leaves on either side
  pub fn gutter(cx: &App) -> Pixels {
      px(if phone(cx) { 12. } else { 24. })
+@@ -878,8 +965,10 @@ pub fn comment_body(id: impl Into<SharedString>, c: &crate::api::types::Comment,
+             let h = (240.0 / ratio).min(200.0);
+             let w = h * ratio;
+             // the id gives the image the per-element state gpui keeps the
+-            // animation frame in; without one a GIF only ever shows its first frame
+-            d.child(img(SharedUri::from(url)).id(SharedString::from(format!("{id}-img"))).w(px(w)).h(px(h)).rounded_lg().object_fit(ObjectFit::Contain))
++            // animation frame in; without one a GIF only ever shows its first frame,
++            // as on a phone: for each of the others the page is laid out again
++            let image = img(SharedUri::from(url)).w(px(w)).h(px(h)).rounded_lg().object_fit(ObjectFit::Contain);
++            d.child(if phone(cx) { image.into_any_element() } else { image.id(SharedString::from(format!("{id}-img"))).into_any_element() })
+         })
+         .into_any_element()
+ }
 diff --git a/vendor/gpui-pre/src/elements/div.rs b/vendor/gpui-pre/src/elements/div.rs
 index 59554cc..6413e16 100644
 --- a/vendor/gpui-pre/src/elements/div.rs

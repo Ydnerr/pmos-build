@@ -172,11 +172,47 @@ index f897460..ec9234b 100644
          }
      }
  
+diff --git a/vendor/gpui-pre/src/app.rs b/vendor/gpui-pre/src/app.rs
+index b4b0686..1f77ee3 100644
+--- a/vendor/gpui-pre/src/app.rs
++++ b/vendor/gpui-pre/src/app.rs
+@@ -3168,7 +3168,9 @@ impl App {
+     }
+ 
+     /// Tell GPUI that an entity has changed and observers of it should be notified.
++    #[track_caller]
+     pub fn notify(&mut self, entity_id: EntityId) {
++        crate::window::who();
+         let window_invalidators = mem::take(
+             self.window_invalidators_by_entity
+                 .entry(entity_id)
+diff --git a/vendor/gpui-pre/src/app/context.rs b/vendor/gpui-pre/src/app/context.rs
+index aba7361..64cab2a 100644
+--- a/vendor/gpui-pre/src/app/context.rs
++++ b/vendor/gpui-pre/src/app/context.rs
+@@ -213,6 +213,7 @@ impl<'a, T: 'static> Context<'a, T> {
+     }
+ 
+     /// Tell GPUI that this entity has changed and observers of it should be notified.
++    #[track_caller]
+     pub fn notify(&mut self) {
+         self.app.notify(self.entity_state.entity_id);
+     }
 diff --git a/vendor/gpui-pre/src/window.rs b/vendor/gpui-pre/src/window.rs
-index 66d469d..b0f34cf 100644
+index 5bd192b..70fb53b 100644
 --- a/vendor/gpui-pre/src/window.rs
 +++ b/vendor/gpui-pre/src/window.rs
-@@ -3658,6 +3658,7 @@ impl Window {
+@@ -2939,7 +2939,9 @@ impl Window {
+     /// which automatically respects [`App::reduce_motion`]. When using this
+     /// method directly for decorative motion, check [`App::reduce_motion`]
+     /// and skip the frame request when it is set.
++    #[track_caller]
+     pub fn request_animation_frame(&self) {
++        who();
+         let entity = self.current_view();
+         self.on_next_frame(move |_, cx| cx.notify(entity));
+     }
+@@ -3658,6 +3660,7 @@ impl Window {
      /// the contents of the new [`Scene`], use [`Self::present`].
      #[profiling::function]
      pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
@@ -184,7 +220,7 @@ index 66d469d..b0f34cf 100644
          // Drain every draw in profiler builds so a previous frame's
          // first-invalidation timestamp can't be attributed to this one.
          #[cfg(feature = "profiler")]
-@@ -3810,6 +3811,8 @@ impl Window {
+@@ -3810,6 +3813,8 @@ impl Window {
              self.debug_frame_overlay.record_frame(draw_duration);
          }
  
@@ -193,7 +229,7 @@ index 66d469d..b0f34cf 100644
          // Exit the scope to obtain the arena-clear token this draw owes; the
          // scope's teardown itself happens in `ElementArenaScope::drop`.
          arena_scope.exit(&cx.element_arena)
-@@ -10712,3 +10715,25 @@ mod inspector_tests {
+@@ -10713,3 +10718,36 @@ mod inspector_tests {
          .expect("closed inspector has no bookkeeping and no style overrides");
      }
  }
@@ -203,6 +239,15 @@ index 66d469d..b0f34cf 100644
 +    let mut t: libc::timespec = unsafe { std::mem::zeroed() };
 +    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
 +    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
++}
++
++/// The places in the code that asked for something to be drawn again
++static WHO: std::sync::Mutex<std::collections::BTreeMap<(&str, u32), u32>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
++
++#[track_caller]
++pub(crate) fn who() {
++    let at = std::panic::Location::caller();
++    *WHO.lock().unwrap().entry((at.file(), at.line())).or_default() += 1;
 +}
 +
 +/// Every two seconds: the frames in which something was only moved, and the others
@@ -215,7 +260,9 @@ index 66d469d..b0f34cf 100644
 +    let t = since.elapsed().as_secs_f64();
 +    if t >= 2. {
 +        let line = |[n, sum, longest]: [f64; 3]| format!("{:.1}/s {:.1} ms, the longest {:.1}", n / t, sum / n.max(1.), longest);
-+        eprintln!("[draw] moved {} | drawn {}", line(sums[1]), line(sums[0]));
++        let who = std::mem::take(&mut *WHO.lock().unwrap());
++        let who: Vec<_> = who.iter().filter(|(_, n)| **n as f64 > 2. * t).map(|((file, line), n)| format!("{}:{line} {n}x", file.rsplit('/').next().unwrap())).collect();
++        eprintln!("[draw] moved {} | drawn {} | {}", line(sums[1]), line(sums[0]), who.join(", "));
 +        *seen = None;
 +    }
 +}
