@@ -1,0 +1,107 @@
+Nothing is written to a texture the GPU still reads
+
+On an Adreno 3xx that waits for the last frame, or copies the texture first:
+the instances of a frame and each frame of a video now go to a texture that is
+not in use.
+
+diff --git a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+index d6c7c32..19bb3e0 100644
+--- a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
++++ b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+@@ -159,13 +159,19 @@ impl AtlasBackend for WgpuAtlasTextures {
+     }
+ }
+ 
++/// Each frame of a video is a picture of its own. In a texture that is shared, and
++/// still being read for the last one, the upload has to wait or to go through a copy.
++fn has_own_texture(size: Size<DevicePixels>) -> bool {
++    size.width.0 * size.height.0 >= 256 * 256
++}
++
+ impl WgpuAtlasTextures {
+     fn allocate(
+         &mut self,
+         size: Size<DevicePixels>,
+         texture_kind: AtlasTextureKind,
+     ) -> Option<AtlasTile> {
+-        {
++        if !has_own_texture(size) {
+             let textures = &mut self.storage[texture_kind];
+ 
+             if let Some(tile) = textures
+@@ -196,7 +202,11 @@ impl WgpuAtlasTextures {
+             height: DevicePixels(max_texture_size),
+         };
+ 
+-        let size = min_size.min(&max_atlas_size).max(&DEFAULT_ATLAS_SIZE);
++        let size = if has_own_texture(min_size) {
++            min_size.map(|side| DevicePixels((side.0 as u32).next_multiple_of(64) as i32)).min(&max_atlas_size)
++        } else {
++            min_size.min(&max_atlas_size).max(&DEFAULT_ATLAS_SIZE)
++        };
+         let format = match kind {
+             AtlasTextureKind::Monochrome => wgpu::TextureFormat::R8Unorm,
+             AtlasTextureKind::Subpixel | AtlasTextureKind::Polychrome => self.color_texture_format,
+diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
+index 820623c..8a119e1 100644
+--- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
++++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
+@@ -193,6 +193,8 @@ struct WgpuResources {
+     globals_bind_group: wgpu::BindGroup,
+     path_globals_bind_group: wgpu::BindGroup,
+     instance_data: InstanceData,
++    /// Of the last frames, which the GPU may still be reading
++    used_instance_data: std::collections::VecDeque<InstanceData>,
+     path_intermediate_texture: Option<wgpu::Texture>,
+     path_intermediate_view: Option<wgpu::TextureView>,
+     path_msaa_texture: Option<wgpu::Texture>,
+@@ -1408,6 +1410,7 @@ impl WgpuRendererCore {
+                 globals_bind_group,
+                 path_globals_bind_group,
+                 instance_data,
++                used_instance_data: Default::default(),
+                 path_intermediate_texture: None,
+                 path_intermediate_view: None,
+                 path_msaa_texture: None,
+@@ -1494,6 +1497,7 @@ impl WgpuRendererCore {
+ 
+         self.atlas.before_frame();
+         self.ensure_intermediate_textures(size);
++        self.next_instance_texture();
+ 
+         let gamma_params = GammaParams {
+             gamma_ratios: self.rendering_params.gamma_ratios,
+@@ -2130,6 +2134,25 @@ impl WgpuRendererCore {
+         }
+     }
+ 
++    /// Writing to the texture the last frame is still drawn from would wait for it
++    fn next_instance_texture(&mut self) {
++        if !self.uses_webgl_instance_data {
++            return;
++        }
++        let capacity = self.instance_data_capacity;
++        let resources = self.resources_mut();
++        let next = if resources.used_instance_data.len() < 2 {
++            let side = resources.device.limits().max_texture_dimension_2d;
++            Some(Self::create_instance_texture(&resources.device, capacity, side).0)
++        } else {
++            resources.used_instance_data.pop_front()
++        };
++        if let Some(next) = next {
++            let last = std::mem::replace(&mut resources.instance_data, next);
++            resources.used_instance_data.push_back(last);
++        }
++    }
++
+     fn grow_instance_data(&mut self, required: u64) -> Result<()> {
+         let capacity = (self.instance_data_capacity * 2)
+             .max(required.next_power_of_two())
+@@ -2158,6 +2181,7 @@ impl WgpuRendererCore {
+             let (instance_data, actual_capacity) =
+                 Self::create_instance_texture(&resources.device, capacity, max_texture_dimension);
+             resources.instance_data = instance_data;
++            resources.used_instance_data.clear();
+             self.instance_data_capacity = actual_capacity;
+         } else {
+             resources.instance_data =

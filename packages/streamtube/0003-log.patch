@@ -2,7 +2,7 @@ Only for the test on the phone: what the graphics code says, and how many
 frames it draws, go to the log
 
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_context.rs b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
-index 2b03c01..8b19547 100644
+index 2b03c01..c047781 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 @@ -533,6 +533,7 @@ impl WgpuContext {
@@ -13,7 +13,7 @@ index 2b03c01..8b19547 100644
          let mut adapters: Vec<_> = instance.enumerate_adapters(wgpu::Backends::all()).await;
  
          if adapters.is_empty() {
-@@ -843,3 +844,32 @@ mod tests {
+@@ -843,3 +844,38 @@ mod tests {
          );
      }
  }
@@ -32,22 +32,28 @@ index 2b03c01..8b19547 100644
 +    fn flush(&self) {}
 +}
 +
-+/// Every two seconds of drawing: the frames that went to the screen, and the time each took here
-+pub(crate) fn frame_log(began: std::time::Instant) {
-+    use std::{sync::Mutex, time::{Duration, Instant}};
-+    static SEEN: Mutex<Option<(Instant, u32, Duration, Duration)>> = Mutex::new(None);
-+    let took = began.elapsed();
++/// Every two seconds of drawing: the frames that went to the screen, and the time each took
++/// here: to get a buffer, to send the drawing, to show it
++pub(crate) fn frame_log(at: [std::time::Instant; 3]) {
++    static SEEN: std::sync::Mutex<Option<(std::time::Instant, u32, [f64; 4])>> = std::sync::Mutex::new(None);
++    let now = std::time::Instant::now();
++    let ms = |a: std::time::Instant, b: std::time::Instant| (b - a).as_secs_f64() * 1000.0;
 +    let mut seen = SEEN.lock().unwrap();
-+    let (since, n, sum, max) = seen.get_or_insert((began, 0, Duration::ZERO, Duration::ZERO));
-+    (*n, *sum, *max) = (*n + 1, *sum + took, (*max).max(took));
-+    let t = since.elapsed().as_secs_f64();
++    let (since, n, sum) = seen.get_or_insert((at[0], 0, [0.0; 4]));
++    *n += 1;
++    for (sum, took) in sum.iter_mut().zip([ms(at[0], at[1]), ms(at[1], at[2]), ms(at[2], now)]) {
++        *sum += took;
++    }
++    sum[3] = sum[3].max(ms(at[0], now));
++    let t = ms(*since, now) / 1000.0;
 +    if t >= 2.0 {
-+        eprintln!("[gpu] {:.1} frames/s, {:.1} ms each, the longest {:.1}", *n as f64 / t, sum.as_secs_f64() * 1000.0 / *n as f64, max.as_secs_f64() * 1000.0);
++        let k = *n as f64;
++        eprintln!("[gpu] {:.1} frames/s: buffer {:.1} + drawing {:.1} + show {:.1} ms, the longest {:.1}", k / t, sum[0] / k, sum[1] / k, sum[2] / k, sum[3]);
 +        *seen = None;
 +    }
 +}
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 49c58fb..3ac6f60 100644
+index 49c58fb..1943329 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -1189,6 +1189,7 @@ impl WgpuRenderer {
@@ -58,11 +64,21 @@ index 49c58fb..3ac6f60 100644
          let frame = match surface.get_current_texture() {
              wgpu::CurrentSurfaceTexture::Success(frame) => frame,
              wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
-@@ -1233,6 +1234,7 @@ impl WgpuRenderer {
+@@ -1210,6 +1211,7 @@ impl WgpuRenderer {
+             }
+         };
+ 
++        let got = std::time::Instant::now();
+         // The acquired texture is the authority on frame dimensions; the surface
+         // configuration is only a request.
+         let size = Size {
+@@ -1232,7 +1234,9 @@ impl WgpuRenderer {
+             return false;
          }
  
++        let sent = std::time::Instant::now();
          core.resources.queue.present(frame);
-+        crate::wgpu_context::frame_log(began);
++        crate::wgpu_context::frame_log([began, got, sent]);
          true
      }
  }
