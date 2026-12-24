@@ -4,11 +4,11 @@
 set -eu
 case "$1" in
 pasang)
+	pkill -x ytm-rs || true; pkill -x streamtube || true
 	sudo apk add mpv-libs libxkbcommon-x11 font-dejavu
 	sudo install -m 755 streamtube /usr/lib/ytm-rs/streamtube
 	[ -e /usr/lib/ytm-rs/ytm-rs.sh ] || sudo cp /usr/bin/ytm-rs /usr/lib/ytm-rs/ytm-rs.sh
-	printf '#!/bin/sh\nSTREAMTUBE_PERF=1 exec /usr/lib/ytm-rs/streamtube\n' | sudo tee /usr/bin/ytm-rs > /dev/null
-	pkill -x ytm-rs || true
+	printf '#!/bin/sh\nFD_MESA_DEBUG=inorder STREAMTUBE_PERF=1 exec /usr/lib/ytm-rs/streamtube\n' | sudo tee /usr/bin/ytm-rs > /dev/null
 	echo "BERES. Buka ikon Aeri: isinya sekarang Stream Tube" ;;
 angka)
 	p=$(pgrep -x streamtube) || { echo "Stream Tube lagi nggak jalan"; p=; }
@@ -18,8 +18,8 @@ angka)
 		echo "CPU $((($(t) - a) / 10))% dari 400%, RAM $(awk '/VmRSS/{print int($2 / 1024)}' "/proc/$p/status") MB, sisa $(awk '/MemAvailable/{print int($2 / 1024)}' /proc/meminfo) MB"
 	fi
 	L="/run/user/$(id -u)/cheip-app-linux.ytm-rs.log"
-	grep -v '^\[perf\]' "$L" | cut -c1-220 | tail -n 40
-	grep '^\[perf\] mpv [1-9]' "$L" | tail -n 8 ;;
+	grep -v '^\[perf\]\|^\[gpu\]\|proxy\]\|^\[hls' "$L" | cut -c1-220 | tail -n 20
+	grep '^\[perf\] mpv [1-9]' "$L" | tail -n 3; grep '^\[gpu\]' "$L" | tail -n 15 ;;
 balik)
 	pkill -x streamtube || true
 	sudo mv /usr/lib/ytm-rs/ytm-rs.sh /usr/bin/ytm-rs

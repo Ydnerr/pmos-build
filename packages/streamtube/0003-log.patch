@@ -1,7 +1,8 @@
-Only for the test on the phone: what the graphics code says goes to the log
+Only for the test on the phone: what the graphics code says, and how many
+frames it draws, go to the log
 
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_context.rs b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
-index 2b03c01..bdc926e 100644
+index 2b03c01..8b19547 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 @@ -533,6 +533,7 @@ impl WgpuContext {
@@ -12,7 +13,7 @@ index 2b03c01..bdc926e 100644
          let mut adapters: Vec<_> = instance.enumerate_adapters(wgpu::Backends::all()).await;
  
          if adapters.is_empty() {
-@@ -843,3 +844,17 @@ mod tests {
+@@ -843,3 +844,32 @@ mod tests {
          );
      }
  }
@@ -30,3 +31,38 @@ index 2b03c01..bdc926e 100644
 +    }
 +    fn flush(&self) {}
 +}
++
++/// Every two seconds of drawing: the frames that went to the screen, and the time each took here
++pub(crate) fn frame_log(began: std::time::Instant) {
++    use std::{sync::Mutex, time::{Duration, Instant}};
++    static SEEN: Mutex<Option<(Instant, u32, Duration, Duration)>> = Mutex::new(None);
++    let took = began.elapsed();
++    let mut seen = SEEN.lock().unwrap();
++    let (since, n, sum, max) = seen.get_or_insert((began, 0, Duration::ZERO, Duration::ZERO));
++    (*n, *sum, *max) = (*n + 1, *sum + took, (*max).max(took));
++    let t = since.elapsed().as_secs_f64();
++    if t >= 2.0 {
++        eprintln!("[gpu] {:.1} frames/s, {:.1} ms each, the longest {:.1}", *n as f64 / t, sum.as_secs_f64() * 1000.0 / *n as f64, max.as_secs_f64() * 1000.0);
++        *seen = None;
++    }
++}
+diff --git a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
+index 49c58fb..3ac6f60 100644
+--- a/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
++++ b/vendor/gpui-pre-wgpu/src/wgpu_renderer.rs
+@@ -1189,6 +1189,7 @@ impl WgpuRenderer {
+             self.failed_frame_count = 0;
+         }
+ 
++        let began = std::time::Instant::now();
+         let frame = match surface.get_current_texture() {
+             wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+@@ -1233,6 +1234,7 @@ impl WgpuRenderer {
+         }
+ 
+         core.resources.queue.present(frame);
++        crate::wgpu_context::frame_log(began);
+         true
+     }
+ }
