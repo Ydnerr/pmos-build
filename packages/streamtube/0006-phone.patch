@@ -22,7 +22,7 @@ index 2b778ff..f4ff3e7 100644
                  #[cfg(target_os = "linux")]
                  window_decorations: Some(WindowDecorations::Client),
 diff --git a/src/player/view.rs b/src/player/view.rs
-index bd540e2..fa6803e 100644
+index bd540e2..2c9f147 100644
 --- a/src/player/view.rs
 +++ b/src/player/view.rs
 @@ -641,6 +641,10 @@ impl Render for PlayerView {
@@ -69,69 +69,8 @@ index bd540e2..fa6803e 100644
              if !self.mini && !self.pip && store::settings_snapshot().show_player_title {
                  if let Some(v) = &self.player.read(cx).video {
                      // youtube.com's top bar: a shade fading down from the top edge,
-@@ -1886,15 +1898,17 @@ impl PlayerView {
-         };
-         let vol_icon = if muted || volume <= 0.0 { "volume-x" } else if volume < 50.0 { "volume-1" } else { "volume-2" };
-         let vol_label = if muted { translate("Muted").to_string() } else { format!("{:.0}%", volume) };
-+        // under a finger: pause and close only, always there and big enough
-+        let phone = crate::ui::widgets::phone(cx);
-         div()
-             .absolute()
-             .inset_0()
-             .rounded_t(radius)
--            .when(show, |d| {
--                d.bg(hsla(0., 0., 0., 0.4))
-+            .when(show || phone, |d| {
-+                d.when(!phone, |d| d.bg(hsla(0., 0., 0., 0.4)))
-                     // volume: click = mute, mouse wheel anywhere on the player = louder/quieter
-                     .child(
--                        div().absolute().bottom_2().left_1().child(
-+                        div().absolute().bottom_2().left_1().when(phone, |d| d.hidden()).child(
-                             div()
-                                 .id("mini-mute")
-                                 .flex()
-@@ -1927,6 +1941,7 @@ impl PlayerView {
-                             .child(
-                                 div()
-                                     .id("mini-prev")
-+                                    .when(phone, |d| d.hidden())
-                                     .cursor_pointer()
-                                     .child(icon("skip-back").size_6().text_color(white()))
-                                     .on_click(move |_, _, cx| {
-@@ -1943,6 +1958,7 @@ impl PlayerView {
-                             .child(
-                                 div()
-                                     .id("mini-play")
-+                                    .when(phone, |d| d.p_3())
-                                     .cursor_pointer()
-                                     .child(icon(if paused { "play" } else { "pause" }).size_10().text_color(white()))
-                                     .on_click(move |_, _, cx| {
-@@ -1956,6 +1972,7 @@ impl PlayerView {
-                             .child(
-                                 div()
-                                     .id("mini-next")
-+                                    .when(phone, |d| d.hidden())
-                                     .cursor_pointer()
-                                     .child(icon("skip-forward").size_6().text_color(white()))
-                                     .on_click(move |_, _, cx| {
-@@ -1973,13 +1990,14 @@ impl PlayerView {
-                             .absolute()
-                             .top_1()
-                             .left_1()
-+                            .when(phone, |d| d.hidden())
-                             .child(expand_button(self.player.clone())),
-                     )
-                     .child(
-                         div().absolute().top_1().right_1().child(
-                             div()
-                                 .id("mini-close")
--                                .p_1()
-+                                .p(px(if phone { 12. } else { 4. }))
-                                 .rounded_full()
-                                 .cursor_pointer()
-                                 .hover(|s| s.bg(hsla(0., 0., 1., 0.2)))
 diff --git a/src/ui/app.rs b/src/ui/app.rs
-index 91daf3c..6689ba5 100644
+index 91daf3c..677303c 100644
 --- a/src/ui/app.rs
 +++ b/src/ui/app.rs
 @@ -1,5 +1,6 @@
@@ -365,13 +304,12 @@ index 91daf3c..6689ba5 100644
              // Shorts keep their own player
              if super::music::on(cx) && !is_shorts {
                  root = root.child(self.music_bar.clone());
-@@ -5156,6 +5195,10 @@ impl Render for AppView {
+@@ -5156,6 +5195,9 @@ impl Render for AppView {
                  // a smaller window keeps the mini player on screen
                  let vp = window.viewport_size();
                  self.mini_geom = clamp_mini(self.mini_geom, vp.width.into(), vp.height.into());
 +                if phone {
-+                    self.mini_geom.1 = self.mini_geom.1.max(64.);
-+                    self.mini_geom.2 = 220.;
++                    self.mini_geom = (8., 62., 176.);
 +                }
              }
              root = root.children(self.render_mini_player(cx)).children(self.render_mini_drag(cx));

@@ -19,7 +19,7 @@ fi
 export HOME=/home/cheip XDG_RUNTIME_DIR=/run/user/10000 XDG_CURRENT_DESKTOP=cheip LIBGL_ALWAYS_SOFTWARE=1
 export MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLES_VERSION_OVERRIDE=3.0 CHEIP_APP=ytm-rs CHEIP_SHOTS=/w/shots
 # detik, lalu apa yang dilakukan (titik layar 360x612)
-export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text kucing lucu;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 drag 180 500 180 250;54 shot 06-video-geser;55 back;59 shot 07-mini;60 back;63 shot 08-beranda;64 tap 135 586;75 shot 09-shorts;76 drag 180 450 180 150;80 shot 10-shorts-2;81 drag 180 450 180 150;85 shot 11-shorts-3;86 closed 0'
+export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari;20 text kucing lucu;24 shot 03-saran;25 key 28;36 shot 04-hasil;37 tap 180 250;48 shot 05-video;49 tap 180 60;51 tap 338 22;53 shot 06-menu;54 tap 180 100;56 back;60 shot 07-mini;61 tap 335 370;64 shot 08-menu-kartu;65 tap 100 60;67 back;70 tap 135 586;80 shot 09-shorts;81 drag 180 450 180 150;85 shot 10-shorts-2;86 closed 0'
 (sleep 50; sh /w/hasil/streamtube-tes.sh angka > /w/shots/angka.txt 2>&1) &
 r=0
 timeout 200 dbus-run-session -- /w/tes/cheip-shell-test real_app --ignored --nocapture > /w/shots/cheip.log 2>&1 || r=$?
