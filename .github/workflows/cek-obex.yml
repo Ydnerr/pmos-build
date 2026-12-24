@@ -26,9 +26,13 @@ jobs:
           mkdir -p /tmp/bin && printf '#!/bin/sh\necho "Device AA:BB:CC:DD:EE:01 vivo X60"\necho "Device AA:BB:CC:DD:EE:02 Laptop"\n' > /tmp/bin/bluetoothctl && chmod +x /tmp/bin/bluetoothctl
           python3 - <<'P'
           p='src/bin/screens.rs'; s=open(p).read(); a='    ctx.shot("photo");\n'; assert s.count(a)==1
-          s=s.replace(a,a+"""    ui.global::<cheip_shell::Sys>().set_bt_on(true);
-              files.invoke_share_viewer();
-              std::thread::sleep(std::time::Duration::from_millis(500));
+          s=s.replace(a,a+"""              let look = cheip_shell::controller::entries_for(&ui, &["settings".into()]).pop().unwrap_or_default();
+              let to = |n: &str| cheip_shell::AppEntry { name: n.into(), glyph: ui.global::<cheip_shell::Icons>().get_bluetooth_f(), ..look.clone() };
+              let g = ui.global::<cheip_shell::ShareG>();
+              g.set_text("IMG_20261121_06.jpg".into());
+              g.set_files(true);
+              g.set_targets(slint::ModelRc::new(slint::VecModel::from(vec![to("vivo X60"), to("Laptop"), to("JBL Flip 4")])));
+              g.set_open(true);
               ctx.advance(600);
               ctx.shot("photo-share");
               ui.global::<cheip_shell::ShareG>().set_open(false);
@@ -40,6 +44,7 @@ jobs:
           export PATH=/tmp/bin:$PATH CHEIP_ONLY=files
           target/debug/cheip-screens /tmp/foto/tegak > /dev/null
           CHEIP_W=1280 CHEIP_H=720 target/debug/cheip-screens /tmp/foto/miring > /dev/null
+          CHEIP_ONLY= CHEIP_APPS=files target/debug/cheip-screens /tmp/foto/apps > /dev/null
           find /tmp/foto -name '*.png' | sort | tr '\n' ' '
       - uses: actions/upload-artifact@v4
         with: {name: foto-kirim, path: /tmp/foto}
