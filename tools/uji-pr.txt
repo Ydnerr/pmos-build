@@ -4,6 +4,7 @@ fps-overlay-msm
 power-after-wake
 volume-top
 linux-app-music
+one-app-plays
 skia-aarch64
 android-one-screen
 android-home
