@@ -11,3 +11,6 @@ notification-light
 bluetooth-receive
 pull/410/head
 pull/411/head
+browser-gpu-tries
+rolex-gpu-frames
+idle-inhibit

@@ -1,0 +1,65 @@
+Stream Tube in the shell: its icon on the home screen, a Store page to remove
+it, and the GPU for its window, as Aeri has them
+
+diff --git a/shell/src/controller.rs b/shell/src/controller.rs
+index 8f99478..fe7e73c 100644
+--- a/shell/src/controller.rs
++++ b/shell/src/controller.rs
+@@ -268,6 +268,7 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
+         "maps" => i.get_app_maps(),
+         "code" => i.get_app_code(),
+         "linux.amberol" | "linux.ytm-rs" => i.get_music_f(),
++        "linux.streamtube" => i.get_play_f(),
+         "linux.foliate" => i.get_doc_f(),
+         "linux.tuba" => i.get_message_f(),
+         "linux.dialect" => i.get_language_f(),
+diff --git a/shell/src/ctl_store.rs b/shell/src/ctl_store.rs
+index 2881193..76bffe2 100644
+--- a/shell/src/ctl_store.rs
++++ b/shell/src/ctl_store.rs
+@@ -232,6 +232,7 @@ pub fn push(ui: &AppWindow) {
+         let ic = ui.global::<crate::Icons>();
+         let glyph_for = |pkg: &str| match pkg {
+             "amberol" | "ytm-rs" => ic.get_music_f(),
++            "streamtube" => ic.get_play_f(),
+             "foliate" => ic.get_doc_f(),
+             "tuba" => ic.get_message_f(),
+             "dialect" => ic.get_language_f(),
+diff --git a/shell/src/linux_apps.rs b/shell/src/linux_apps.rs
+index 6fc51c7..82a62e7 100644
+--- a/shell/src/linux_apps.rs
++++ b/shell/src/linux_apps.rs
+@@ -38,6 +38,7 @@ pub const CURATED: &[Curated] = &[
+     // YouTube Music. Not in the Alpine repositories: its package comes with the image or is
+     // installed by hand, so the Store does not offer it
+     Curated { pkg: "ytm-rs", name: "Aeri", summary: "YouTube Music, native and light", category: "Music", desktop: "ytm-rs", about: "Plays YouTube Music without a browser: search, your library and playlists, synced lyrics, downloads.", hidden: true },
++    Curated { pkg: "streamtube", name: "Stream Tube", summary: "YouTube, native and light", category: "Video", desktop: "streamtube", about: "Plays YouTube without a browser: home, Shorts, search, subscriptions and playlists.", hidden: true },
+     Curated { pkg: "gnome-mines", name: "Mines", summary: "Clear the field, mind the mines", category: "Games", desktop: "org.gnome.Mines", about: "The puzzle of the hidden mines, in small, medium and large fields.", hidden: true },
+ ];
+ 
+diff --git a/shell/src/wl.rs b/shell/src/wl.rs
+index a8df4c5..8f3ac6f 100644
+--- a/shell/src/wl.rs
++++ b/shell/src/wl.rs
+@@ -1702,7 +1702,7 @@ fn peer_pid(stream: &std::os::unix::net::UnixStream) -> i32 {
+ /// which is too slow on the CPU
+ fn draws_on_gpu(pid: i32) -> bool {
+     let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+-    String::from_utf8_lossy(&cmd).contains("cheip-web") || cmd.starts_with(b"/usr/lib/ytm-rs/")
++    String::from_utf8_lossy(&cmd).contains("cheip-web") || cmd.starts_with(b"/usr/lib/ytm-rs/") || cmd.starts_with(b"/usr/lib/streamtube/")
+ }
+ 
+ /// linux-dmabuf for the apps. Mesa's EGL on Wayland finds the GPU through
+diff --git a/system/cheip-helper b/system/cheip-helper
+index 931dd3c..feb44e6 100755
+--- a/system/cheip-helper
++++ b/system/cheip-helper
+@@ -632,7 +632,7 @@ case "${1:-}" in
+ 		# Linux apps from the Store: only the curated ones (linux_apps.rs),
+ 		# installed from the system's own repositories. Progress for the shell
+ 		case "${3:-}" in
+-			amberol|foliate|tuba|dialect|gnome-text-editor|gnome-console|gnome-chess|loupe|gnome-weather|gnome-sudoku|gnome-mines|warp|flare|dino|komikku|solanum|ytm-rs) ;;
++			amberol|foliate|tuba|dialect|gnome-text-editor|gnome-console|gnome-chess|loupe|gnome-weather|gnome-sudoku|gnome-mines|warp|flare|dino|komikku|solanum|ytm-rs|streamtube) ;;
+ 			*) echo "not a Store app: ${3:-}" >&2; exit 2 ;;
+ 		esac
+ 		P=/run/cheip-linux-$3

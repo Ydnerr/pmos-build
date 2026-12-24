@@ -1,5 +1,5 @@
 #!/bin/sh
-# Main Cheip + branch PR di uji-pr.txt + patch shell Aeri (bukan PR, cuma buat build kita), di folder src
+# Main Cheip + branch PR di uji-pr.txt + patch shell Aeri dan Stream Tube (bukan PR, cuma buat build kita), di folder src
 set -eu
 git clone -q --filter=blob:none https://github.com/cheipstudio-cmyk/cheip-os src && cd src
 git config user.name uji && git config user.email uji@example.org
@@ -8,4 +8,4 @@ for b in $(cat ../ytta/tools/uji-pr.txt); do
 	case $b in pull/*) r=cheipstudio-cmyk ;; *) r=Ydnerr ;; esac
 	git fetch -q "https://github.com/$r/cheip-os" "$b" && git merge -q --no-edit FETCH_HEAD && echo "OK $b"
 done
-git apply -3 ../ytta/tools/aeri.patch && git commit -qam "Aeri" && echo "OK aeri"
+for p in aeri streamtube; do git apply -3 "../ytta/tools/$p.patch" && git commit -qam "$p" && echo "OK $p"; done
