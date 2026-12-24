@@ -32,7 +32,7 @@ index bcc40f9..1248f76 100644
                          p.loading = false;
                          if streams::is_unavailable(&e) {
 diff --git a/src/player/mpv.rs b/src/player/mpv.rs
-index 5989474..83915b2 100644
+index 633c0d3..c8cd559 100644
 --- a/src/player/mpv.rs
 +++ b/src/player/mpv.rs
 @@ -135,6 +135,7 @@ const RP_SW_FORMAT: c_int = 18;
@@ -43,7 +43,7 @@ index 5989474..83915b2 100644
  
  #[repr(C)]
  struct mpv_opengl_init_params {
-@@ -611,6 +612,7 @@ impl Mpv {
+@@ -614,6 +615,7 @@ impl Mpv {
                      break rc;
                  }
              };
@@ -52,10 +52,10 @@ index 5989474..83915b2 100644
                  gl.make_current(false);
              }
 diff --git a/src/ui/pages/shorts.rs b/src/ui/pages/shorts.rs
-index 67a1857..69454e3 100644
+index d569711..796ba69 100644
 --- a/src/ui/pages/shorts.rs
 +++ b/src/ui/pages/shorts.rs
-@@ -140,6 +140,7 @@ impl ShortsPage {
+@@ -144,6 +144,7 @@ impl ShortsPage {
              s.loading = false;
              return s;
          }
@@ -63,8 +63,22 @@ index 67a1857..69454e3 100644
          let cur_playing = player(cx).read(cx).video.clone();
          let initial_id: Option<String> = if let Some(id) = &start {
              let item = match cur_playing {
+diff --git a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+index 18f629f..522245e 100644
+--- a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
++++ b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+@@ -417,6 +417,9 @@ impl WgpuAtlasTexture {
+     }
+ 
+     fn write(&self, queue: &wgpu::Queue, bounds: Bounds<DevicePixels>, pixels: &[u8], stride: usize) {
++        let mut uploads = crate::wgpu_context::UPLOADS.lock().unwrap();
++        uploads[0] += 1.0;
++        uploads[1] += (bounds.size.width.0 * bounds.size.height.0 * self.bytes_per_pixel() as i32) as f64 / 1024.0;
+         queue.write_texture(
+             wgpu::TexelCopyTextureInfo {
+                 texture: &self.texture,
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_context.rs b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
-index 4a77f6e..6b144d6 100644
+index 4a77f6e..756c26b 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 @@ -538,6 +538,7 @@ impl WgpuContext {
@@ -75,7 +89,7 @@ index 4a77f6e..6b144d6 100644
          let mut adapters: Vec<_> = instance.enumerate_adapters(wgpu::Backends::all()).await;
  
          if adapters.is_empty() {
-@@ -848,3 +849,41 @@ mod tests {
+@@ -848,3 +849,47 @@ mod tests {
          );
      }
  }
@@ -99,21 +113,27 @@ index 4a77f6e..6b144d6 100644
 +/// Millions of pixels: boxes with corners, see-through, plain; pictures with corners, plain; letters
 +pub(crate) static AREAS: std::sync::Mutex<[f64; 6]> = std::sync::Mutex::new([0.; 6]);
 +pub(crate) static DRAWS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++/// Of this frame: how many, and their KB
++pub(crate) static UPLOADS: std::sync::Mutex<[f64; 2]> = std::sync::Mutex::new([0.; 2]);
 +pub(crate) fn frame_log(at: [std::time::Instant; 3]) {
-+    static SEEN: std::sync::Mutex<Option<(std::time::Instant, u32, [f64; 4])>> = std::sync::Mutex::new(None);
++    static SEEN: std::sync::Mutex<Option<(std::time::Instant, u32, [f64; 6])>> = std::sync::Mutex::new(None);
 +    let now = std::time::Instant::now();
 +    let ms = |a: std::time::Instant, b: std::time::Instant| (b - a).as_secs_f64() * 1000.0;
 +    let mut seen = SEEN.lock().unwrap();
-+    let (since, n, sum) = seen.get_or_insert((at[0], 0, [0.0; 4]));
++    let (since, n, sum) = seen.get_or_insert((at[0], 0, [0.0; 6]));
 +    *n += 1;
 +    for (sum, took) in sum.iter_mut().zip([ms(at[0], at[1]), ms(at[1], at[2]), ms(at[2], now)]) {
 +        *sum += took;
 +    }
-+    sum[3] = sum[3].max(ms(at[0], now));
++    let uploads = std::mem::take(&mut *UPLOADS.lock().unwrap());
++    if ms(at[0], now) > sum[3] {
++        sum[3] = ms(at[0], now);
++        sum[4..].copy_from_slice(&uploads);
++    }
 +    let t = ms(*since, now) / 1000.0;
 +    if t >= 2.0 {
 +        let k = *n as f64;
-+        eprintln!("[gpu] {:.1} frames/s: buffer {:.1} + drawing {:.1} + show {:.1} ms, the longest {:.1}, {:.0} draws, Mpx {:.2?}", k / t, sum[0] / k, sum[1] / k, sum[2] / k, sum[3], DRAWS.swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / k, std::mem::take(&mut *AREAS.lock().unwrap()).map(|a| a / k));
++        eprintln!("[gpu] {:.1} frames/s: buffer {:.1} + drawing {:.1} + show {:.1} ms, the longest {:.1} ({} uploads, {:.0} KB), {:.0} draws, Mpx {:.2?}", k / t, sum[0] / k, sum[1] / k, sum[2] / k, sum[3], sum[4], sum[5], DRAWS.swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / k, std::mem::take(&mut *AREAS.lock().unwrap()).map(|a| a / k));
 +        *seen = None;
 +    }
 +}

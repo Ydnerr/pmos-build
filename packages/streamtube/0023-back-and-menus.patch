@@ -1,0 +1,93 @@
+Back closes an open menu, and quality comes first on a phone's side too
+
+Back left the page with the player's menu still open on it. It now closes
+what lies on top first, as Esc does. Sideways, that menu started with audio
+only, and quality had to be scrolled to.
+
+diff --git a/src/player/view.rs b/src/player/view.rs
+index b7abc4d..d832dfe 100644
+--- a/src/player/view.rs
++++ b/src/player/view.rs
+@@ -3022,10 +3022,6 @@ impl PlayerView {
+         if phone {
+             let tall = cx.global::<UiState>().viewport.height > px(450.);
+             panel = panel.max_h(px(if tall { 480. } else { 310. }));
+-            // the other way round: quality, speed and captions first
+-            if tall && matches!(menu, Menu::Main) {
+-                panel = panel.flex().flex_col_reverse();
+-            }
+         }
+         match menu {
+             Menu::Main => {
+@@ -3052,8 +3048,12 @@ impl PlayerView {
+                 // youtube.com's order, top to bottom: Ambient mode, Annotations, Audio track,
+                 // Subtitles/CC, Playback speed, Quality. The app's own audio options go
+                 // first, where youtube.com has Stable Volume; Loop, Stats for nerds and the
+-                // rest are in the right-click menu, as on youtube.com.
+-                panel = panel
++                // rest are in the right-click menu, as on youtube.com. On a phone the other
++                // way round, as in its app.
++                let rows = div()
++                    .flex()
++                    .flex_col()
++                    .when(phone, |d| d.flex_col_reverse())
+                     .child(
+                         row("m-ao".into(), Some("headphones"), translate("Audio only (background)").into(), Some(translate(if audio_only { "On" } else { "Off" }).into()), false)
+                             .on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::AudioOnly); cx.notify() })),
+@@ -3087,6 +3087,7 @@ impl PlayerView {
+                     .child(row("m-c".into(), Some("captions"), translate("Subtitles/CC").into(), Some(caption), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Captions); cx.notify() })))
+                     .child(row("m-s".into(), Some("gauge"), translate("Playback speed").into(), Some(speed_label(speed)), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Speed); cx.notify() })))
+                     .child(row("m-q".into(), Some("sliders-horizontal"), translate("Quality").into(), Some(q), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Quality); cx.notify() })));
++                panel = panel.child(rows);
+             }
+             Menu::Quality => {
+                 let cur = pl.quality;
+diff --git a/src/ui/app.rs b/src/ui/app.rs
+index 2d14684..6bb98bc 100644
+--- a/src/ui/app.rs
++++ b/src/ui/app.rs
+@@ -2901,7 +2901,23 @@ impl AppView {
+         Some(strip.into_any_element())
+     }
+ 
++    /// Closes the dialog or menu that lies over the page. True: there was one
++    fn close_top(&mut self, cx: &mut Context<Self>) -> bool {
++        let open = self.dialog.take().is_some()
++            || cx.global_mut::<OpenMenu>().0.take().is_some()
++            // the player's gear menu, like youtube.com: Esc closes it and stays on the video
++            || self.main_view.update(cx, |v, cx| v.close_menu(cx))
++            || self.mini_view.update(cx, |v, cx| v.close_menu(cx));
++        if open {
++            cx.notify();
++        }
++        open
++    }
++
+     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
++        if phone(cx) && self.close_top(cx) {
++            return;
++        }
+         if phone(cx) && cx.global::<UiState>().fullscreen {
+             exit_fullscreen(window, cx);
+             return;
+@@ -3463,19 +3479,7 @@ impl AppView {
+             return;
+         }
+         if k == "escape" {
+-            if self.dialog.is_some() {
+-                self.dialog = None;
+-                cx.notify();
+-                return;
+-            }
+-            if cx.global::<OpenMenu>().0.is_some() {
+-                cx.set_global(OpenMenu(None));
+-                cx.notify();
+-                return;
+-            }
+-            // the player's gear menu, like youtube.com: Esc closes it and stays on the video
+-            if self.main_view.update(cx, |v, cx| v.close_menu(cx)) || self.mini_view.update(cx, |v, cx| v.close_menu(cx)) {
+-                cx.notify();
++            if self.close_top(cx) {
+                 return;
+             }
+             // an open menu drawer closes before Esc goes back a page

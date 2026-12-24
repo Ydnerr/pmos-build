@@ -1,0 +1,90 @@
+Pictures and pages load behind the video
+
+The threads that decode thumbnails, and those that fetch and read a page,
+came before the video's decoder: a fast scroll could take every core from
+it. They now give way to it, and one picture is decoded at a time.
+
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 5989474..633c0d3 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -538,9 +538,15 @@ unsafe extern "C" fn on_render_update(ctx: *mut c_void) {
+ #[derive(Clone, Copy)]
+ struct Block([u8; 64]);
+ 
+-#[cfg(target_os = "linux")]
+-unsafe extern "C" {
+-    fn nice(by: c_int) -> c_int;
++/// This thread, and those it starts, give way to the others
++pub fn give_way(by: c_int) {
++    #[cfg(target_os = "linux")]
++    {
++        unsafe extern "C" {
++            fn nice(by: c_int) -> c_int;
++        }
++        unsafe { nice(by) };
++    }
+ }
+ 
+ impl Mpv {
+@@ -550,10 +556,7 @@ impl Mpv {
+         // it. All that mpv starts gives way like the thread that starts mpv
+         std::thread::scope(|scope| {
+             let start = scope.spawn(|| {
+-                #[cfg(target_os = "linux")]
+-                unsafe {
+-                    nice(5);
+-                }
++                give_way(5);
+                 Self::start(options, events)
+             });
+             start.join().expect("starting mpv")
+diff --git a/src/ui/image_cache.rs b/src/ui/image_cache.rs
+index 1013ca4..fcc55ae 100644
+--- a/src/ui/image_cache.rs
++++ b/src/ui/image_cache.rs
+@@ -104,7 +104,7 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
+         let receiver = Arc::new(Mutex::new(receiver));
+         for _ in 0..8 {
+             let receiver = receiver.clone();
+-            std::thread::spawn(move || loop {
++            crate::ui::behind(move || loop {
+                 let job = receiver.lock().unwrap().recv();
+                 let Ok((url, result)) = job else { break };
+                 if !result.is_canceled() {
+@@ -122,6 +122,9 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
+ /// Downloads an image and decodes it (BGRA, like gpui), shrinking oversized ones.
+ fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
+     let bytes = crate::api::http::get_bytes(url, &[])?;
++    // eight can come in together, and the video needs those cores too
++    static DECODING: Mutex<()> = Mutex::new(());
++    let _one = DECODING.lock();
+     if let Some(frames) = animated(&bytes) {
+         return Ok(Arc::new(RenderImage::new(frames)));
+     }
+diff --git a/src/ui/mod.rs b/src/ui/mod.rs
+index d48f1f5..b3e477c 100644
+--- a/src/ui/mod.rs
++++ b/src/ui/mod.rs
+@@ -138,12 +138,20 @@ pub fn icon(name: &str) -> Svg {
+ /// Runs blocking work on a dedicated OS thread and returns a future for its result.
+ pub fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl std::future::Future<Output = T> {
+     let (tx, rx) = futures::channel::oneshot::channel();
+-    std::thread::spawn(move || {
++    behind(move || {
+         let _ = tx.send(f());
+     });
+     async move { rx.await.expect("worker thread panicked") }
+ }
+ 
++/// A thread for what can wait: it gives way to the page, and to the video
++pub fn behind(f: impl FnOnce() + Send + 'static) {
++    std::thread::spawn(move || {
++        crate::player::mpv::give_way(10);
++        f()
++    });
++}
++
+ // ───────────────────────── HTTP client for gpui img() ─────────────────────────
+ 
+ pub struct UreqHttp {

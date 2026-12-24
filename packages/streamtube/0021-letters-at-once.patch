@@ -1,0 +1,195 @@
+New letters and pictures hold up a frame less
+
+Each new letter was an upload of its own to a texture that the GPU was
+still reading, and the driver answers each of those by ending its work and
+making a copy. Shared textures now have their pixels here too, and send
+what is new once a frame. Pictures of channels no longer share one.
+
+diff --git a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+index c0e52ed..18f629f 100644
+--- a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
++++ b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+@@ -169,8 +169,10 @@ impl AtlasBackend for WgpuAtlasTextures {
+ 
+ /// Each frame of a video is a picture of its own. In a texture that is shared, and
+ /// still being read for the last one, the upload has to wait or to go through a copy.
+-fn has_own_texture(size: Size<DevicePixels>) -> bool {
+-    size.width.0 * size.height.0 >= 256 * 256
++/// So pictures share one only when they are as small as an emoji.
++fn has_own_texture(size: Size<DevicePixels>, kind: AtlasTextureKind) -> bool {
++    let side = if kind == AtlasTextureKind::Polychrome { 64 } else { 256 };
++    size.width.0 * size.height.0 >= side * side
+ }
+ 
+ impl WgpuAtlasTextures {
+@@ -179,7 +181,7 @@ impl WgpuAtlasTextures {
+         size: Size<DevicePixels>,
+         texture_kind: AtlasTextureKind,
+     ) -> Option<AtlasTile> {
+-        if !has_own_texture(size) {
++        if !has_own_texture(size, texture_kind) {
+             let textures = &mut self.storage[texture_kind];
+ 
+             if let Some(tile) = textures
+@@ -214,7 +216,7 @@ impl WgpuAtlasTextures {
+ 
+         // Exactly as big as the picture: wgpu clears a texture that the first upload
+         // does not fill, and that takes as long again. The allocator rounds up.
+-        let own = gl.is_some() || has_own_texture(min_size);
++        let own = gl.is_some() || has_own_texture(min_size, kind);
+         let size = if own { min_size.min(&max_atlas_size) } else { min_size.min(&max_atlas_size).max(&DEFAULT_ATLAS_SIZE) };
+         let room = if own { size.map(|side| DevicePixels((side.0 as u32).next_multiple_of(64) as i32)) } else { size };
+         let format = match kind {
+@@ -247,7 +249,7 @@ impl WgpuAtlasTextures {
+         let generation = self.next_texture_generation;
+         self.next_texture_generation = self.next_texture_generation.wrapping_add(1);
+ 
+-        let atlas_texture = WgpuAtlasTexture {
++        let mut atlas_texture = WgpuAtlasTexture {
+             id: AtlasTextureId {
+                 index: index.unwrap_or(texture_list.textures.len()) as u32,
+                 kind,
+@@ -259,7 +261,14 @@ impl WgpuAtlasTextures {
+             view,
+             live_atlas_keys: 0,
+             own,
++            pixels: Vec::new(),
++            unsent: None,
+         };
++        if !own {
++            let whole = Bounds { origin: Point::default(), size };
++            atlas_texture.pixels = vec![0; atlas_texture.place(whole).1 * size.height.0 as usize];
++            atlas_texture.unsent = Some(whole);
++        }
+ 
+         if let Some(ix) = index {
+             texture_list.textures[ix] = Some(atlas_texture);
+@@ -279,46 +288,42 @@ impl WgpuAtlasTextures {
+     }
+ 
+     fn upload_texture(&mut self, id: AtlasTextureId, bounds: Bounds<DevicePixels>, bytes: &[u8]) {
+-        let data = self
+-            .storage
+-            .get(id)
+-            .map(|texture| swizzle_upload_data(bytes, texture.format))
+-            .unwrap_or_else(|| bytes.to_vec());
+-
+-        self.pending_uploads
+-            .push(PendingUpload { id, bounds, data });
++        let textures = &mut self.storage[id.kind].textures;
++        let Some(texture) = textures.get_mut(id.index as usize).and_then(Option::as_mut) else {
++            return;
++        };
++        let data = swizzle_upload_data(bytes, texture.format);
++        if texture.own {
++            self.pending_uploads
++                .push(PendingUpload { id, bounds, data });
++            return;
++        }
++        let row = data.len() / bounds.size.height.0.max(1) as usize;
++        let (first, stride) = texture.place(bounds);
++        for (from, to) in data.chunks_exact(row.max(1)).zip((first..).step_by(stride)) {
++            texture.pixels[to..to + row].copy_from_slice(from);
++        }
++        texture.unsent = Some(texture.unsent.map_or(bounds, |unsent| unsent.union(&bounds)));
+     }
+ 
+     fn flush_uploads(&mut self) {
+         for upload in self.pending_uploads.drain(..) {
+-            let Some(texture) = self.storage.get(upload.id) else {
+-                continue;
+-            };
+-            let bytes_per_pixel = texture.bytes_per_pixel();
+-
+-            self.queue.write_texture(
+-                wgpu::TexelCopyTextureInfo {
+-                    texture: &texture.texture,
+-                    mip_level: 0,
+-                    origin: wgpu::Origin3d {
+-                        x: upload.bounds.origin.x.0 as u32,
+-                        y: upload.bounds.origin.y.0 as u32,
+-                        z: 0,
+-                    },
+-                    aspect: wgpu::TextureAspect::All,
+-                },
+-                &upload.data,
+-                wgpu::TexelCopyBufferLayout {
+-                    offset: 0,
+-                    bytes_per_row: Some(upload.bounds.size.width.0 as u32 * bytes_per_pixel as u32),
+-                    rows_per_image: None,
+-                },
+-                wgpu::Extent3d {
+-                    width: upload.bounds.size.width.0 as u32,
+-                    height: upload.bounds.size.height.0 as u32,
+-                    depth_or_array_layers: 1,
+-                },
+-            );
++            if let Some(texture) = self.storage.get(upload.id) {
++                let row = upload.bounds.size.width.0 as usize * texture.bytes_per_pixel() as usize;
++                texture.write(&self.queue, upload.bounds, &upload.data, row);
++            }
++        }
++        for kind in [
++            AtlasTextureKind::Monochrome,
++            AtlasTextureKind::Subpixel,
++            AtlasTextureKind::Polychrome,
++        ] {
++            for texture in self.storage[kind].iter_mut() {
++                if let Some(unsent) = texture.unsent.take() {
++                    let (first, stride) = texture.place(unsent);
++                    texture.write(&self.queue, unsent, &texture.pixels[first..], stride);
++                }
++            }
+         }
+     }
+ }
+@@ -394,9 +399,49 @@ struct WgpuAtlasTexture {
+     live_atlas_keys: u32,
+     /// Of one picture: its allocator has room the texture does not have
+     own: bool,
++    /// What a shared one holds, and the part that the GPU does not have yet. That goes in
++    /// one upload a frame, not in one for each letter: while the GPU reads the texture, the
++    /// driver ends its work and makes a copy at every upload. The first is all of it, wgpu
++    /// clears the texture otherwise.
++    pixels: Vec<u8>,
++    unsent: Option<Bounds<DevicePixels>>,
+ }
+ 
+ impl WgpuAtlasTexture {
++    /// Where `bounds` starts in `pixels`, and the bytes from one row to the next
++    fn place(&self, bounds: Bounds<DevicePixels>) -> (usize, usize) {
++        let pixel = self.bytes_per_pixel() as usize;
++        let stride = self.texture.width() as usize * pixel;
++        let Point { x, y } = bounds.origin;
++        (y.0 as usize * stride + x.0 as usize * pixel, stride)
++    }
++
++    fn write(&self, queue: &wgpu::Queue, bounds: Bounds<DevicePixels>, pixels: &[u8], stride: usize) {
++        queue.write_texture(
++            wgpu::TexelCopyTextureInfo {
++                texture: &self.texture,
++                mip_level: 0,
++                origin: wgpu::Origin3d {
++                    x: bounds.origin.x.0 as u32,
++                    y: bounds.origin.y.0 as u32,
++                    z: 0,
++                },
++                aspect: wgpu::TextureAspect::All,
++            },
++            pixels,
++            wgpu::TexelCopyBufferLayout {
++                offset: 0,
++                bytes_per_row: Some(stride as u32),
++                rows_per_image: None,
++            },
++            wgpu::Extent3d {
++                width: bounds.size.width.0 as u32,
++                height: bounds.size.height.0 as u32,
++                depth_or_array_layers: 1,
++            },
++        );
++    }
++
+     fn allocate(&mut self, size: Size<DevicePixels>) -> Option<AtlasTile> {
+         let allocation = self.allocator.allocate(device_size_to_etagere(size))?;
+         let tile = AtlasTile {
