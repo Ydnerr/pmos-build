@@ -8,3 +8,4 @@ skia-aarch64
 android-one-screen
 android-home
 notification-light
+bluetooth-share
