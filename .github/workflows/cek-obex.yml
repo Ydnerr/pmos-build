@@ -1,0 +1,22 @@
+name: Cek obexctl
+
+# Sekali pakai: apa yang ada di Alpine edge buat kirim dan terima file lewat Bluetooth tanpa Python
+on:
+  push:
+    branches: [cek-obex]
+
+permissions:
+  contents: read
+
+jobs:
+  lihat:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - run: |
+          docker run --rm alpine:edge sh -c '
+            apk add -q bluez bluez-obexd dbus coreutils > /dev/null 2>&1
+            for f in /usr/bin/obexctl /usr/bin/bluetoothctl $(apk info -L bluez-obexd | grep "^usr" | sed "s#^#/#"); do echo "$f $(apk info -W $f 2>/dev/null | sed "s/.*owned by//")"; done
+            apk info -s bluez-obexd | tail -2
+            cat /etc/dbus-1/system.d/bluetooth.conf /usr/share/dbus-1/system.d/bluetooth.conf 2>/dev/null
+            echo "=== obexctl"; O=$(ls /usr/lib/bluetooth/obexd /usr/libexec/bluetooth/obexd 2>/dev/null | head -1); $O --help | tail -20
+            dbus-run-session -- sh -c "$O -n -P bluetooth & sleep 1; (echo help; sleep 1; echo agent on; sleep 1; echo connect AA:BB:CC:DD:EE:FF opp; sleep 4; echo quit) | timeout 20 obexctl" | cat -v | cut -c1-160'
