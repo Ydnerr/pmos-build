@@ -33,7 +33,7 @@ fi
 rm -rf shots; mkdir shots
 export XDG_RUNTIME_DIR=/tmp/run; mkdir -p -m 700 $XDG_RUNTIME_DIR
 cp /usr/bin/sway /tmp/sway # tanpa capability-nya, yang tidak boleh di docker
-export LIBGL_ALWAYS_SOFTWARE=1 MESA_GLES_VERSION_OVERRIDE=3.0
+export LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLES_VERSION_OVERRIDE=3.0
 foto() { # nama, skala: jendelanya memenuhi layar 720x1280
 	printf 'output HEADLESS-1 resolution 720x1280 scale %s\ndefault_border none\nbar { mode invisible\n}\n' "$2" > "/tmp/$1.sway"
 	WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman /tmp/sway -c "/tmp/$1.sway" > "shots/$1-sway.log" 2>&1 & S=$!
