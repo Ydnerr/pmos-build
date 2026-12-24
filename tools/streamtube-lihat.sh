@@ -32,17 +32,18 @@ fi
 
 rm -rf shots; mkdir shots
 export XDG_RUNTIME_DIR=/tmp/run; mkdir -p -m 700 $XDG_RUNTIME_DIR
+cp /usr/bin/sway /tmp/sway # tanpa capability-nya, yang tidak boleh di docker
 export LIBGL_ALWAYS_SOFTWARE=1 MESA_GLES_VERSION_OVERRIDE=3.0
 foto() { # nama, skala: jendelanya memenuhi layar 720x1280
 	printf 'output HEADLESS-1 resolution 720x1280 scale %s\ndefault_border none\nbar { mode invisible\n}\n' "$2" > "/tmp/$1.sway"
-	WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c "/tmp/$1.sway" > "shots/$1-sway.log" 2>&1 & S=$!
+	WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman /tmp/sway -c "/tmp/$1.sway" > "shots/$1-sway.log" 2>&1 & S=$!
 	sleep 3
 	export WAYLAND_DISPLAY="$(ls -t $XDG_RUNTIME_DIR | grep -m1 '^wayland-[0-9]*$')"
 	RUST_LOG=info STREAMTUBE_DATA_DIR="/tmp/data-$1" dbus-run-session -- hasil/streamtube > "shots/$1.log" 2>&1 & A=$!
 	for t in 10 30; do sleep "$([ $t = 10 ] && echo 10 || echo 20)"; timeout 20 grim "shots/$1-$t.png" || echo "$1: tidak bisa difoto"; done
 	ps -o rss,comm 2>/dev/null | grep streamtube || true
 	echo "== $1: soket ${WAYLAND_DISPLAY:-tidak ada}, $(ls $XDG_RUNTIME_DIR | tr '\n' ' ')"; tail -n 6 "shots/$1-sway.log"; tail -n 6 "shots/$1.log"
-	pkill -9 streamtube; pkill -9 sway; pkill -9 dbus-daemon; rm -f $XDG_RUNTIME_DIR/wayland-* || true
+	for x in streamtube sway dbus-daemon; do pkill -9 $x || true; done; rm -f $XDG_RUNTIME_DIR/wayland-* || true
 }
 foto hp 2
 foto lebar 1
