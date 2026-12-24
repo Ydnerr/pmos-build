@@ -1,10 +1,10 @@
 # Stream Tube, a native YouTube client, with a layout for phones, for postmarketOS
 # edge on aarch64. Built by .github/workflows/build-streamtube.yml, which puts the
-# source of _commit next to this file and writes the checksums here
+# source of _commit (branch phone) next to this file and writes the checksums here
 maintainer="Ydnerr <161765315+Ydnerr@users.noreply.github.com>"
 pkgname=streamtube
-_commit=827325dbe9fe034adea365f48c9e83e24452905f
-pkgver=1.2.0_git20261224
+_commit=b13c71f072fa84c465099e20bae60762d078ece2
+pkgver=1.2.0_git20261225
 pkgrel=0
 pkgdesc="Stream Tube, a native YouTube client, with a layout for phones"
 url="https://github.com/Ydnerr/Stream-Tube-Desktop"
@@ -36,15 +36,6 @@ makedepends="
 options="net !check" # crates; its tests want a desktop and the network
 source="
 	$pkgname-$_commit.tar.gz
-	0001-gles3.patch
-	0002-hp.patch
-	0004-instances.patch
-	0005-pixels.patch
-	0006-phone.patch
-	0007-plain.patch
-	0008-uploads.patch
-	0009-sound.patch
-	0010-phone-player.patch
 	$pkgname.sh
 	"
 builddir="$srcdir/$pkgname-$_commit"

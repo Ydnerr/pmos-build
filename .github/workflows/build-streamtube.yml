@@ -1,7 +1,7 @@
 name: Build Stream Tube (package)
 
-# Stream Tube as an Alpine package for postmarketOS edge on aarch64: the recipe and the patches are in
-# packages/streamtube, the source is the commit named there
+# Stream Tube as an Alpine package for postmarketOS edge on aarch64: the recipe is in
+# packages/streamtube, the source is the commit named there, of branch phone
 on:
   workflow_dispatch:
   push:
