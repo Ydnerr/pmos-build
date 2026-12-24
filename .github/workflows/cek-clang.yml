@@ -1,0 +1,28 @@
+name: Cek compiler, shell Cheip dengan Skia
+
+# Alpine edge pindah ke GCC 16: main Cheip (harusnya gagal) dan branch clang-gcc16 (harusnya jadi), untuk HP 32-bit
+on:
+  push:
+    branches: [cek-clang]
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {repo: cheipstudio-cmyk/cheip-os, ref: main}
+          - {repo: Ydnerr/cheip-os, ref: clang-gcc16}
+    name: ${{ matrix.ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: "${{ matrix.repo }}", ref: "${{ matrix.ref }}"}
+      - run: git log -1 --format='%h %s' && sh scripts/cross-sysroot.sh "$PWD/sysroot" && ls sysroot/usr/lib/gcc/*/
+      - uses: dtolnay/rust-toolchain@stable
+        with: {targets: armv7-unknown-linux-musleabihf}
+      - run: sh scripts/cross-shell.sh sysroot cheip-shell && file cheip-shell
