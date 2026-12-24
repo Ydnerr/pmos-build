@@ -70,7 +70,7 @@ index bd540e2..2c9f147 100644
                  if let Some(v) = &self.player.read(cx).video {
                      // youtube.com's top bar: a shade fading down from the top edge,
 diff --git a/src/ui/app.rs b/src/ui/app.rs
-index 91daf3c..677303c 100644
+index 91daf3c..a155652 100644
 --- a/src/ui/app.rs
 +++ b/src/ui/app.rs
 @@ -1,5 +1,6 @@
@@ -269,7 +269,19 @@ index 91daf3c..677303c 100644
          let mut root = div()
              .image_cache(self.images.clone())
              .id("app-root")
-@@ -5065,8 +5096,8 @@ impl Render for AppView {
+@@ -5031,6 +5062,11 @@ impl Render for AppView {
+             .bg(p.bg)
+             .text_color(p.text)
+             .font_family(".SystemUIFont")
++            // the font of YouTube's app; and emoji in colour, DejaVu has some without
++            .when(phone(cx), |root| {
++                let emoji = gpui::FontFallbacks::from_fonts(vec!["Noto Color Emoji".into()]);
++                root.font(gpui::Font { fallbacks: Some(emoji), ..gpui::font("Roboto") })
++            })
+             .capture_key_down(cx.listener(Self::capture_fullscreen_escape))
+             .on_key_down(cx.listener(Self::on_key))
+             .on_key_up(cx.listener(Self::on_key_up))
+@@ -5065,8 +5101,8 @@ impl Render for AppView {
                      |_, _, _, _| {},
                  )
                  .absolute()
@@ -280,7 +292,7 @@ index 91daf3c..677303c 100644
                  .top_0()
                  .h_0(),
              )
-@@ -5140,7 +5171,11 @@ impl Render for AppView {
+@@ -5140,7 +5176,11 @@ impl Render for AppView {
                              .on_click(|_, _, cx| set_incognito(false, cx)),
                      )
              });
@@ -293,7 +305,7 @@ index 91daf3c..677303c 100644
                  div()
                      .flex()
                      .flex_1()
-@@ -5148,6 +5183,10 @@ impl Render for AppView {
+@@ -5148,6 +5188,10 @@ impl Render for AppView {
                      .children(sidebar)
                      .child(page_area.flex_1().min_w_0().h_full()),
              );
@@ -304,7 +316,7 @@ index 91daf3c..677303c 100644
              // Shorts keep their own player
              if super::music::on(cx) && !is_shorts {
                  root = root.child(self.music_bar.clone());
-@@ -5156,6 +5195,9 @@ impl Render for AppView {
+@@ -5156,6 +5200,9 @@ impl Render for AppView {
                  // a smaller window keeps the mini player on screen
                  let vp = window.viewport_size();
                  self.mini_geom = clamp_mini(self.mini_geom, vp.width.into(), vp.height.into());

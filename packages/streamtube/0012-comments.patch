@@ -10,7 +10,7 @@ The page under them is not laid out, and of the comments only those within a
 screen of what is seen, so they scroll while the video plays.
 
 diff --git a/src/ui/app.rs b/src/ui/app.rs
-index 8da71bb..babd021 100644
+index 04c0042..f4da6e6 100644
 --- a/src/ui/app.rs
 +++ b/src/ui/app.rs
 @@ -2906,6 +2906,9 @@ impl AppView {
@@ -536,10 +536,10 @@ index be304d1..40d6dd2 100644
  /// from the parent's avatar (`avatar` px wide) with a rounded elbow; the line runs
  /// on past every child but the last.
 diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
-index befed7c..727ea4a 100644
+index befed7c..5f45b41 100644
 --- a/src/ui/widgets.rs
 +++ b/src/ui/widgets.rs
-@@ -476,6 +476,43 @@ pub fn bottom_sheet(menu: impl Styled + IntoElement, cx: &App) -> AnyElement {
+@@ -476,6 +476,45 @@ pub fn bottom_sheet(menu: impl Styled + IntoElement, cx: &App) -> AnyElement {
      deferred(anchored().position(point(px(0.), px(0.))).child(sheet)).with_priority(4).into_any_element()
  }
  
@@ -547,6 +547,8 @@ index befed7c..727ea4a 100644
 +/// a pull down on the title and Back take them away.
 +pub fn comments_sheet(top: Pixels, count: &str, list: impl IntoElement, write: Option<AnyElement>, close: impl Fn(&mut App) + 'static, cx: &App) -> AnyElement {
 +    let (p, screen) = (pal(cx), cx.global::<crate::ui::app::UiState>().viewport);
++    // (a hair past the window's edge, and it would be moved up)
++    let top = top.floor();
 +    let (close, line) = (Rc::new(close), || div().h(px(1.)).flex_none().bg(p.border));
 +    let pull = close.clone();
 +    let title = div()
