@@ -31,5 +31,6 @@ export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari
 r=0
 timeout 200 dbus-run-session -- /w/tes/cheip-shell-test real_app --ignored --nocapture > /w/shots/cheip.log 2>&1 || r=$?
 cp $XDG_RUNTIME_DIR/cheip-app-linux.ytm-rs.log /w/shots/app.log || true
+head -c 400000 $HOME/.local/share/cheip-apps/linux.ytm-rs/mpv.log > /w/shots/mpv.log || true
 grep -v "frames so far" /w/shots/cheip.log | tail -n 25; echo "== log Stream Tube"; grep -v '^\[perf\]' /w/shots/app.log | head -n 30; echo "== angka"; grep "CPU\|gpu\|putar\|perf" /w/shots/angka.txt
 exit $r

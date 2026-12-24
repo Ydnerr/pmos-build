@@ -186,7 +186,7 @@ index 4d8e8f8..9881300 100644
  pub mod shorts_preload;
  mod captions;
 diff --git a/src/player/mpv.rs b/src/player/mpv.rs
-index 09229a3..32735ca 100644
+index 09229a3..3216f73 100644
 --- a/src/player/mpv.rs
 +++ b/src/player/mpv.rs
 @@ -1,7 +1,9 @@
@@ -252,7 +252,16 @@ index 09229a3..32735ca 100644
  struct RenderShared {
      wake: Mutex<bool>,
      cv: Condvar,
-@@ -565,14 +589,28 @@ impl Mpv {
+@@ -548,6 +572,8 @@ impl Mpv {
+                 let v = CString::new(*v)?;
+                 (f.set_option_string)(h, k.as_ptr(), v.as_ptr());
+             }
++            // the window reads a texture as soon as it has it
++            (f.set_option_string)(h, c"opengl-early-flush".as_ptr(), c"yes".as_ptr());
+             let rc = (f.initialize)(h);
+             if rc < 0 {
+                 return Err(anyhow!("mpv_initialize failed: {}", err_str(rc)));
+@@ -565,14 +591,28 @@ impl Mpv {
                  stop: AtomicBool::new(false),
                  force: AtomicBool::new(false),
              });
@@ -288,7 +297,7 @@ index 09229a3..32735ca 100644
              if rc < 0 {
                  (f.terminate_destroy)(h);
                  return Err(anyhow!("render context: {}", err_str(rc)));
-@@ -663,6 +701,9 @@ impl Mpv {
+@@ -663,6 +703,9 @@ impl Mpv {
              let rc_ptr = RenderCtx(rctx);
              let t2 = std::thread::Builder::new().name("mpv-render".into()).spawn(move || {
                  let rc_ptr = rc_ptr;
@@ -298,7 +307,7 @@ index 09229a3..32735ca 100644
                  let (_, f) = lib().unwrap();
                  let mut buf: Vec<Block> = Vec::new();
                  let mut last_size = (0u32, 0u32);
-@@ -699,7 +740,9 @@ impl Mpv {
+@@ -699,7 +742,9 @@ impl Mpv {
                      let w = ((tw.max(16) + 15) / 16) * 16;
                      let h = th.max(16);
                      let stride = w as usize * 4;
@@ -309,7 +318,7 @@ index 09229a3..32735ca 100644
                      let blocks = bytes.div_ceil(64);
                      if (w, h) != last_size {
                          // a new size reinterprets the old pixels at a different stride, which
-@@ -712,6 +755,7 @@ impl Mpv {
+@@ -712,6 +757,7 @@ impl Mpv {
                      let mut stride_v: usize = stride;
                      let mut no_block: c_int = 0;
                      let mut params = [
@@ -317,7 +326,7 @@ index 09229a3..32735ca 100644
                          mpv_render_param { kind: RP_SW_SIZE, data: size.as_mut_ptr() as *mut c_void },
                          mpv_render_param { kind: RP_SW_FORMAT, data: fmt.as_ptr() as *mut c_void },
                          mpv_render_param { kind: RP_SW_STRIDE, data: &mut stride_v as *mut usize as *mut c_void },
-@@ -757,7 +801,7 @@ impl Mpv {
+@@ -757,7 +803,7 @@ impl Mpv {
                      } else {
                          r.presented_frames.load(Ordering::Relaxed)
                      };
@@ -341,7 +350,7 @@ index 3730030..52fff11 100644
          if let Some(old) = self.frame.replace(img) {
              self.old.push(old);
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
-index b17295b..e309d39 100644
+index b17295b..c0e52ed 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
 @@ -6,7 +6,7 @@ use gpui::{
@@ -357,7 +366,7 @@ index b17295b..e309d39 100644
          size: Size<DevicePixels>,
          bytes: &[u8],
      ) -> Result<AtlasTile> {
-+        // Four bytes for more than one pixel: a texture's name, from `RenderImage::from_gl`
++        // One pixel for a bigger picture: the name of a texture, from `RenderImage::from_gl`
 +        if kind == AtlasTextureKind::Polychrome
 +            && size.width.0 * size.height.0 > 1
 +            && let Ok(name) = bytes.try_into()
@@ -463,7 +472,7 @@ index 2b03c01..4a77f6e 100644
          Self {
              instance,
 diff --git a/vendor/gpui-pre/src/assets.rs b/vendor/gpui-pre/src/assets.rs
-index cb8b47e..44e9ee2 100644
+index cb8b47e..fe4ca14 100644
 --- a/vendor/gpui-pre/src/assets.rs
 +++ b/vendor/gpui-pre/src/assets.rs
 @@ -3,12 +3,21 @@ use smallvec::SmallVec;
@@ -493,42 +502,35 @@ index cb8b47e..44e9ee2 100644
      /// The scale factor of this image on render.
      pub(crate) scale_factor: f32,
      data: SmallVec<[Frame; 1]>,
-+    /// The name of a texture in place of the data, its size, and what to drop with it
-+    gl: Option<([u8; 4], Size<DevicePixels>, Box<dyn Any + Send + Sync>)>,
++    /// Of [`Self::from_gl`]: its size, and what is dropped with it
++    gl: Option<(Size<DevicePixels>, Box<dyn Any + Send + Sync>)>,
  }
  
  impl PartialEq for RenderImage {
-@@ -65,11 +76,24 @@ impl RenderImage {
+@@ -65,6 +76,18 @@ impl RenderImage {
              id: ImageId(NEXT_ID.fetch_add(1, SeqCst)),
              scale_factor: 1.0,
              data: data.into(),
 +            gl: None,
-         }
-     }
- 
--    /// Convert this image into a byte slice.
-+    /// An image that is on the graphics card already, in an RGBA texture (see [`EGL`]).
-+    /// `owner` is dropped with the image.
-+    pub fn from_gl(texture: NonZeroU32, size: Size<DevicePixels>, owner: impl Any + Send + Sync) -> Self {
-+        Self {
-+            gl: Some((texture.get().to_ne_bytes(), size, Box::new(owner))),
-+            ..Self::new(SmallVec::new())
 +        }
 +    }
 +
-+    /// Convert this image into a byte slice. Of [`Self::from_gl`], it is the name of the texture.
-     pub fn as_bytes(&self, frame_index: usize) -> Option<&[u8]> {
-+        if let Some((texture, ..)) = &self.gl {
-+            return Some(texture);
-+        }
-         self.data
-             .get(frame_index)
-             .map(|frame| frame.buffer().as_raw().as_slice())
-@@ -77,6 +101,9 @@ impl RenderImage {
++    /// An image that is on the graphics card already, in an RGBA texture (see [`EGL`]).
++    /// `owner` is dropped with the image.
++    pub fn from_gl(texture: NonZeroU32, size: Size<DevicePixels>, owner: impl Any + Send + Sync) -> Self {
++        // the atlas gets the name of the texture as the only pixel
++        let name = image::Rgba(texture.get().to_ne_bytes());
++        Self {
++            gl: Some((size, Box::new(owner))),
++            ..Self::new(vec![Frame::new(image::RgbaImage::from_pixel(1, 1, name))])
+         }
+     }
+ 
+@@ -77,6 +100,9 @@ impl RenderImage {
  
      /// Get the size of this image, in pixels.
      pub fn size(&self, frame_index: usize) -> Size<DevicePixels> {
-+        if let Some((_, size, _)) = &self.gl {
++        if let Some((size, _)) = &self.gl {
 +            return *size;
 +        }
          self.data
