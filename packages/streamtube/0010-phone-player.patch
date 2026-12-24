@@ -7,8 +7,30 @@ player is the video with pause and close, always there. Menus come from the
 bottom of the screen. Under the video one line each for the title, what is
 known of it, and the channel with the buttons.
 
+diff --git a/src/player/controller.rs b/src/player/controller.rs
+index 75a60d2..b257260 100644
+--- a/src/player/controller.rs
++++ b/src/player/controller.rs
+@@ -940,7 +940,8 @@ impl Player {
+                         }
+                         self.cache_ranges = Some(ranges);
+                     }
+-                    ("speed", PropValue::Double(s)) => self.speed = s,
++                    // a press-and-hold isn't the user's own speed: the next file would start with it
++                    ("speed", PropValue::Double(s)) if self.boost.is_none() => self.speed = s,
+                     ("volume", PropValue::Double(v)) => self.volume = v,
+                     ("container-fps", PropValue::Double(f)) => self.fps = f,
+                     ("audio-device-list", PropValue::Str(_)) if self.video.is_some() => self.recover_audio(cx),
+@@ -1749,6 +1750,7 @@ impl Player {
+             return;
+         };
+         let was_paused = self.paused;
++        self.boost = None;
+         let mut opts = vec![format!("speed={}", self.speed)];
+         if self.recovering_picture {
+             opts.push("hwdec=no".into());
 diff --git a/src/player/view.rs b/src/player/view.rs
-index 2c9f147..9afb0c6 100644
+index 2c9f147..9fc7027 100644
 --- a/src/player/view.rs
 +++ b/src/player/view.rs
 @@ -661,6 +661,8 @@ impl Render for PlayerView {
@@ -54,7 +76,28 @@ index 2c9f147..9afb0c6 100644
              .on_mouse_up(
                  MouseButton::Left,
                  cx.listener(|this, _: &MouseUpEvent, _, cx| this.finish_drag(cx)),
-@@ -978,9 +1007,14 @@ impl Render for PlayerView {
+@@ -907,7 +936,8 @@ impl Render for PlayerView {
+                 .id("click-layer")
+                 .absolute()
+                 .inset_0()
+-                .when(settings.video_wheel_volume && !mini && !self.pip, |layer| {
++                // (a phone has buttons for the volume: a swipe over the video isn't about it)
++                .when(settings.video_wheel_volume && !phone && !mini && !self.pip, |layer| {
+                     layer.on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
+                         if crate::ui::music::scroll_volume_of(ev, &this.player, cx) {
+                             this.player.update(cx, |p, cx| p.show_keyboard_feedback(KeyboardFeedback::Volume(p.volume), cx));
+@@ -932,6 +962,10 @@ impl Render for PlayerView {
+                             this.pip_press = Some(ev.position);
+                             return;
+                         }
++                        // a finger's tap comes as a press and its release at once: there is no hold in it
++                        if crate::ui::widgets::phone(cx) {
++                            return;
++                        }
+                         let at = Instant::now();
+                         this.press = Some(at);
+                         this.press_boosted = false;
+@@ -978,9 +1012,14 @@ impl Render for PlayerView {
                          return_to_player(&this.player, window, cx);
                          return;
                      }
@@ -72,7 +115,7 @@ index 2c9f147..9afb0c6 100644
                          return;
                      }
                      let now = Instant::now();
-@@ -1102,6 +1136,9 @@ impl Render for PlayerView {
+@@ -1102,6 +1141,9 @@ impl Render for PlayerView {
              );
          }
  
@@ -82,7 +125,7 @@ index 2c9f147..9afb0c6 100644
          if mini {
              return root.child(self.render_mini_controls(show, paused, time, duration, radius, cx)).into_any_element();
          }
-@@ -1194,6 +1231,8 @@ impl Render for PlayerView {
+@@ -1194,6 +1236,8 @@ impl Render for PlayerView {
          if phone_short {
              let done = if duration > 0. { (time / duration) as f32 } else { 0. };
              root = root.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(white().opacity(0.3)).child(div().h_full().w(relative(done)).bg(p.accent)));
@@ -91,7 +134,7 @@ index 2c9f147..9afb0c6 100644
          } else if show {
              if !self.mini && !self.pip && store::settings_snapshot().show_player_title {
                  if let Some(v) = &self.player.read(cx).video {
-@@ -1886,6 +1925,135 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
+@@ -1886,6 +1930,135 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
  }
  
  impl PlayerView {
@@ -227,7 +270,7 @@ index 2c9f147..9afb0c6 100644
      fn render_mini_controls(&self, show: bool, paused: bool, time: f64, duration: f64, radius: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
          let frac = if duration > 0.0 { (time / duration) as f32 } else { 0.0 };
          let pp = self.player.clone();
-@@ -2774,7 +2942,8 @@ impl PlayerView {
+@@ -2774,7 +2947,8 @@ impl PlayerView {
              .with_animation("stats-in", Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()), |d, t| d.opacity(t))
      }
  
@@ -237,7 +280,7 @@ index 2c9f147..9afb0c6 100644
          let pl = self.player.read(cx);
          let row = |id: SharedString, icon_name: Option<&str>, label: String, value: Option<String>, active: bool| {
              div()
-@@ -2784,6 +2953,7 @@ impl PlayerView {
+@@ -2784,6 +2958,7 @@ impl PlayerView {
                  .gap_3()
                  .px_4()
                  .h_10()
@@ -245,7 +288,7 @@ index 2c9f147..9afb0c6 100644
                  .w_full()
                  .cursor_pointer()
                  .text_sm()
-@@ -2835,6 +3005,14 @@ impl PlayerView {
+@@ -2835,6 +3010,14 @@ impl PlayerView {
                      cx.notify();
                  }
              }));
@@ -260,7 +303,7 @@ index 2c9f147..9afb0c6 100644
          match menu {
              Menu::Main => {
                  let q = if pl.audio_only {
-@@ -2898,7 +3076,7 @@ impl PlayerView {
+@@ -2898,7 +3081,7 @@ impl PlayerView {
              }
              Menu::Quality => {
                  let cur = pl.quality;
@@ -269,7 +312,7 @@ index 2c9f147..9afb0c6 100644
                  let playing = pl.current_height();
                  let playing_fps = pl.current_fps();
                  panel = panel.child(header("Quality", Menu::Main, cx));
-@@ -3425,6 +3603,9 @@ impl PlayerView {
+@@ -3425,6 +3608,9 @@ impl PlayerView {
                  }
              }
          }
@@ -279,7 +322,7 @@ index 2c9f147..9afb0c6 100644
          div()
              .id("player-menu-wrap")
              .absolute()
-@@ -3432,6 +3613,7 @@ impl PlayerView {
+@@ -3432,6 +3618,7 @@ impl PlayerView {
              .bottom(px(64.))
              .on_scroll(|_, _, cx| cx.stop_propagation())
              .child(panel.relative().right_0().bottom_0())
