@@ -1,0 +1,14 @@
+[INFO] gpui_wgpu::wgpu_context: Found 1 GPU adapter(s):
+[INFO] gpui_wgpu::wgpu_context:   - llvmpipe (LLVM 23.1.8, 128 bits) (vendor=0x10005, device=0x0000, backend=Gl, type=Cpu)
+[INFO] gpui_wgpu::wgpu_context: Testing adapter: llvmpipe (LLVM 23.1.8, 128 bits) (Gl)...
+GPU: llvmpipe (LLVM 23.1.8, 128 bits) (Gl), instances through a texture: true
+[INFO] gpui_wgpu::wgpu_context: Selected GPU (passed configuration test): llvmpipe (LLVM 23.1.8, 128 bits) (Gl)
+[INFO] gpui_wgpu::wgpu_context: Selected GPU adapter: "llvmpipe (LLVM 23.1.8, 128 bits)" (Gl)
+[WARN] zbus::proxy: Failed to populate properties cache via GetAll: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. Property change streams will not produce values.
+[WARN] gpui::text_system: failed to load font Font { family: ".SystemUIFont", features: FontFeatures, fallbacks: None, weight: FontWeight(700.0), style: Normal }: requested font family contains no font matching the other parameters: no font found
+[WARN] gpui::text_system: failed to load font Font { family: ".SystemUIFont", features: FontFeatures, fallbacks: None, weight: FontWeight(500.0), style: Normal }: requested font family contains no font matching the other parameters: no font found
+[WARN] gpui::text_system: failed to load font Font { family: ".SystemUIFont", features: FontFeatures, fallbacks: None, weight: FontWeight(600.0), style: Normal }: requested font family contains no font matching the other parameters: no font found
+[WARN] zbus::proxy: Failed to populate properties cache via GetAll: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files. Property change streams will not produce values.
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 6.7/s 1.5 ms, the longest 9.5
+[gpu] 6.5 frames/s: buffer 0.0 + drawing 7.5 + show 8.8 ms, the longest 172.1, 12 draws, Mpx [0.13, 0.00, 1.02, 0.05, 0.00, 0.01]
+dbus-run-session: dbus-daemon terminated by signal 9
