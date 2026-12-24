@@ -1,0 +1,43 @@
+name: Shell untuk tes app
+
+# Program tes shell dari main Cheip + semua branch di tools/uji-pr.txt. streamtube-lihat.yml dan build-aeri.yml
+# memakainya untuk membuka app di dalam compositor Cheip yang asli (tools/aeri_in_cheip.rs), tanpa HP.
+# Tanpa API key. Push ke branch shell-tes = build baru.
+on:
+  push:
+    branches: [shell-tes]
+
+permissions:
+  contents: read
+
+jobs:
+  tes:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: ytta, sparse-checkout: tools}
+      - run: |
+          sh ytta/tools/gabung.sh; cd src
+          cp ../ytta/tools/aeri_in_cheip.rs shell/src/wl_aeri_test.rs
+          printf '\n#[cfg(test)]\n#[path = "wl_aeri_test.rs"]\nmod aeri_test;\n' >> shell/src/wl.rs
+          printf '\n#[cfg(test)]\npub(crate) fn start_app(app: &str, prog: &str, socket: &str) {\n    spawn_app(app, prog, &[], socket)\n}\n' >> shell/src/ctl_wl.rs
+      - run: |
+          mkdir -p tes
+          docker run --rm -v "$PWD:/w" -w /w/src/shell alpine:edge sh -euc '
+            apk upgrade -q
+            apk add -q build-base cargo clang pkgconf python3 gstreamer-dev gst-plugins-base-dev fontconfig-dev libxkbcommon-dev eudev-dev libinput-dev mesa-dev libdrm-dev
+            CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo test --no-default-features --features screens --lib --no-run --message-format=json > /tmp/build.json
+            python3 -c "
+          import json
+          for l in open(\"/tmp/build.json\"):
+              m = json.loads(l)
+              if m.get(\"reason\") == \"compiler-artifact\" and m[\"profile\"][\"test\"] and m.get(\"executable\"):
+                  print(m[\"executable\"])
+          " | tail -n 1 > /tmp/bin
+            cp "$(cat /tmp/bin)" /w/tes/cheip-shell-test
+            /w/tes/cheip-shell-test wl:: --nocapture 2>&1 | tail -n 5
+          '
+          sudo chown -R "$USER" tes; ls -l tes
+      - uses: actions/upload-artifact@v4
+        with: {name: cheip-shell-test, path: tes, retention-days: 60}
