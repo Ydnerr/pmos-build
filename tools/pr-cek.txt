@@ -1,1 +1,1 @@
-picture-in-picture pip
+full-screen-apps
