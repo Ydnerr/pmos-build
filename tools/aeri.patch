@@ -91,14 +91,14 @@ diff --git a/shell/src/ctl_mpris.rs b/shell/src/ctl_mpris.rs
 index 0173039..825988b 100644
 --- a/shell/src/ctl_mpris.rs
 +++ b/shell/src/ctl_mpris.rs
-@@ -197,6 +197,7 @@ fn order(ui: &AppWindow, what: impl Fn(&Player) -> Order) -> bool {
-     }
-     heard(ui, News::Player(soon));
-     tell(p, order);
+@@ -203,6 +203,7 @@ fn order(ui: &AppWindow, what: impl Fn(&Player) -> Order) -> bool {
+ fn tell(p: Player, order: Order) {
+     static LAST: AtomicU32 = AtomicU32::new(0);
+     let n = LAST.fetch_add(1, Ordering::Relaxed) + 1;
 +    crate::ctl_wl::hurry();
-     true
- }
- 
+     crate::bg(move || {
+         let Some(bus) = mpris::session_bus() else { return };
+         if let Err(e) = mpris::tell(&bus, &p, order) {
 diff --git a/shell/src/ctl_store.rs b/shell/src/ctl_store.rs
 index a60e51d..2881193 100644
 --- a/shell/src/ctl_store.rs
