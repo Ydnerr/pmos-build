@@ -1,0 +1,45 @@
+name: Stream Tube - build dan foto di layar HP
+
+# Percobaan port (branch streamtube-coba): apakah jalan di GPU setua Adreno 308, dan seperti apa di layar HP.
+# Binary-nya di artifact streamtube, fotonya di artifact foto-streamtube
+on:
+  push:
+    branches: [streamtube-coba]
+
+concurrency:
+  group: streamtube-lihat
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lihat:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            cargo-home
+            st-target
+          key: streamtube-${{ github.run_id }}
+          restore-keys: streamtube-
+      - run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/streamtube-lihat.sh
+      - if: always()
+        run: sudo chown -R "$USER" .
+      # juga kalau gagal: yang lama itu membangun library-nya
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            cargo-home
+            st-target
+          key: streamtube-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: streamtube, path: hasil, if-no-files-found: ignore}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: foto-streamtube, path: shots, if-no-files-found: ignore}
