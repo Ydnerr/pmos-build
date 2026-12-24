@@ -1,0 +1,105 @@
+Only to find out who redraws and where a finger goes
+
+diff --git a/vendor/gpui-pre/src/app.rs b/vendor/gpui-pre/src/app.rs
+index b4b0686..74ded4c 100644
+--- a/vendor/gpui-pre/src/app.rs
++++ b/vendor/gpui-pre/src/app.rs
+@@ -3168,7 +3168,9 @@ impl App {
+     }
+ 
+     /// Tell GPUI that an entity has changed and observers of it should be notified.
++    #[track_caller]
+     pub fn notify(&mut self, entity_id: EntityId) {
++        crate::window::said("notify", std::panic::Location::caller());
+         let window_invalidators = mem::take(
+             self.window_invalidators_by_entity
+                 .entry(entity_id)
+diff --git a/vendor/gpui-pre/src/app/context.rs b/vendor/gpui-pre/src/app/context.rs
+index aba7361..64cab2a 100644
+--- a/vendor/gpui-pre/src/app/context.rs
++++ b/vendor/gpui-pre/src/app/context.rs
+@@ -213,6 +213,7 @@ impl<'a, T: 'static> Context<'a, T> {
+     }
+ 
+     /// Tell GPUI that this entity has changed and observers of it should be notified.
++    #[track_caller]
+     pub fn notify(&mut self) {
+         self.app.notify(self.entity_state.entity_id);
+     }
+diff --git a/vendor/gpui-pre/src/elements/div.rs b/vendor/gpui-pre/src/elements/div.rs
+index 59554cc..1463cdf 100644
+--- a/vendor/gpui-pre/src/elements/div.rs
++++ b/vendor/gpui-pre/src/elements/div.rs
+@@ -2536,6 +2536,9 @@ impl Interactivity {
+             if scroll_to_bottom {
+                 scroll_offset.y = -scroll_max.y;
+             } else {
++                if scroll_offset.y < -scroll_max.y || scroll_offset.y > px(0.) {
++                    eprintln!("[geser] clamp {:?} to {:?}", scroll_offset.y, scroll_max.y);
++                }
+                 scroll_offset.y = scroll_offset.y.clamp(-scroll_max.y, px(0.));
+             }
+ 
+@@ -3439,6 +3442,7 @@ impl Interactivity {
+                     }
+                     scroll_offset.y += delta_y;
+                     scroll_offset.x += delta_x;
++                    eprintln!("[geser] {:?} {:?} -> {:?}", event.touch_phase, old_scroll_offset.y, scroll_offset.y);
+                     if *scroll_offset != old_scroll_offset {
+                         cx.notify(current_view);
+                     }
+diff --git a/vendor/gpui-pre/src/gestures.rs b/vendor/gpui-pre/src/gestures.rs
+index 30d401e..c50b1fd 100644
+--- a/vendor/gpui-pre/src/gestures.rs
++++ b/vendor/gpui-pre/src/gestures.rs
+@@ -645,6 +645,7 @@ impl TouchGestureRecognizer {
+         now: Instant,
+     ) -> SmallVec<[RecognizedTouchGesture; 2]> {
+         let mut recognized = SmallVec::new();
++        eprintln!("[jari] {:?} {:?}, {:?} ago", event.phase, event.position.y, Instant::now().saturating_duration_since(now));
+         match event.phase {
+             TouchPhase::Started => {
+                 let caught_fling = if let Some(momentum) = self.momentum.take() {
+diff --git a/vendor/gpui-pre/src/window.rs b/vendor/gpui-pre/src/window.rs
+index abc92de..cc7a808 100644
+--- a/vendor/gpui-pre/src/window.rs
++++ b/vendor/gpui-pre/src/window.rs
+@@ -2588,8 +2588,10 @@ impl Window {
+     }
+ 
+     /// Mark the window as dirty, scheduling it to be redrawn on the next frame.
++    #[track_caller]
+     pub fn refresh(&mut self) {
+         if self.invalidator.not_drawing() {
++            said("refresh", std::panic::Location::caller());
+             self.refreshing = true;
+             self.invalidator.set_dirty(true);
+         }
+@@ -2939,7 +2941,9 @@ impl Window {
+     /// which automatically respects [`App::reduce_motion`]. When using this
+     /// method directly for decorative motion, check [`App::reduce_motion`]
+     /// and skip the frame request when it is set.
++    #[track_caller]
+     pub fn request_animation_frame(&self) {
++        said("frame", std::panic::Location::caller());
+         let entity = self.current_view();
+         self.on_next_frame(move |_, cx| cx.notify(entity));
+     }
+@@ -10679,3 +10683,17 @@ mod inspector_tests {
+         .expect("closed inspector has no bookkeeping and no style overrides");
+     }
+ }
++
++/// Who asks for a frame, every two seconds
++pub(crate) fn said(what: &str, at: &std::panic::Location) {
++    static SEEN: std::sync::Mutex<Option<(std::time::Instant, std::collections::BTreeMap<String, u32>)>> = std::sync::Mutex::new(None);
++    let mut seen = SEEN.lock().unwrap();
++    let (since, all) = seen.get_or_insert_with(|| (std::time::Instant::now(), Default::default()));
++    *all.entry(format!("{what} {}:{}", at.file().rsplit("/registry/src/").next().unwrap(), at.line())).or_default() += 1;
++    if since.elapsed().as_secs() >= 2 {
++        let mut most: Vec<_> = all.iter().collect();
++        most.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
++        eprintln!("[ulang] {}", most.iter().take(8).map(|(w, n)| format!("{w} x{n}")).collect::<Vec<_>>().join(", "));
++        *seen = None;
++    }
++}
