@@ -30,7 +30,7 @@ index 75a60d2..b257260 100644
          if self.recovering_picture {
              opts.push("hwdec=no".into());
 diff --git a/src/player/view.rs b/src/player/view.rs
-index 2c9f147..9fc7027 100644
+index 2c9f147..2400719 100644
 --- a/src/player/view.rs
 +++ b/src/player/view.rs
 @@ -661,6 +661,8 @@ impl Render for PlayerView {
@@ -303,15 +303,6 @@ index 2c9f147..9fc7027 100644
          match menu {
              Menu::Main => {
                  let q = if pl.audio_only {
-@@ -2898,7 +3081,7 @@ impl PlayerView {
-             }
-             Menu::Quality => {
-                 let cur = pl.quality;
--                let quals: Vec<(u32, f64)> = pl.available_qualities().into_iter().map(|q| (q, pl.quality_fps(q))).collect();
-+                let quals: Vec<(u32, f64)> = pl.available_qualities().into_iter().filter(|q| !phone || *q <= 720).map(|q| (q, pl.quality_fps(q))).collect();
-                 let playing = pl.current_height();
-                 let playing_fps = pl.current_fps();
-                 panel = panel.child(header("Quality", Menu::Main, cx));
 @@ -3425,6 +3608,9 @@ impl PlayerView {
                  }
              }
