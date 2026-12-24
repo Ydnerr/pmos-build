@@ -35,21 +35,22 @@ index 36dae20..9241c7d 100644
  unicode-linebreak = "0.1"
  unicode-segmentation = "1"
 diff --git a/src/player/controller.rs b/src/player/controller.rs
-index b257260..65e50e2 100644
+index b257260..c90af77 100644
 --- a/src/player/controller.rs
 +++ b/src/player/controller.rs
-@@ -668,6 +668,10 @@ impl Player {
+@@ -668,6 +668,11 @@ impl Player {
              ("sub-auto", "no"),
              ("sub-use-margins", "no"),
              ("osd-level", "0"),
 +            // OpenGL render path: one light pass for each picture, as on a phone
 +            ("gpu-dumb-mode", "yes"),
++            ("dither-depth", "no"),
 +            ("gpu-hwdec-interop", "no"),
 +            ("vd-lavc-dr", "no"),
              // software render path: convert colors only, never scale on the CPU
              ("zimg-fast", "yes"),
              ("zimg-scaler", "bilinear"),
-@@ -818,8 +822,7 @@ impl Player {
+@@ -818,8 +823,7 @@ impl Player {
                          if self.ambient_tick % 10 == 0 && store::settings_snapshot().aspect_mode == "auto" {
                              self.auto_crop.feed(super::aspect::detect_bars(&f.data, f.width, f.height));
                          }
@@ -349,6 +350,22 @@ index 3730030..52fff11 100644
          let first = self.frame.is_none();
          if let Some(old) = self.frame.replace(img) {
              self.old.push(old);
+diff --git a/src/player/view.rs b/src/player/view.rs
+index feb1231..d6d8c2d 100644
+--- a/src/player/view.rs
++++ b/src/player/view.rs
+@@ -693,7 +693,10 @@ impl Render for PlayerView {
+                                 // look better, so don't pay the extra CPU/GPU cost there.
+                                 let full = full_resolution && !mini && !pip;
+                                 let k = render_scale(vw, vh, aw, ah, crops, captions, full);
+-                                m.set_render_size((vw * k) as u32, (vh * k) as u32);
++                                // a phone's window keeps its size: just the pixels that it shows
++                                let exact = phone && !captions && matches!(aspect, aspect::Mode::Original);
++                                let k = if exact { k.min((aw / vw).min(ah / vh)) } else { k };
++                                m.set_render_size((vw * k).round() as u32, (vh * k).round() as u32);
+                             } else {
+                                 let aw = f32::from(bounds.size.width) * scale;
+                                 let ah = f32::from(bounds.size.height) * scale;
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
 index b17295b..c0e52ed 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
