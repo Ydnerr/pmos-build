@@ -26,7 +26,7 @@ for d in "$CARGO_HOME"/registry/src/*/rquickjs-sys-*/src/bindings; do
 done
 cargo build --release --locked 2>&1 | grep -v '^ *Compiling\|^ *Download'
 cd /w; rm -rf hasil; mkdir hasil
-cp st-target/release/streamtube hasil/ && strip hasil/streamtube && ls -l hasil
+cp st-target/release/streamtube hasil/ && strip hasil/streamtube && cp tools/streamtube-tes.sh hasil/ && ls -l hasil
 exit
 fi
 

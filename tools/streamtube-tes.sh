@@ -1,0 +1,29 @@
+#!/bin/sh
+# Stream Tube di tempat Aeri, cuma buat tes: shell cuma punya ikon untuk app yang dia kenal, dan cuma program di
+# folder Aeri yang dikasih GPU. Dijalankan di rolex: "pasang", "angka" selagi videonya jalan, "balik" ke Aeri
+set -eu
+case "$1" in
+pasang)
+	sudo apk add mpv-libs libxkbcommon-x11
+	sudo install -m 755 streamtube /usr/lib/ytm-rs/streamtube
+	[ -e /usr/lib/ytm-rs/ytm-rs.sh ] || sudo cp /usr/bin/ytm-rs /usr/lib/ytm-rs/ytm-rs.sh
+	printf '#!/bin/sh\nSTREAMTUBE_PERF=1 exec /usr/lib/ytm-rs/streamtube\n' | sudo tee /usr/bin/ytm-rs > /dev/null
+	pkill -x ytm-rs || true
+	echo "BERES. Buka ikon Aeri: isinya sekarang Stream Tube" ;;
+angka)
+	p=$(pgrep -x streamtube) || { echo "Stream Tube lagi nggak jalan"; p=; }
+	if [ "$p" ]; then
+		t() { awk '{print $14 + $15}' "/proc/$p/stat"; }
+		a=$(t); sleep 10
+		echo "CPU $((($(t) - a) / 10))% dari 400%, RAM $(awk '/VmRSS/{print int($2 / 1024)}' "/proc/$p/status") MB, sisa $(awk '/MemAvailable/{print int($2 / 1024)}' /proc/meminfo) MB"
+	fi
+	L="/run/user/$(id -u)/cheip-app-linux.ytm-rs.log"
+	grep -v '^\[perf\]' "$L" | cut -c1-220 | tail -n 40
+	grep '^\[perf\] mpv [1-9]' "$L" | tail -n 8 ;;
+balik)
+	pkill -x streamtube || true
+	sudo mv /usr/lib/ytm-rs/ytm-rs.sh /usr/bin/ytm-rs
+	sudo rm /usr/lib/ytm-rs/streamtube
+	sudo apk del mpv-libs libxkbcommon-x11
+	echo "BERES. Ikonnya Aeri lagi" ;;
+esac
