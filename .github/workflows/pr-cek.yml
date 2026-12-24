@@ -38,6 +38,10 @@ jobs:
         with:
           repository: Ydnerr/cheip-os
           ref: ${{ matrix.cabang }}
+      # adegan yang cuma buat fotonya, nggak ikut di PR
+      - uses: actions/checkout@v4
+        with: {path: ytta, sparse-checkout: tools}
+      - run: P=ytta/tools/foto-${{ matrix.cabang }}.patch; [ ! -f $P ] || git apply $P
       - run: |
           for i in 1 2 3; do
             sudo timeout 120 apt-get update -qq && sudo timeout 240 apt-get install -y -qq libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg mupdf-tools libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev faketime > /dev/null && break
@@ -71,7 +75,7 @@ jobs:
           foto sesudah
           git fetch -q --deepen=300 origin
           git fetch -q --depth=300 https://github.com/cheipstudio-cmyk/cheip-os main
-          git checkout -q "$(git merge-base HEAD FETCH_HEAD)"
+          git checkout -qf "$(git merge-base HEAD FETCH_HEAD)"
           foto sebelum
           cd ..
           (cd sesudah && find . -name '*.png' | sort) | while read -r f; do

@@ -1,0 +1,40 @@
+diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
+index fc2e4ca..fe3718f 100644
+--- a/shell/src/bin/screens.rs
++++ b/shell/src/bin/screens.rs
+@@ -500,6 +500,35 @@ fn main() {
+         ui.global::<cheip_shell::Nova>().set_call_on(false);
+         return;
+     }
++    // CHEIP_ONLY=full: a video in an app, then over the whole screen
++    if std::env::var("CHEIP_ONLY").map(|v| v == "full").unwrap_or(false) {
++        ctx.advance(1500);
++        shell.invoke_unlock();
++        ctx.advance(800);
++        open("settings");
++        ctx.advance(900);
++        let video = |w: i32, h: i32| {
++            let mut px = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w as u32, h as u32);
++            for (i, p) in px.make_mut_slice().iter_mut().enumerate() {
++                let (x, y) = (i as i32 % w * 416 / w, (i as i32 / w - (h - w * 9 / 16) / 2) * 416 / w);
++                let sun = (x - 280).pow(2) + (y - 90).pow(2) < 1600;
++                *p = if !(0..234).contains(&y) { [0, 0, 0, 255] } else if y > 170 - x / 8 { [30, 58, 52, 255] } else if sun { [255, 214, 140, 255] } else { [(230 - y / 2) as u8, 120, (90 + y / 2) as u8, 255] }.into();
++            }
++            slint::Image::from_rgba8(px)
++        };
++        let (w, h) = (w_px() as i32, h_px() as i32);
++        shell.set_app_id("linux.player".into());
++        shell.set_wl_app(true);
++        shell.set_wl_has_frame(true);
++        shell.set_wl_frame(video(w, h - 56));
++        ctx.advance(400);
++        ctx.shot("app");
++        shell.set_wl_full(true);
++        shell.set_wl_frame(video(w, h));
++        ctx.advance(400);
++        ctx.shot("full");
++        return;
++    }
+     // CHEIP_ONLY=code: the editor on a small project, the files, the
+     // problems, the assistant and the terminal
+     if std::env::var("CHEIP_ONLY").map(|v| v == "code").unwrap_or(false) {
