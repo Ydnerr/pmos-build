@@ -30,9 +30,27 @@ index 75a60d2..b257260 100644
          if self.recovering_picture {
              opts.push("hwdec=no".into());
 diff --git a/src/player/view.rs b/src/player/view.rs
-index 2c9f147..2400719 100644
+index 2c9f147..a16ec26 100644
 --- a/src/player/view.rs
 +++ b/src/player/view.rs
+@@ -614,7 +614,7 @@ impl Render for PlayerView {
+         // a mini player that went away from under the pointer never hears it leave,
+         // so ask where the pointer is too
+         let pointed = self.hovering && self.root_bounds.get().contains(&window.mouse_position());
+-        let show = self.controls_visible(paused) || mini && pointed;
++        let show = (self.controls_visible(paused) || mini && pointed) && !(crate::ui::widgets::phone(cx) && crate::ui::widgets::tiny(window));
+         // like youtube.com, captions move up over the controls while they show
+         // and back down when they hide
+         let caption_margin = {
+@@ -643,7 +643,7 @@ impl Render for PlayerView {
+         let aspect = if full_height { aspect.without_zoom() } else { aspect };
+         // on a phone a Short fills the page, and has a line for a control bar
+         let phone = crate::ui::widgets::phone(cx);
+-        let phone_short = phone && ui.shorts && !mini && !self.pip;
++        let phone_short = phone && ui.shorts && !mini && !self.pip && !crate::ui::widgets::tiny(window);
+         let aspect = if phone_short && vsize.1 as f32 > vsize.0 as f32 * 1.4 { aspect::Mode::Fill } else { aspect };
+         let auto_trim = pl.auto_crop.trim;
+         let short_cover = video.as_ref().filter(|_| ui.shorts && !mini && !self.pip && !audio_only && (pl.loading || frame.is_none()) && error.is_none());
 @@ -661,6 +661,8 @@ impl Render for PlayerView {
          let radius = if mini { (mini_player_radius().to_pixels(window.rem_size()) - px(1.)).max(px(0.)) } else { px(12.) };
          let corners = if round_all {
@@ -134,7 +152,7 @@ index 2c9f147..2400719 100644
          } else if show {
              if !self.mini && !self.pip && store::settings_snapshot().show_player_title {
                  if let Some(v) = &self.player.read(cx).video {
-@@ -1886,6 +1930,135 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
+@@ -1886,6 +1930,140 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
  }
  
  impl PlayerView {
@@ -250,14 +268,19 @@ index 2c9f147..2400719 100644
 +                    .absolute()
 +                    .left_0()
 +                    .right_0()
-+                    .bottom_1()
++                    .bottom_2()
 +                    .flex()
 +                    .items_center()
 +                    .justify_between()
-+                    .pl_3()
++                    .pl_2()
 +                    .text_sm()
++                    .font_weight(FontWeight::MEDIUM)
 +                    .text_color(white())
-+                    .child(if live { translate("LIVE").to_string() } else { format!("{} / {}", format_duration(time as u64), format_duration(duration as u64)) })
++                    .child(div().px_2p5().py_1().rounded_full().bg(black().opacity(0.6)).child(if live {
++                        translate("LIVE").to_string()
++                    } else {
++                        format!("{} / {}", format_duration(time as u64), format_duration(duration as u64))
++                    }))
 +                    .child(button("p-full", if ui.fullscreen { "minimize" } else { "maximize" }, 22.).on_click(|_, window, cx| {
 +                        cx.stop_propagation();
 +                        crate::ui::app::toggle_fullscreen(window, cx);
@@ -270,7 +293,7 @@ index 2c9f147..2400719 100644
      fn render_mini_controls(&self, show: bool, paused: bool, time: f64, duration: f64, radius: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
          let frac = if duration > 0.0 { (time / duration) as f32 } else { 0.0 };
          let pp = self.player.clone();
-@@ -2774,7 +2947,8 @@ impl PlayerView {
+@@ -2774,7 +2952,8 @@ impl PlayerView {
              .with_animation("stats-in", Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()), |d, t| d.opacity(t))
      }
  
@@ -280,7 +303,7 @@ index 2c9f147..2400719 100644
          let pl = self.player.read(cx);
          let row = |id: SharedString, icon_name: Option<&str>, label: String, value: Option<String>, active: bool| {
              div()
-@@ -2784,6 +2958,7 @@ impl PlayerView {
+@@ -2784,6 +2963,7 @@ impl PlayerView {
                  .gap_3()
                  .px_4()
                  .h_10()
@@ -288,7 +311,7 @@ index 2c9f147..2400719 100644
                  .w_full()
                  .cursor_pointer()
                  .text_sm()
-@@ -2835,6 +3010,14 @@ impl PlayerView {
+@@ -2835,6 +3015,14 @@ impl PlayerView {
                      cx.notify();
                  }
              }));
@@ -303,7 +326,7 @@ index 2c9f147..2400719 100644
          match menu {
              Menu::Main => {
                  let q = if pl.audio_only {
-@@ -3425,6 +3608,9 @@ impl PlayerView {
+@@ -3425,6 +3613,9 @@ impl PlayerView {
                  }
              }
          }
@@ -313,7 +336,7 @@ index 2c9f147..2400719 100644
          div()
              .id("player-menu-wrap")
              .absolute()
-@@ -3432,6 +3618,7 @@ impl PlayerView {
+@@ -3432,6 +3623,7 @@ impl PlayerView {
              .bottom(px(64.))
              .on_scroll(|_, _, cx| cx.stop_propagation())
              .child(panel.relative().right_0().bottom_0())
@@ -322,10 +345,29 @@ index 2c9f147..2400719 100644
  }
  
 diff --git a/src/ui/app.rs b/src/ui/app.rs
-index 677303c..f071924 100644
+index 677303c..b755d0e 100644
 --- a/src/ui/app.rs
 +++ b/src/ui/app.rs
-@@ -4361,8 +4361,7 @@ impl AppView {
+@@ -1,6 +1,6 @@
+ //! Application shell: routing, top bar, sidebar, overlays, keyboard shortcuts.
+ use super::pages::*;
+-use super::widgets::{gutter, phone};
++use super::widgets::{gutter, phone, tiny};
+ use crate::i18n::{t, tf};
+ use super::*;
+ use crate::api::innertube;
+@@ -1407,6 +1407,10 @@ impl Render for Shell {
+             window.set_rem_size(rem);
+         }
+         let a = self.app.read(cx);
++        // the phone shows the app in a small window over another (picture in picture)
++        if tiny(window) && AppView::mini_video(player(cx).read(cx)).is_some() {
++            return div().size_full().bg(black()).child(a.main_view.clone());
++        }
+         let music = super::music::state(cx);
+         // music mode's "Now playing" shows the cover art unless the video is asked
+         // for (fullscreen always shows the video)
+@@ -4361,8 +4365,7 @@ impl AppView {
                  cx.notify();
              })
          };
@@ -335,7 +377,7 @@ index 677303c..f071924 100644
                  .absolute()
                  .right(px(right))
                  .bottom(px(bottom))
-@@ -4377,7 +4376,13 @@ impl AppView {
+@@ -4377,7 +4380,13 @@ impl AppView {
                  // (a click on the video opened the video beneath it instead)
                  .occlude()
                  // the video itself is drawn over this slot by `Shell`
@@ -350,7 +392,7 @@ index 677303c..f071924 100644
                  .child(
                      div()
                          .id("mini-info")
-@@ -5511,6 +5516,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5511,6 +5520,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
          return None;
      }
      let p = pal(cx);
@@ -358,7 +400,7 @@ index 677303c..f071924 100644
      let max_h = (window.viewport_size().height - px(16.)).max(px(80.));
      let (pos, content) = cx.global::<OpenMenu>().0.clone()?;
      if let MenuContent::Player(items) = content {
-@@ -5534,6 +5540,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5534,6 +5544,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                          .gap_4()
                          .px_4()
                          .h_9()
@@ -366,7 +408,7 @@ index 677303c..f071924 100644
                          .cursor_pointer()
                          .text_sm()
                          .text_color(p.text)
-@@ -5552,10 +5559,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5552,10 +5563,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
              }))
              .into_any_element(),
      };
@@ -378,7 +420,7 @@ index 677303c..f071924 100644
                      .id("ctx-menu")
                      .occlude()
                      .min_w(px(240.))
-@@ -5571,12 +5575,11 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+@@ -5571,12 +5579,11 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                          cx.set_global(OpenMenu(None));
                          cx.refresh_windows();
                      })
@@ -461,10 +503,21 @@ index e706649..be304d1 100644
          div()
              .flex()
 diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
-index f4ed582..7be3faa 100644
+index f4ed582..befed7c 100644
 --- a/src/ui/widgets.rs
 +++ b/src/ui/widgets.rs
-@@ -464,6 +464,13 @@ pub fn phone(cx: &App) -> bool {
+@@ -458,12 +458,24 @@ pub fn content_width(cx: &App) -> Pixels {
+     if w <= px(100.) { px(1000.) } else { w }
+ }
+ 
++/// Too small for anything but the picture of a video
++pub fn tiny(window: &Window) -> bool {
++    window.viewport_size().height < px(200.)
++}
++
+ /// The screen of a phone, upright or on its side
+ pub fn phone(cx: &App) -> bool {
+     let v = cx.global::<crate::ui::app::UiState>().viewport;
      v.width.min(v.height) < px(480.)
  }
  

@@ -2,7 +2,7 @@ Only for the test on the phone: what the graphics code says, and how many
 frames it draws, go to the log
 
 diff --git a/src/player/controller.rs b/src/player/controller.rs
-index b257260..51c342c 100644
+index b257260..9344554 100644
 --- a/src/player/controller.rs
 +++ b/src/player/controller.rs
 @@ -720,6 +720,14 @@ impl Player {
@@ -13,7 +13,7 @@ index b257260..51c342c 100644
 +                    let m = Arc::downgrade(&m);
 +                    std::thread::spawn(move || while let Some(m) = m.upgrade() {
 +                        std::thread::sleep(Duration::from_secs(2));
-+                        let keys = "speed time-pos avsync current-ao volume paused-for-cache demuxer-cache-duration cache-speed decoder-frame-drop-count frame-drop-count height container-fps";
++                        let keys = "speed time-pos avsync current-ao volume paused-for-cache demuxer-cache-duration cache-speed decoder-frame-drop-count frame-drop-count height container-fps hwdec-current";
 +                        eprintln!("[putar] {}", keys.split(' ').map(|k| format!("{k}={}", m.get_string(k).unwrap_or_default())).collect::<Vec<_>>().join(" "));
 +                    });
 +                }
