@@ -14,8 +14,10 @@ if [ "$(id -u)" = 0 ]; then
 	echo '{"codec_pref": "h264"}' > $D/linux.ytm-rs/.local/share/StreamTube/settings.json
 	sh streamtube-tes.sh pasang; tail -n 1 /usr/bin/ytm-rs /usr/bin/streamtube; cat $D/linux.streamtube/.local/share/StreamTube/settings.json; ls /usr/lib/ytm-rs /usr/lib/streamtube
 	sh streamtube-tes.sh copot; A=ytm-rs sh streamtube-tes.sh pasang; cd /
+	# YouTube menolak mesin GitHub, jadi semua video diganti film tes ini: kelihatan kalau warnanya salah atau kebalik
+	apk add -q ffmpeg; ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=30:d=60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p /usr/lib/ytm-rs/film.mp4
 	# satu Short yang pasti ada komentarnya
-	sed -i 's/STREAMTUBE_PERF=1/& STREAMTUBE_SHORT=jNQXAC9IVRw/' /usr/bin/ytm-rs
+	sed -i 's|STREAMTUBE_PERF=1|& STREAMTUBE_FILM=/usr/lib/ytm-rs/film.mp4 STREAMTUBE_SHORT=jNQXAC9IVRw|' /usr/bin/ytm-rs
 	echo "nyala sejak: $(cut -d. -f1 /proc/uptime) detik"; adduser -D -u 10000 cheip
 	install -d -m 700 -o cheip -g cheip /run/user /run/user/10000
 	chown cheip /w/shots
@@ -29,5 +31,5 @@ export CHEIP_STEPS='15 opened 1;15 shot 01-beranda;16 tap 330 28;19 shot 02-cari
 r=0
 timeout 200 dbus-run-session -- /w/tes/cheip-shell-test real_app --ignored --nocapture > /w/shots/cheip.log 2>&1 || r=$?
 cp $XDG_RUNTIME_DIR/cheip-app-linux.ytm-rs.log /w/shots/app.log || true
-grep -v "frames so far" /w/shots/cheip.log | tail -n 25; echo "== log Stream Tube"; grep -v '^\[perf\]' /w/shots/app.log | head -n 30; echo "== angka"; grep "CPU\|gpu" /w/shots/angka.txt
+grep -v "frames so far" /w/shots/cheip.log | tail -n 25; echo "== log Stream Tube"; grep -v '^\[perf\]' /w/shots/app.log | head -n 30; echo "== angka"; grep "CPU\|gpu\|putar\|perf" /w/shots/angka.txt
 exit $r

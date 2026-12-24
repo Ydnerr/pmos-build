@@ -2,10 +2,10 @@ Only for the test on the phone: what the graphics code says, and how many
 frames it draws, go to the log
 
 diff --git a/src/player/controller.rs b/src/player/controller.rs
-index b257260..9344554 100644
+index 65e50e2..ca173ea 100644
 --- a/src/player/controller.rs
 +++ b/src/player/controller.rs
-@@ -720,6 +720,14 @@ impl Player {
+@@ -724,6 +724,14 @@ impl Player {
          match created {
              Ok(m) => {
                  self.mpv = Some(m.clone());
@@ -14,12 +14,43 @@ index b257260..9344554 100644
 +                    std::thread::spawn(move || while let Some(m) = m.upgrade() {
 +                        std::thread::sleep(Duration::from_secs(2));
 +                        let keys = "speed time-pos avsync current-ao volume paused-for-cache demuxer-cache-duration cache-speed decoder-frame-drop-count frame-drop-count height container-fps hwdec-current";
-+                        eprintln!("[putar] {}", keys.split(' ').map(|k| format!("{k}={}", m.get_string(k).unwrap_or_default())).collect::<Vec<_>>().join(" "));
++                        eprintln!("[putar] opengl={} {}", super::mpv::OPENGL.load(std::sync::atomic::Ordering::Relaxed), keys.split(' ').map(|k| format!("{k}={}", m.get_string(k).unwrap_or_default())).collect::<Vec<_>>().join(" "));
 +                    });
 +                }
                  self.engine_generation += 1;
                  self.apply_ab_loop();
                  let generation = self.engine_generation;
+@@ -1567,6 +1575,10 @@ impl Player {
+                         p.load_current(resume, true, cx);
+                     }
+                     Err(e) => {
++                        if let (Ok(film), Some(m)) = (std::env::var("STREAMTUBE_FILM"), &p.mpv) {
++                            let _ = m.command(&["loadfile", &film]);
++                            return;
++                        }
+                         let e = e.to_string();
+                         p.loading = false;
+                         if streams::is_unavailable(&e) {
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 32735ca..137e8c5 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -135,6 +135,7 @@ const RP_SW_FORMAT: c_int = 18;
+ const RP_SW_STRIDE: c_int = 19;
+ const RP_SW_POINTER: c_int = 20;
+ const RENDER_UPDATE_FRAME: u64 = 1;
++pub static OPENGL: AtomicBool = AtomicBool::new(false);
+ 
+ #[repr(C)]
+ struct mpv_opengl_init_params {
+@@ -608,6 +609,7 @@ impl Mpv {
+                     break rc;
+                 }
+             };
++            OPENGL.store(gl.is_some(), Ordering::Relaxed);
+             if let Some(gl) = &gl {
+                 gl.make_current(false);
+             }
 diff --git a/src/ui/pages/shorts.rs b/src/ui/pages/shorts.rs
 index 67a1857..69454e3 100644
 --- a/src/ui/pages/shorts.rs
@@ -33,10 +64,10 @@ index 67a1857..69454e3 100644
          let initial_id: Option<String> = if let Some(id) = &start {
              let item = match cur_playing {
 diff --git a/vendor/gpui-pre-wgpu/src/wgpu_context.rs b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
-index 2b03c01..8d8045d 100644
+index 4a77f6e..6b144d6 100644
 --- a/vendor/gpui-pre-wgpu/src/wgpu_context.rs
 +++ b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
-@@ -533,6 +533,7 @@ impl WgpuContext {
+@@ -538,6 +538,7 @@ impl WgpuContext {
          bool,
          TextureFormat,
      )> {
@@ -44,7 +75,7 @@ index 2b03c01..8d8045d 100644
          let mut adapters: Vec<_> = instance.enumerate_adapters(wgpu::Backends::all()).await;
  
          if adapters.is_empty() {
-@@ -843,3 +844,41 @@ mod tests {
+@@ -848,3 +849,41 @@ mod tests {
          );
      }
  }

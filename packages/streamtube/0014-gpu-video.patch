@@ -1,0 +1,536 @@
+The graphics card gives each picture its colours and size, not the processor
+
+mpv drew in software: 50 ms for each picture of a 1080p video on a Cortex-A53, and
+the window then copied 3 MB to the graphics card, for 10 pictures a second at best.
+Now mpv draws with OpenGL in a texture that the window shows as it is.
+
+diff --git a/Cargo.lock b/Cargo.lock
+index d862442..0abf177 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -6130,9 +6130,11 @@ dependencies = [
+  "dirs 6.0.0",
+  "embed-resource",
+  "futures",
++ "glow",
+  "gpui-kit",
+  "if-addrs",
+  "image",
++ "khronos-egl",
+  "libloading 0.9.1",
+  "objc2 0.6.5",
+  "objc2-app-kit 0.3.2",
+diff --git a/Cargo.toml b/Cargo.toml
+index 36dae20..9241c7d 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -22,6 +22,9 @@ if-addrs = { version = "0.15", features = ["link-local"] }
+ libloading = "0.9"
+ image = { version = "0.25", default-features = false }
+ futures = "0.3"
++# already in the tree through wgpu; see src/player/gl.rs
++glow = "0.17"
++khronos-egl = { version = "6", features = ["dynamic"] }
+ smallvec = "1"
+ unicode-linebreak = "0.1"
+ unicode-segmentation = "1"
+diff --git a/src/player/controller.rs b/src/player/controller.rs
+index b257260..65e50e2 100644
+--- a/src/player/controller.rs
++++ b/src/player/controller.rs
+@@ -668,6 +668,10 @@ impl Player {
+             ("sub-auto", "no"),
+             ("sub-use-margins", "no"),
+             ("osd-level", "0"),
++            // OpenGL render path: one light pass for each picture, as on a phone
++            ("gpu-dumb-mode", "yes"),
++            ("gpu-hwdec-interop", "no"),
++            ("vd-lavc-dr", "no"),
+             // software render path: convert colors only, never scale on the CPU
+             ("zimg-fast", "yes"),
+             ("zimg-scaler", "bilinear"),
+@@ -818,8 +822,7 @@ impl Player {
+                         if self.ambient_tick % 10 == 0 && store::settings_snapshot().aspect_mode == "auto" {
+                             self.auto_crop.feed(super::aspect::detect_bars(&f.data, f.width, f.height));
+                         }
+-                        if let Some(buf) = image::RgbaImage::from_raw(f.width, f.height, f.data) {
+-                            let img = Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(buf)]));
++                        if let Some(img) = f.into_image() {
+                             if let Some(old) = self.frame.replace(img) {
+                                 self.old_frames.push(old);
+                             }
+diff --git a/src/player/gl.rs b/src/player/gl.rs
+new file mode 100644
+index 0000000..80d3306
+--- /dev/null
++++ b/src/player/gl.rs
+@@ -0,0 +1,108 @@
++//! OpenGL for mpv: a context of its own, that shares its textures with the one GPUI draws
++//! windows with. The graphics card gives a decoded picture its colours and its size, and the
++//! window shows that same texture. Without it the processor does both, and copies the result.
++use glow::HasContext as _;
++use gpui_kit::{DevicePixels, RenderImage, size};
++use khronos_egl as egl;
++use parking_lot::Mutex;
++use std::ffi::{CStr, c_char, c_int, c_void};
++use std::ptr::{null, null_mut};
++
++/// Textures that no window shows any more, and their size: for the next picture, of any player
++static FREE: Mutex<Vec<(glow::Texture, [c_int; 2])>> = Mutex::new(Vec::new());
++
++/// A picture on the graphics card
++pub struct Texture(glow::Texture, [c_int; 2]);
++
++impl Texture {
++    pub fn into_image(self) -> RenderImage {
++        let [w, h] = self.1;
++        RenderImage::from_gl(self.0.0, size(DevicePixels(w), DevicePixels(h)), self)
++    }
++}
++
++impl Drop for Texture {
++    fn drop(&mut self) {
++        FREE.lock().push((self.0, self.1));
++    }
++}
++
++pub struct Gl {
++    egl: egl::DynamicInstance<egl::EGL1_4>,
++    display: egl::Display,
++    context: egl::Context,
++    gl: glow::Context,
++    framebuffer: glow::Framebuffer,
++}
++
++// SAFETY: the context moves with it: `make_current` before it is used on another thread
++unsafe impl Send for Gl {}
++
++impl Gl {
++    /// Current on this thread. None where windows are not drawn with OpenGL.
++    pub fn new() -> Option<Box<Self>> {
++        let &(display, windows) = gpui_kit::EGL.get()?;
++        unsafe {
++            let egl = egl::DynamicInstance::<egl::EGL1_4>::load_required().ok()?;
++            let display = egl::Display::from_ptr(display as _);
++            let windows = egl::Context::from_ptr(windows as _);
++            let api = egl.query_context(display, windows, egl::CONTEXT_CLIENT_TYPE).ok()?;
++            egl.bind_api(api as _).ok()?;
++            let any = egl::Config::from_ptr(null_mut());
++            let version = [egl::CONTEXT_CLIENT_VERSION, 3, egl::NONE];
++            let context = egl.create_context(display, any, Some(windows), &version).ok()?;
++            egl.make_current(display, None, None, Some(context)).ok()?;
++            let gl = glow::Context::from_loader_function(|name| egl.get_proc_address(name).map_or(null(), |f| f as _));
++            let framebuffer = gl.create_framebuffer().ok()?;
++            Some(Box::new(Self { egl, display, context, gl, framebuffer }))
++        }
++    }
++
++    /// Takes the context to this thread, or off it.
++    pub fn make_current(&self, here: bool) {
++        let _ = self.egl.make_current(self.display, None, None, here.then_some(self.context));
++    }
++
++    /// A texture for a picture of this size, and the `mpv_opengl_fbo` that draws in it.
++    pub fn texture(&self, w: c_int, h: c_int) -> Option<(Texture, [c_int; 4])> {
++        let gl = &self.gl;
++        unsafe {
++            let texture = loop {
++                let free = FREE.lock().pop();
++                match free {
++                    Some((texture, size)) if size == [w, h] => break texture,
++                    Some((texture, _)) => gl.delete_texture(texture),
++                    None => {
++                        let texture = gl.create_texture().ok()?;
++                        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
++                        gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, w, h);
++                        break texture;
++                    }
++                }
++            };
++            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.framebuffer));
++            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(texture), 0);
++            Some((Texture(texture, [w, h]), [self.framebuffer.0.get() as c_int, w, h, 0]))
++        }
++    }
++}
++
++impl Drop for Gl {
++    fn drop(&mut self) {
++        self.make_current(false);
++        let _ = self.egl.destroy_context(self.display, self.context);
++    }
++}
++
++/// Where mpv gets its OpenGL functions from. `gl` is a [`Gl`].
++pub unsafe extern "C" fn function(gl: *mut c_void, name: *const c_char) -> *mut c_void {
++    // mpv 0.41 puts a fence behind each picture and only deletes those of its own windows
++    extern "C" fn no_fence(_: u32, _: u32) -> *const c_void {
++        null()
++    }
++    let (gl, name) = unsafe { (&*gl.cast::<Gl>(), CStr::from_ptr(name)) };
++    match name.to_str() {
++        Ok("glFenceSync") => no_fence as *mut c_void,
++        name => name.ok().and_then(|name| gl.egl.get_proc_address(name)).map_or(null_mut(), |f| f as _),
++    }
++}
+diff --git a/src/player/mod.rs b/src/player/mod.rs
+index 4d8e8f8..9881300 100644
+--- a/src/player/mod.rs
++++ b/src/player/mod.rs
+@@ -3,6 +3,7 @@ pub mod controller;
+ pub mod mpv;
+ pub mod view;
+ pub mod preview;
++mod gl;
+ pub mod proxy;
+ pub mod shorts_preload;
+ mod captions;
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 09229a3..32735ca 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -1,7 +1,9 @@
+-//! Minimal dynamic binding to libmpv (client API + software render API).
++//! Minimal dynamic binding to libmpv (client API + render API).
+ //! libmpv-2.dll is loaded at runtime so no import library is required.
+ #![allow(non_camel_case_types)]
++use super::gl::{self, Gl};
+ use anyhow::{Result, anyhow};
++use gpui_kit::RenderImage;
+ use libloading::Library;
+ use parking_lot::{Condvar, Mutex};
+ use std::error::Error;
+@@ -124,6 +126,8 @@ const EV_PROPERTY_CHANGE: c_int = 22;
+ const EV_PLAYBACK_RESTART: c_int = 21;
+ 
+ const RP_API_TYPE: c_int = 1;
++const RP_OPENGL_INIT_PARAMS: c_int = 2;
++const RP_OPENGL_FBO: c_int = 3;
+ const RP_NEXT_FRAME_INFO: c_int = 11;
+ const RP_BLOCK_FOR_TARGET_TIME: c_int = 12;
+ const RP_SW_SIZE: c_int = 17;
+@@ -131,6 +135,13 @@ const RP_SW_FORMAT: c_int = 18;
+ const RP_SW_STRIDE: c_int = 19;
+ const RP_SW_POINTER: c_int = 20;
+ const RENDER_UPDATE_FRAME: u64 = 1;
++
++#[repr(C)]
++struct mpv_opengl_init_params {
++    get_proc_address: unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void,
++    get_proc_address_ctx: *mut c_void,
++}
++
+ const FRAME_PRESENT: u64 = 1;
+ const FRAME_REDRAW: u64 = 2;
+ const FRAME_REPEAT: u64 = 4;
+@@ -475,14 +486,27 @@ unsafe impl Sync for Handle {}
+ struct RenderCtx(*mut mpv_render_context);
+ unsafe impl Send for RenderCtx {}
+ 
+-/// A rendered video frame (BGRA, alpha forced to 255).
++/// A rendered video frame: BGRA with alpha forced to 255, or a texture and no data.
+ pub struct VideoFrame {
+     pub width: u32,
+     pub height: u32,
+     pub data: Vec<u8>,
++    texture: Option<gl::Texture>,
+     pub picture_serial: u64,
+ }
+ 
++impl VideoFrame {
++    pub fn into_image(self) -> Option<Arc<RenderImage>> {
++        Some(Arc::new(match self.texture {
++            Some(texture) => texture.into_image(),
++            None => {
++                let pixels = image::RgbaImage::from_raw(self.width, self.height, self.data)?;
++                RenderImage::new(smallvec::smallvec![image::Frame::new(pixels)])
++            }
++        }))
++    }
++}
++
+ struct RenderShared {
+     wake: Mutex<bool>,
+     cv: Condvar,
+@@ -565,14 +589,28 @@ impl Mpv {
+                 stop: AtomicBool::new(false),
+                 force: AtomicBool::new(false),
+             });
+-            // render context
+-            let api = CString::new("sw")?;
+-            let mut params = [
+-                mpv_render_param { kind: RP_API_TYPE, data: api.as_ptr() as *mut c_void },
+-                mpv_render_param { kind: 0, data: std::ptr::null_mut() },
+-            ];
++            // render context: with OpenGL where it works, or else in software
++            let mut gl = Gl::new();
+             let mut rctx: *mut mpv_render_context = std::ptr::null_mut();
+-            let rc = (f.rc_create)(&mut rctx, h, params.as_mut_ptr());
++            let rc = loop {
++                let api = if gl.is_some() { c"opengl" } else { c"sw" };
++                let mut init = mpv_opengl_init_params {
++                    get_proc_address: gl::function,
++                    get_proc_address_ctx: gl.as_deref().map_or(std::ptr::null(), std::ptr::from_ref) as *mut c_void,
++                };
++                let mut params = [
++                    mpv_render_param { kind: RP_API_TYPE, data: api.as_ptr() as *mut c_void },
++                    mpv_render_param { kind: RP_OPENGL_INIT_PARAMS, data: (&raw mut init).cast() },
++                    mpv_render_param { kind: 0, data: std::ptr::null_mut() },
++                ];
++                let rc = (f.rc_create)(&mut rctx, h, params.as_mut_ptr());
++                if rc >= 0 || gl.take().is_none() {
++                    break rc;
++                }
++            };
++            if let Some(gl) = &gl {
++                gl.make_current(false);
++            }
+             if rc < 0 {
+                 (f.terminate_destroy)(h);
+                 return Err(anyhow!("render context: {}", err_str(rc)));
+@@ -663,6 +701,9 @@ impl Mpv {
+             let rc_ptr = RenderCtx(rctx);
+             let t2 = std::thread::Builder::new().name("mpv-render".into()).spawn(move || {
+                 let rc_ptr = rc_ptr;
++                if let Some(gl) = &gl {
++                    gl.make_current(true);
++                }
+                 let (_, f) = lib().unwrap();
+                 let mut buf: Vec<Block> = Vec::new();
+                 let mut last_size = (0u32, 0u32);
+@@ -699,7 +740,9 @@ impl Mpv {
+                     let w = ((tw.max(16) + 15) / 16) * 16;
+                     let h = th.max(16);
+                     let stride = w as usize * 4;
+-                    let bytes = stride * h as usize;
++                    let (texture, fbo) = gl.as_ref().and_then(|gl| gl.texture(w as c_int, h as c_int)).unzip();
++                    let mut fbo = fbo.unwrap_or_default();
++                    let bytes = if gl.is_some() { 0 } else { stride * h as usize };
+                     let blocks = bytes.div_ceil(64);
+                     if (w, h) != last_size {
+                         // a new size reinterprets the old pixels at a different stride, which
+@@ -712,6 +755,7 @@ impl Mpv {
+                     let mut stride_v: usize = stride;
+                     let mut no_block: c_int = 0;
+                     let mut params = [
++                        mpv_render_param { kind: RP_OPENGL_FBO, data: fbo.as_mut_ptr() as *mut c_void },
+                         mpv_render_param { kind: RP_SW_SIZE, data: size.as_mut_ptr() as *mut c_void },
+                         mpv_render_param { kind: RP_SW_FORMAT, data: fmt.as_ptr() as *mut c_void },
+                         mpv_render_param { kind: RP_SW_STRIDE, data: &mut stride_v as *mut usize as *mut c_void },
+@@ -757,7 +801,7 @@ impl Mpv {
+                     } else {
+                         r.presented_frames.load(Ordering::Relaxed)
+                     };
+-                    *r.frame.lock() = Some(VideoFrame { width: w, height: h, data, picture_serial });
++                    *r.frame.lock() = Some(VideoFrame { width: w, height: h, data, texture, picture_serial });
+                     frame_cb(MpvEvent::Frame);
+                 }
+                 (f.rc_free)(rc_ptr.0);
+diff --git a/src/player/preview.rs b/src/player/preview.rs
+index 3730030..52fff11 100644
+--- a/src/player/preview.rs
++++ b/src/player/preview.rs
+@@ -291,8 +291,7 @@ impl Preview {
+         if self.id.is_none() {
+             return;
+         }
+-        let Some(buf) = image::RgbaImage::from_raw(f.width, f.height, f.data) else { return };
+-        let img = Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(buf)]));
++        let Some(img) = f.into_image() else { return };
+         let first = self.frame.is_none();
+         if let Some(old) = self.frame.replace(img) {
+             self.old.push(old);
+diff --git a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+index b17295b..e309d39 100644
+--- a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
++++ b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+@@ -6,7 +6,7 @@ use gpui::{
+     AtlasTile, Bounds, DevicePixels, PlatformAtlas, Point, Size,
+ };
+ use parking_lot::Mutex;
+-use std::{borrow::Cow, ops, sync::Arc};
++use std::{borrow::Cow, num::NonZeroU32, ops, sync::Arc};
+ 
+ use crate::WgpuContext;
+ 
+@@ -132,6 +132,14 @@ impl AtlasBackend for WgpuAtlasTextures {
+         size: Size<DevicePixels>,
+         bytes: &[u8],
+     ) -> Result<AtlasTile> {
++        // Four bytes for more than one pixel: a texture's name, from `RenderImage::from_gl`
++        if kind == AtlasTextureKind::Polychrome
++            && size.width.0 * size.height.0 > 1
++            && let Ok(name) = bytes.try_into()
++        {
++            let texture = self.push_texture(size, kind, NonZeroU32::new(u32::from_ne_bytes(name)));
++            return texture.allocate(size).context("failed to allocate");
++        }
+         let tile = self.allocate(size, kind).context("failed to allocate")?;
+         self.upload_texture(tile.texture_id, tile.bounds, bytes);
+         Ok(tile)
+@@ -184,7 +192,7 @@ impl WgpuAtlasTextures {
+             }
+         }
+ 
+-        let texture = self.push_texture(size, texture_kind);
++        let texture = self.push_texture(size, texture_kind, None);
+         texture.allocate(size)
+     }
+ 
+@@ -192,6 +200,7 @@ impl WgpuAtlasTextures {
+         &mut self,
+         min_size: Size<DevicePixels>,
+         kind: AtlasTextureKind,
++        gl: Option<NonZeroU32>,
+     ) -> &mut WgpuAtlasTexture {
+         const DEFAULT_ATLAS_SIZE: Size<DevicePixels> = Size {
+             width: DevicePixels(1024),
+@@ -205,7 +214,7 @@ impl WgpuAtlasTextures {
+ 
+         // Exactly as big as the picture: wgpu clears a texture that the first upload
+         // does not fill, and that takes as long again. The allocator rounds up.
+-        let own = has_own_texture(min_size);
++        let own = gl.is_some() || has_own_texture(min_size);
+         let size = if own { min_size.min(&max_atlas_size) } else { min_size.min(&max_atlas_size).max(&DEFAULT_ATLAS_SIZE) };
+         let room = if own { size.map(|side| DevicePixels((side.0 as u32).next_multiple_of(64) as i32)) } else { size };
+         let format = match kind {
+@@ -213,7 +222,7 @@ impl WgpuAtlasTextures {
+             AtlasTextureKind::Subpixel | AtlasTextureKind::Polychrome => self.color_texture_format,
+         };
+ 
+-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
++        let descriptor = wgpu::TextureDescriptor {
+             label: Some("atlas"),
+             size: wgpu::Extent3d {
+                 width: size.width.0 as u32,
+@@ -226,7 +235,10 @@ impl WgpuAtlasTextures {
+             format,
+             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+             view_formats: &[],
+-        });
++        };
++        let texture = gl
++            .and_then(|name| unsafe { borrow_texture(&self.device, name, &descriptor) })
++            .unwrap_or_else(|| self.device.create_texture(&descriptor));
+ 
+         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+ 
+@@ -311,6 +323,30 @@ impl WgpuAtlasTextures {
+     }
+ }
+ 
++/// The texture `name` of a context that shares with ours. Its owner deletes it
++unsafe fn borrow_texture(
++    device: &wgpu::Device,
++    name: NonZeroU32,
++    descriptor: &wgpu::TextureDescriptor<'_>,
++) -> Option<wgpu::Texture> {
++    let in_use = wgpu::TextureUses::RESOURCE;
++    let hal = wgpu::hal::TextureDescriptor {
++        label: None,
++        size: descriptor.size,
++        mip_level_count: 1,
++        sample_count: 1,
++        dimension: descriptor.dimension,
++        format: descriptor.format,
++        usage: in_use,
++        memory_flags: wgpu::hal::MemoryFlags::empty(),
++        view_formats: Vec::new(),
++    };
++    unsafe {
++        let texture = device.as_hal::<wgpu::hal::api::Gles>()?.texture_from_raw(name, &hal, Some(Box::new(|| {})));
++        Some(device.create_texture_from_hal::<wgpu::hal::api::Gles>(texture, descriptor, in_use))
++    }
++}
++
+ #[derive(Default)]
+ struct WgpuAtlasStorage {
+     monochrome_textures: AtlasTextureList<WgpuAtlasTexture>,
+diff --git a/vendor/gpui-pre-wgpu/src/wgpu_context.rs b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
+index 2b03c01..4a77f6e 100644
+--- a/vendor/gpui-pre-wgpu/src/wgpu_context.rs
++++ b/vendor/gpui-pre-wgpu/src/wgpu_context.rs
+@@ -317,6 +317,11 @@ impl WgpuContext {
+             adapter.get_info().backend
+         );
+         let backend = WgpuBackend::Native(adapter.get_info().backend);
++        if let Some(gl) = unsafe { device.as_hal::<wgpu::hal::api::Gles>() }
++            && let Some(display) = gl.context().raw_display()
++        {
++            let _ = gpui::EGL.set((display.as_ptr() as usize, gl.context().raw_context() as usize));
++        }
+ 
+         Self {
+             instance,
+diff --git a/vendor/gpui-pre/src/assets.rs b/vendor/gpui-pre/src/assets.rs
+index cb8b47e..44e9ee2 100644
+--- a/vendor/gpui-pre/src/assets.rs
++++ b/vendor/gpui-pre/src/assets.rs
+@@ -3,12 +3,21 @@ use smallvec::SmallVec;
+ 
+ use image::{Delay, Frame};
+ use std::{
++    any::Any,
+     borrow::Cow,
+     fmt,
+     hash::Hash,
+-    sync::atomic::{AtomicUsize, Ordering::SeqCst},
++    num::NonZeroU32,
++    sync::{
++        OnceLock,
++        atomic::{AtomicUsize, Ordering::SeqCst},
++    },
+ };
+ 
++/// The `EGLDisplay` and `EGLContext` that windows are drawn with, where that is OpenGL.
++/// A context that shares with it can make a texture for [`RenderImage::from_gl`].
++pub static EGL: OnceLock<(usize, usize)> = OnceLock::new();
++
+ /// A source of assets for this app to use.
+ pub trait AssetSource: 'static + Send + Sync {
+     /// Load the given asset from the source path.
+@@ -46,6 +55,8 @@ pub struct RenderImage {
+     /// The scale factor of this image on render.
+     pub(crate) scale_factor: f32,
+     data: SmallVec<[Frame; 1]>,
++    /// The name of a texture in place of the data, its size, and what to drop with it
++    gl: Option<([u8; 4], Size<DevicePixels>, Box<dyn Any + Send + Sync>)>,
+ }
+ 
+ impl PartialEq for RenderImage {
+@@ -65,11 +76,24 @@ impl RenderImage {
+             id: ImageId(NEXT_ID.fetch_add(1, SeqCst)),
+             scale_factor: 1.0,
+             data: data.into(),
++            gl: None,
+         }
+     }
+ 
+-    /// Convert this image into a byte slice.
++    /// An image that is on the graphics card already, in an RGBA texture (see [`EGL`]).
++    /// `owner` is dropped with the image.
++    pub fn from_gl(texture: NonZeroU32, size: Size<DevicePixels>, owner: impl Any + Send + Sync) -> Self {
++        Self {
++            gl: Some((texture.get().to_ne_bytes(), size, Box::new(owner))),
++            ..Self::new(SmallVec::new())
++        }
++    }
++
++    /// Convert this image into a byte slice. Of [`Self::from_gl`], it is the name of the texture.
+     pub fn as_bytes(&self, frame_index: usize) -> Option<&[u8]> {
++        if let Some((texture, ..)) = &self.gl {
++            return Some(texture);
++        }
+         self.data
+             .get(frame_index)
+             .map(|frame| frame.buffer().as_raw().as_slice())
+@@ -77,6 +101,9 @@ impl RenderImage {
+ 
+     /// Get the size of this image, in pixels.
+     pub fn size(&self, frame_index: usize) -> Size<DevicePixels> {
++        if let Some((_, size, _)) = &self.gl {
++            return *size;
++        }
+         self.data
+             .get(frame_index)
+             .map(|frame| {
