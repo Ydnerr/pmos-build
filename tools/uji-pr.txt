@@ -14,3 +14,4 @@ pull/411/head
 browser-gpu-tries
 rolex-gpu-frames
 idle-inhibit
+clang-gcc16
