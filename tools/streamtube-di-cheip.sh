@@ -9,7 +9,7 @@ if [ "$(id -u)" = 0 ]; then
 		libxkbcommon xkeyboard-config eudev-libs libinput-libs
 	apk add -q sudo; cd /w/hasil; sh streamtube-tes.sh pasang; cd /
 	# YouTube menolak mesin GitHub, jadi semua video diganti film tes ini: kelihatan kalau warnanya salah atau kebalik
-	apk add -q ffmpeg; ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=30:d=60 -f lavfi -i sine=r=48000:d=60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p /usr/lib/streamtube/film.mp4
+	apk add -q ffmpeg; ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=60:d=60 -f lavfi -i sine=r=48000:d=60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p /usr/lib/streamtube/film.mp4
 	# kartu suaranya: dipakai app lain (nggak bisa dibuka) sampai file ini diganti sama kartu kosong
 	echo 'pcm.!default { type hw; card 9; }' > /etc/kartu.conf; chown 10000 /etc/kartu.conf
 	sed -i 's|STREAMTUBE_PERF=1|& ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:/etc/kartu.conf|' /usr/bin/streamtube

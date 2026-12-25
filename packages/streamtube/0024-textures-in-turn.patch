@@ -1,0 +1,174 @@
+Pictures of a video no longer wait for the graphics card
+
+mpv writes every picture in the same textures, which the graphics card may
+still be reading for the one before. The driver waits for that, up to 15 ms
+at 60 pictures a second, with a lock held that the window needs to draw.
+Each texture is three now, that take turns. The thread that shows the
+pictures no longer gives way to the decoders either.
+
+diff --git a/src/player/gl.rs b/src/player/gl.rs
+index 80d3306..8c99609 100644
+--- a/src/player/gl.rs
++++ b/src/player/gl.rs
+@@ -5,7 +5,10 @@ use glow::HasContext as _;
+ use gpui_kit::{DevicePixels, RenderImage, size};
+ use khronos_egl as egl;
+ use parking_lot::Mutex;
++use std::cell::{Cell, RefCell};
++use std::collections::HashMap;
+ use std::ffi::{CStr, c_char, c_int, c_void};
++use std::num::NonZeroU32;
+ use std::ptr::{null, null_mut};
+ 
+ /// Textures that no window shows any more, and their size: for the next picture, of any player
+@@ -27,12 +30,29 @@ impl Drop for Texture {
+     }
+ }
+ 
++/// mpv writes every picture in the same textures. The graphics card can still be reading them for
++/// the one before, and the driver waits for that with a lock held that the window needs as well.
++/// So each texture of mpv is three, that take turns
++struct Turns {
++    all: [glow::Texture; 3],
++    now: usize,
++    size: [c_int; 2],
++}
++
+ pub struct Gl {
+     egl: egl::DynamicInstance<egl::EGL1_4>,
+     display: egl::Display,
+     context: egl::Context,
+     gl: glow::Context,
+     framebuffer: glow::Framebuffer,
++    /// What mpv has bound, by its own name for it
++    bound: Cell<u32>,
++    turns: RefCell<HashMap<u32, Turns>>,
++}
++
++thread_local! {
++    /// The one that is current on this thread, for the functions that mpv calls
++    static HERE: Cell<*const Gl> = const { Cell::new(null()) };
+ }
+ 
+ // SAFETY: the context moves with it: `make_current` before it is used on another thread
+@@ -54,13 +74,16 @@ impl Gl {
+             egl.make_current(display, None, None, Some(context)).ok()?;
+             let gl = glow::Context::from_loader_function(|name| egl.get_proc_address(name).map_or(null(), |f| f as _));
+             let framebuffer = gl.create_framebuffer().ok()?;
+-            Some(Box::new(Self { egl, display, context, gl, framebuffer }))
++            let new = Box::new(Self { egl, display, context, gl, framebuffer, bound: Cell::new(0), turns: Default::default() });
++            HERE.set(&*new);
++            Some(new)
+         }
+     }
+ 
+     /// Takes the context to this thread, or off it.
+     pub fn make_current(&self, here: bool) {
+         let _ = self.egl.make_current(self.display, None, None, here.then_some(self.context));
++        HERE.set(if here { self } else { null() });
+     }
+ 
+     /// A texture for a picture of this size, and the `mpv_opengl_fbo` that draws in it.
+@@ -103,6 +126,66 @@ pub unsafe extern "C" fn function(gl: *mut c_void, name: *const c_char) -> *mut
+     let (gl, name) = unsafe { (&*gl.cast::<Gl>(), CStr::from_ptr(name)) };
+     match name.to_str() {
+         Ok("glFenceSync") => no_fence as *mut c_void,
++        Ok("glBindTexture") => bind_texture as *mut c_void,
++        Ok("glTexImage2D") => tex_image as *mut c_void,
++        Ok("glTexSubImage2D") => tex_sub_image as *mut c_void,
++        Ok("glDeleteTextures") => delete_textures as *mut c_void,
+         name => name.ok().and_then(|name| gl.egl.get_proc_address(name)).map_or(null_mut(), |f| f as _),
+     }
+ }
++
++fn texture(name: u32) -> Option<glow::Texture> {
++    NonZeroU32::new(name).map(glow::NativeTexture)
++}
++
++/// glow wants a slice, of which it only takes the address
++unsafe fn pixels<'a>(data: *const c_void) -> glow::PixelUnpackData<'a> {
++    glow::PixelUnpackData::Slice((!data.is_null()).then(|| unsafe { std::slice::from_raw_parts(data.cast(), 1) }))
++}
++
++unsafe extern "C" fn bind_texture(target: u32, name: u32) {
++    let this = unsafe { &*HERE.get() };
++    this.bound.set(name);
++    let now = this.turns.borrow().get(&name).map(|turns| turns.all[turns.now]);
++    unsafe { this.gl.bind_texture(target, now.or(texture(name))) };
++}
++
++/// mpv sets a texture up first, and gives it its size last
++unsafe extern "C" fn tex_image(target: u32, level: c_int, inner: c_int, w: c_int, h: c_int, border: c_int, format: u32, kind: u32, data: *const c_void) {
++    let this = unsafe { &*HERE.get() };
++    let (gl, name) = (&this.gl, this.bound.get());
++    let Some(first) = texture(name) else { return };
++    unsafe {
++        let keys = [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER, glow::TEXTURE_WRAP_S, glow::TEXTURE_WRAP_T];
++        let set_up = keys.map(|key| (key, gl.get_tex_parameter_i32(target, key)));
++        let all = [first, gl.create_texture().unwrap_or(first), gl.create_texture().unwrap_or(first)];
++        for texture in all.into_iter().rev() {
++            gl.bind_texture(target, Some(texture));
++            for (key, value) in set_up {
++                gl.tex_parameter_i32(target, key, value);
++            }
++            gl.tex_image_2d(target, level, inner, w, h, border, format, kind, pixels(data));
++        }
++        this.turns.borrow_mut().insert(name, Turns { all, now: 0, size: [w, h] });
++    }
++}
++
++unsafe extern "C" fn tex_sub_image(target: u32, level: c_int, x: c_int, y: c_int, w: c_int, h: c_int, format: u32, kind: u32, data: *const c_void) {
++    let this = unsafe { &*HERE.get() };
++    // a whole new picture: in the next of the three
++    if let Some(turns) = this.turns.borrow_mut().get_mut(&this.bound.get()).filter(|turns| [x, y, w, h] == [0, 0, turns.size[0], turns.size[1]]) {
++        turns.now = (turns.now + 1) % turns.all.len();
++        unsafe { this.gl.bind_texture(target, Some(turns.all[turns.now])) };
++    }
++    unsafe { this.gl.tex_sub_image_2d(target, level, x, y, w, h, format, kind, pixels(data)) };
++}
++
++unsafe extern "C" fn delete_textures(count: c_int, names: *const u32) {
++    let this = unsafe { &*HERE.get() };
++    for &name in unsafe { std::slice::from_raw_parts(names, count as usize) } {
++        let copies = this.turns.borrow_mut().remove(&name).into_iter().flat_map(|turns| turns.all);
++        for texture in copies.filter(|copy| copy.0.get() != name).chain(texture(name)) {
++            unsafe { this.gl.delete_texture(texture) };
++        }
++    }
++}
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 633c0d3..06673b9 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -552,22 +552,21 @@ pub fn give_way(by: c_int) {
+ impl Mpv {
+     /// Creates a player. `events` receives property changes and frame notifications.
+     pub fn new(options: &[(&str, &str)], events: impl Fn(MpvEvent) + Send + Sync + 'static) -> Result<Arc<Self>> {
+-        // A decoder keeps every core of a phone busy, and a finger on the screen waited for
+-        // it. All that mpv starts gives way like the thread that starts mpv
+-        std::thread::scope(|scope| {
+-            let start = scope.spawn(|| {
+-                give_way(5);
+-                Self::start(options, events)
+-            });
+-            start.join().expect("starting mpv")
+-        })
++        std::thread::scope(|scope| scope.spawn(|| Self::start(options, events)).join().expect("starting mpv"))
+     }
+ 
+     fn start(options: &[(&str, &str)], events: impl Fn(MpvEvent) + Send + Sync + 'static) -> Result<Arc<Self>> {
+         let (_, f) = lib()?;
+         let events = Arc::new(events);
+         unsafe {
+-            let h = (f.create)();
++            // A decoder keeps every core of a phone busy, and a finger on the screen waited for
++            // it. All that mpv starts gives way like the thread that makes it, but not the one
++            // below that shows its pictures
++            let make = || {
++                give_way(5);
++                (f.create)() as usize
++            };
++            let h = std::thread::scope(|scope| scope.spawn(make).join().expect("making mpv")) as *mut mpv_handle;
+             if h.is_null() {
+                 return Err(anyhow!("mpv_create failed"));
+             }

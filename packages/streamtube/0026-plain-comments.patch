@@ -1,0 +1,20 @@
+Comments without links or emojis show at once
+
+They went through the Markdown parser, on a thread of its own, and the
+page was laid out again for each one that came out of it.
+
+diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
+index 6dd89cc..3ec72db 100644
+--- a/src/ui/widgets.rs
++++ b/src/ui/widgets.rs
+@@ -847,6 +847,10 @@ fn render_rich_text(
+     links: &[DescriptionLink],
+ ) -> AnyElement {
+     let tokens = rich_text_tokens(&text, links);
++    // Most comments have nothing to parse, and one that has lays the page out again when it is done
++    if emojis.is_empty() && tokens.is_empty() {
++        return selectable_text(id, text).w_full().into_any_element();
++    }
+     let urls: Vec<String> = tokens.iter().filter_map(|(_, t)| if let Token::Url(u) = t { Some(u.clone()) } else { None }).collect();
+     let md = if emojis.is_empty() {
+         to_markdown(&text, &tokens)

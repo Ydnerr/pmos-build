@@ -1,0 +1,111 @@
+A 60 fps video too heavy for the phone plays evenly at 30
+
+mpv leaves out the pictures that come too late: one here, two there. That
+stutters, also at 40 a second. After three seconds with more than eight of
+them each, every other one is shown until the next video. A video of 30
+fps or less isn't touched.
+
+diff --git a/src/player/controller.rs b/src/player/controller.rs
+index bcc40f9..5c0b820 100644
+--- a/src/player/controller.rs
++++ b/src/player/controller.rs
+@@ -208,6 +208,11 @@ pub struct Player {
+     history_report: Option<crate::api::web::PlaybackReport>,
+     pub storyboard: Option<Storyboard>,
+     last_prop_notify: std::time::Instant,
++    /// When the pictures that come too late to be shown were counted, how many there had been,
++    /// and for how many seconds in a row there were too many
++    late: (std::time::Instant, f64, u32),
++    /// Only every other picture is shown (see `pictures_late`)
++    halved: bool,
+     fallback_tried: bool,
+     /// times a live stream reached its end and was joined again (#264)
+     live_rejoins: u32,
+@@ -459,6 +464,8 @@ impl Player {
+             last_progress_save: 0.0,
+             storyboard: None,
+             last_prop_notify: std::time::Instant::now(),
++            late: (std::time::Instant::now(), 0., 0),
++            halved: false,
+             fallback_tried: false,
+             live_rejoins: 0,
+             streams_fetched_at: None,
+@@ -888,7 +895,7 @@ impl Player {
+                 // While frames are flowing, the frame event already redraws the player;
+                 // only redraw for clock/cache updates when no video frames arrive.
+                 // A hidden window shows no clock either: a couple of updates a second do.
+-                let quiet = matches!(name, "time-pos" | "demuxer-cache-time" | "demuxer-cache-state")
++                let quiet = matches!(name, "time-pos" | "demuxer-cache-time" | "demuxer-cache-state" | "frame-drop-count")
+                     && !self.paused
+                     && ((!self.audio_only && self.frame.is_some()) || self.window_hidden)
+                     && self.last_prop_notify.elapsed() < std::time::Duration::from_millis(500);
+@@ -953,6 +960,7 @@ impl Player {
+                     ("speed", PropValue::Double(s)) if self.boost.is_none() => self.speed = s,
+                     ("volume", PropValue::Double(v)) => self.volume = v,
+                     ("container-fps", PropValue::Double(f)) => self.fps = f,
++                    ("frame-drop-count", PropValue::Double(count)) => self.pictures_late(count),
+                     ("audio-device-list", PropValue::Str(_)) if self.video.is_some() => self.recover_audio(cx),
+                     // a SponsorBlock mute segment isn't the user muting: keep `muted` the
+                     // user's own choice, or leaving the segment never unmutes (#322)
+@@ -1708,7 +1716,8 @@ impl Player {
+         // The static loudness offset and per-video rotation belong to this video,
+         // so refresh both filter chains before a new file starts.
+         mpv.set("af", &audio_filter(&s.eq_preset, s.normalize_volume, info.loudness_db));
+-        mpv.set("vf", rotation_filter(self.rotation));
++        (self.late, self.halved) = ((std::time::Instant::now(), 0., 0), false);
++        mpv.set("vf", &self.filters());
+         let is_short = self.video.as_ref().is_some_and(|v| v.is_short) && !info.is_live;
+         let selection = streams::playback_stream(
+             &info,
+@@ -2529,6 +2538,30 @@ impl Player {
+         self.set_speed(next * 0.25);
+     }
+ 
++    /// 60 pictures a second can be too many for a phone. mpv then leaves out one here and two
++    /// there, which looks worse than every other one
++    fn pictures_late(&mut self, count: f64) {
++        let (at, before, seconds) = self.late;
++        let since = at.elapsed().as_secs_f64();
++        if since < 1. {
++            return;
++        }
++        let seconds = if (count - before) / since > 8. { seconds + 1 } else { 0 };
++        self.late = (std::time::Instant::now(), count, seconds);
++        // a seek leaves some out as well, but not for this long
++        if seconds >= 3 && self.fps > 40. && !self.halved {
++            self.halved = true;
++            if let Some(mpv) = &self.mpv {
++                mpv.set("vf", &self.filters());
++            }
++        }
++    }
++
++    fn filters(&self) -> String {
++        let half = if self.halved { "lavfi=[framestep=2]" } else { "" };
++        [rotation_filter(self.rotation), half].into_iter().filter(|filter| !filter.is_empty()).collect::<Vec<_>>().join(",")
++    }
++
+     pub fn set_rotation(&mut self, degrees: u16) {
+         let degrees = degrees % 360;
+         if self.rotation == degrees {
+@@ -2537,7 +2570,7 @@ impl Player {
+         self.rotation = degrees;
+         self.auto_crop = Default::default();
+         if let Some(mpv) = &self.mpv {
+-            mpv.set("vf", rotation_filter(degrees));
++            mpv.set("vf", &self.filters());
+             if self.paused && !self.loading && !self.is_live() {
+                 let _ = mpv.command(&["seek", "0", "relative+exact"]);
+             }
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 06673b9..f6fddff 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -461,6 +461,7 @@ const OBSERVED: &[(&str, c_int)] = &[
+     ("dwidth", MPV_FORMAT_DOUBLE),
+     ("dheight", MPV_FORMAT_DOUBLE),
+     ("container-fps", MPV_FORMAT_DOUBLE),
++    ("frame-drop-count", MPV_FORMAT_DOUBLE),
+     ("core-idle", MPV_FORMAT_FLAG),
+     ("audio-device-list", MPV_FORMAT_STRING),
+     ("current-ao", MPV_FORMAT_STRING),
