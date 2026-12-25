@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           git clone -q --depth 30 -b android https://github.com/Ydnerr/ytm-rs aeri
-          echo "COMMIT=$(git -C aeri log -1 --format=%h -- . ':!*.md')" >> "$GITHUB_ENV"
+          echo "COMMIT=$(git -C aeri log -1 --format=%h -- . ':!*.md' ':!android/touch-tests')" >> "$GITHUB_ENV"
 
       # Commit yang sama nggak dibuild dua kali: ganti langkah tes doang jadi cepat.
       - uses: actions/cache@v4
@@ -69,10 +69,6 @@ jobs:
           mkdir -p apk && cp aeri/android/build/native/Aeri-Native.apk "apk/aeri-a-$COMMIT-${{ matrix.arch }}.apk"
           ls -l apk
 
-      - name: Tes sentuhan
-        if: env.EMULATOR == 'true'
-        run: cargo test --locked --manifest-path aeri/android/touch-tests/Cargo.toml
-
       - uses: actions/upload-artifact@v4
         if: env.EMULATOR == 'false'
         with: {name: aeri-android, path: apk, if-no-files-found: error}
@@ -101,3 +97,6 @@ jobs:
           mkdir -p foto && cd foto && git init -q -b shots && git add -A
           git -c user.name=github-actions -c user.email=actions@github.com commit -q --allow-empty -m "run $GITHUB_RUN_ID, aeri $COMMIT"
           git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" shots:shots-aeri-android
+      - name: Tes sentuhan
+        if: env.EMULATOR == 'true'
+        run: cargo test --locked --manifest-path aeri/android/touch-tests/Cargo.toml
