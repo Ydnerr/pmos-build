@@ -6,7 +6,7 @@ P=io.github.ydnerr.aeri; F=foto; mkdir -p $F
 a() { adb shell "$@"; }
 foto() { adb exec-out screencap -p > "$F/$1.png"; }
 tap() { a input tap $(($1 * 3)) $(($2 * 3)); sleep "${3:-3}"; }   # titik, layarnya 360 x 792
-judul() { a dumpsys media_session | grep -A40 "$P" | grep -oP 'description=\K[^,]*' | head -1; }
+sesi() { a dumpsys media_session | grep -A60 "package=$P" | grep -oP 'state=PlaybackState \{state=\K[^,]*|position=\K[0-9]+|description=.*' | head -3 | tr '\n' ' '; }
 
 a wm size 1080x2376; a wm density 480; a settings put system screen_off_timeout 1800000
 adb install -r -g "$1" || exit 1
@@ -15,7 +15,7 @@ adb install -r -g "$1" || exit 1
 isi=; mkdir -p lagu
 for i in 1 2 3 4; do
   ffmpeg -v error -y -f lavfi -i "sine=frequency=$((220 * i)):duration=20" -f lavfi -i "color=c=0x$((i * 2))04060:s=544x544:d=1" -map 0 -map 1 -frames:v 1 -c:v mjpeg \
-    -disposition:v attached_pic -c:a aac -b:a 128k -metadata title="Lagu $i 日本語" -metadata artist="Penyanyi $i" -metadata album="Album tes" "lagu/$i.m4a"
+    -disposition:v attached_pic -c:a aac -b:a 128k -metadata title="Lagu $i 日本語 🎵" -metadata artist="Penyanyi $i" -metadata album="Album tes" "lagu/$i.m4a"
   adb push -q "lagu/$i.m4a" /data/local/tmp/; a chmod 644 "/data/local/tmp/$i.m4a"
   isi="$isi${isi:+,}\"tes0000000$i\":{\"path\":\"/data/user/0/$P/files/lagu/$i.m4a\",\"duration_ms\":20000,\"loudness_db\":null}"
 done
@@ -28,12 +28,36 @@ sleep 5; foto 01-baru-buka; sleep 20; foto 02-home
 a dumpsys window displays | grep -iE "navigationBars|statusBars|cutout" | head -20 > $F/insets.txt
 bawah=$(a dumpsys window displays | grep -oP 'NAVIGATION_BAR.*?frame=\[0,\K[0-9]+' | head -1); bawah=$((${bawah:-2376} / 3)); echo "bawah=$bawah" >> $F/insets.txt
 tab=$((bawah - 28))
-tap 135 $tab 12; foto 03-explore
-tap 315 $tab; foto 04-settings
-a input keyevent 4; sleep 2
-tap 225 $tab 5; foto 05-library
-tap 45 $tab; tap 200 52; a input text hindia; sleep 5; foto 06-cari-keyboard
-a input keyevent 66; sleep 12; foto 07-hasil
 
-a "run-as $P cat files/aeri.log" > $F/aeri.log
-adb logcat -d | grep -iE "aeri|AndroidRuntime|DEBUG  |libc    |playback" | tail -300 > $F/logcat.log
+if [ "${2:-}" = semua ]; then
+  tap 135 $tab 12; foto 03-explore
+  tap 315 $tab; foto 04-settings
+  a input keyevent 4; sleep 2
+  tap 45 $tab; tap 200 52; a input text hindia; sleep 5; foto 06-cari-keyboard
+fi
+tap 200 52; a input text hindia; a input keyevent 66; sleep 10; foto 07-hasil
+tap 80 210 10; foto 08-artis
+a input swipe 540 1700 540 700 250; sleep 3; foto 09-artis-bawah
+a input keyevent 4; sleep 3
+
+# tiga lagu lebih, layarnya mati
+tap 225 $tab 4; tap 154 255 4; foto 10-unduhan
+tap 50 322 5; foto 11-putar
+tap 150 $((tab - 60)) 5; foto 12-pemutar
+a cmd statusbar expand-notifications; sleep 3; foto 13-notifikasi; a cmd statusbar collapse; sleep 1
+a input keyevent 26; mati=$(date +%s)
+for _ in $(seq 1 11); do echo "$(($(date +%s) - mati)) detik: $(sesi)"; sleep 8; done | tee $F/layar-mati.txt
+a dumpsys power | grep -iE "aeri|mWakefulness=" >> $F/layar-mati.txt
+a input keyevent 224; sleep 3; foto 14-layar-kunci
+a wm dismiss-keyguard; sleep 4; foto 15-balik
+a input keyevent 4; sleep 2; foto 16-back
+a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 3; foto 17-back-habis
+a dumpsys activity activities | grep -m3 -iE "ResumedActivity|topResumed" >> $F/layar-mati.txt; echo "di belakang: $(sesi)" >> $F/layar-mati.txt
+a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 18-dibuka-lagi
+a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 5; foto 19-miring
+a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
+
+a "run-as $P ls -la files" > $F/files.txt 2>&1
+a "run-as $P cat files/aeri.log" > $F/aeri.log 2>&1
+a ps -A -o PID,RSS,NAME | grep -i aeri >> $F/files.txt
+adb logcat -d | grep -iE "aeri|AndroidRuntime|DEBUG  |playback" | grep -vE "VM exiting|libc    " | tail -300 > $F/logcat.log
