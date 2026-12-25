@@ -76,7 +76,8 @@ tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; fo
 
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
 tap 45 $tab 3; isi 200 28; a input text hindia%sevaluasi; a input keyevent 66; sleep 10; foto 23-hasil-lagu
-isi 120 470 2; foto 23b-ditolak   # YouTube nolak alamat server GitHub: pesannya ada tombol Sign in
+# YouTube nolak alamat server GitHub, 2 sampai 15 detik kemudian: pesannya ada tombol Sign in.
+isi 120 470 0; for _ in $(seq 1 30); do a "run-as $P tail -n 4 files/ferro.log" | grep -q "play .*refusing" && break; sleep 0.7; done; sleep 1; foto 23b-ditolak
 tap 278 $((bawah - 205)) 9; foto 23c-masuk; a input keyevent 4; sleep 2; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover
 tap 36 $((bawah - 104)); tap 324 $((bawah - 104)) 12; foto 25b-acak-ulang; tap 315 $((bawah - 27)) 6; foto 25c-terkait; tap 45 $((bawah - 27)) 2; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 
