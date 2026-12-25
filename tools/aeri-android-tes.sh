@@ -68,12 +68,14 @@ a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 1
 a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 4; foto 19-miring
 a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
 tap 315 $tab; isi 70 219; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
+isi 70 311; foto 21c-setelan-lirik; a input keyevent 4; sleep 2; isi 70 485; foto 21d-tema; a input keyevent 4; sleep 2
 a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah
 tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; foto 22c-tentang-bawah; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
 
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
 tap 45 $tab 3; isi 200 28; a input text montagem%svandela; a input keyevent 66; sleep 10; foto 23-hasil-lagu
-isi 120 470 6; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover; a input keyevent 4; sleep 2
+isi 120 470 6; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover
+tap 135 $((bawah - 17)) 15; foto 25b-lirik; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 
 # Kelancaran, layarnya dikecilin biar GPU bohongannya nggak ikut nahan. Yang dilihat "ms of work".
 a wm size 540x1188; a wm density 240; k=15; sleep 5; ukuran
