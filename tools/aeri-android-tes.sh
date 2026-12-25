@@ -69,7 +69,7 @@ a dumpsys activity activities | grep -m3 -iE "ResumedActivity|topResumed" >> $F/
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 18-dibuka-lagi
 a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 4; foto 19-miring
 a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
-tap 315 $tab; foto 20b-setelan; isi 70 587; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
+tap 315 $tab; foto 20b-setelan; sleep 9; isi 70 587; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
 isi 70 413; foto 21d-tema; tap 109 260 3; foto 21e-dropdown; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
 a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah
 tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; foto 22c-tentang-bawah; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
@@ -77,7 +77,7 @@ tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; fo
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
 tap 45 $tab 3; isi 200 28; a input text hindia%sevaluasi; a input keyevent 66; sleep 10; foto 23-hasil-lagu
 isi 120 470 2; foto 23b-ditolak   # YouTube nolak alamat server GitHub: pesannya ada tombol Sign in
-for y in 185 200 215; do tap 296 $((bawah - y)) 0; done; sleep 6; foto 23c-masuk; a input keyevent 4; sleep 2; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover
+tap 278 $((bawah - 205)) 9; foto 23c-masuk; a input keyevent 4; sleep 2; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover
 tap 36 $((bawah - 104)); tap 324 $((bawah - 104)) 12; foto 25b-acak-ulang; tap 315 $((bawah - 27)) 6; foto 25c-terkait; tap 45 $((bawah - 27)) 2; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 
 # Kelancaran, layarnya dikecilin biar GPU bohongannya nggak ikut nahan. Yang dilihat "ms of work".
