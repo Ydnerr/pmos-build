@@ -77,7 +77,7 @@ tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; fo
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
 tap 45 $tab 3; isi 200 28; a input text hindia%sevaluasi; a input keyevent 66; sleep 10; foto 23-hasil-lagu
 isi 120 470 6; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover
-tap 36 $((bawah - 62)); tap 324 $((bawah - 62)) 12; foto 25b-acak-ulang; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
+tap 36 $((bawah - 106)); tap 324 $((bawah - 106)) 12; foto 25b-acak-ulang; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 
 # Kelancaran, layarnya dikecilin biar GPU bohongannya nggak ikut nahan. Yang dilihat "ms of work".
 a wm size 540x1188; a wm density 240; k=15; sleep 5; ukuran
