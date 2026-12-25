@@ -1,5 +1,5 @@
-# yt-dlp yang pas buat tiap Linux: Ubuntu ARM, Alpine ARM, dan Alpine x86_64, sebelum dan sesudah.
-# Tes branch font: run 51694256745, fotonya: run 51696601826
+# Alt+Kiri yang ditekan dan dilepas dalam satu gambar, sebelum dan sesudah: xdotool menirukan tombol mouse.
+# Tes yt-dlp (#1337): run 51697577874
 name: Cek PR Aeri
 on:
   push:
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
-      - run: git clone -q -b linux-arm-ytdlp $PUNYA . && git log -1 --oneline
+      - run: git clone -q -b shortcuts-in-one-frame $PUNYA . && git log -1 --oneline
       - uses: dtolnay/rust-toolchain@stable
         with: {components: clippy}
       - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev > /dev/null
@@ -22,34 +22,36 @@ jobs:
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
 
-  ubuntu-arm:
-    runs-on: ubuntu-24.04-arm
+  tombol:
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - run: git clone -q -b linux-arm-ytdlp $PUNYA . && git log -1 --oneline
+      - run: git clone -q -b shortcuts-in-one-frame $PUNYA . && git log -1 --oneline
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev > /dev/null
-      - run: cargo test --locked -- --ignored ytdlp_and_quickjs_fetch --nocapture
-
-  alpine:
-    strategy:
-      fail-fast: false
-      matrix:
-        mesin: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.mesin }}
-    timeout-minutes: 90
-    steps:
-      - run: git clone -q -b linux-arm-ytdlp $PUNYA src
+      - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev xvfb openbox xdotool imagemagick dbus-x11 libgl1-mesa-dri > /dev/null
       - run: |
-          docker run --rm -v "$PWD/src:/src" alpine:edge sh -euc '
-            apk upgrade -q
-            apk add -q git cargo clang-dev build-base cmake perl linux-headers alsa-lib-dev dbus-dev gtk+3.0-dev openssl-dev webkit2gtk-4.1-dev
-            git config --global --add safe.directory /src
-            cd /src; a=$(apk --print-arch)
-            export CARGO_HOME=/tmp/cargo OPENSSL_NO_VENDOR=1 CARGO_TARGET_DIR=/tmp/target
-            cargo fetch --locked -q
-            for d in $CARGO_HOME/registry/src/*/rquickjs-sys-*/src/bindings; do ln -sf $a-unknown-linux-musl.rs $d/$a-alpine-linux-musl.rs; done
-            for w in HEAD~1 linux-arm-ytdlp; do
-              git checkout -q $w; echo "== $a $(git log -1 --oneline)"
-              cargo test --locked -- --ignored ytdlp_and_quickjs_fetch --nocapture 2>&1 | tail -n 12
-            done'
+          export DISPLAY=:7 LIBGL_ALWAYS_SOFTWARE=1 YTM_MUTE=1
+          Xvfb :7 -screen 0 1100x720x24 > /dev/null 2>&1 &
+          sleep 2; openbox > /dev/null 2>&1 &
+          for w in sebelum sesudah; do
+            [ $w = sebelum ] && git checkout -q HEAD~1 || git checkout -q shortcuts-in-one-frame
+            git log -1 --oneline
+            cargo build --locked -q
+            mkdir -p foto/$w
+            YTM_DATA_DIR=/tmp/data-$w dbus-run-session -- target/debug/ytm-rs > foto/$w/aeri.log 2>&1 &
+            W=$(timeout 60 xdotool search --sync --onlyvisible --class 'ytm|aeri' | head -1); echo "jendela $W: $(xdotool getwindowname $W)"
+            sleep 20; xdotool windowsize --sync $W 1100 720; xdotool windowmove $W 0 0; xdotool windowactivate --sync $W || true
+            for d in 12 0; do
+              xdotool mousemove 88 145 click 1; sleep 8
+              import -window root foto/$w/explore-$d.png
+              xdotool key --delay $d alt+Left; sleep 4
+              import -window root foto/$w/alt-kiri-$d.png
+            done
+            kill %% ; wait %% || true
+          done
+          ls -l foto/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aeri-tombol
+          path: foto
