@@ -1,0 +1,26 @@
+# Apakah mpv di Alpine mau dikasih filter "tiap gambar kedua" waktu videonya lagi jalan
+name: Cek mpv
+on:
+  push:
+    branches: [cek-mpv]
+permissions:
+  contents: read
+jobs:
+  cek:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - run: |
+          docker run --rm alpine:edge sh -euc '
+            apk add -q mpv ffmpeg
+            ffmpeg -v error -f lavfi -i testsrc2=s=640x360:r=60000/1001:d=12 -c:v libx264 -preset ultrafast -pix_fmt yuv420p /film.mp4
+            cat > /tes.lua <<AKHIR
+            local function lihat(kapan)
+              print(kapan, "vf=" .. mp.get_property("vf"), "fps=" .. (mp.get_property("estimated-vf-fps") or "?"), "kebuang=" .. (mp.get_property("frame-drop-count") or "?"), "detik=" .. (mp.get_property("time-pos") or "?"))
+            end
+            mp.add_timeout(3, function() lihat("sebelum"); mp.set_property("vf", "lavfi=[framestep=2]") end)
+            mp.add_timeout(7, function() lihat("sesudah"); mp.set_property("vf", "transpose=1,lavfi=[framestep=2]") end)
+            mp.add_timeout(10, function() lihat("sama diputar"); print("ukuran", mp.get_property("dwidth"), mp.get_property("dheight")) end)
+          AKHIR
+            mpv --version | head -1
+            mpv --no-config --vo=null --ao=null --script=/tes.lua /film.mp4 2>&1 | grep -v "^AV:\|^V:" | tr "\r" "\n" | grep -v "^.\[K\?V:\|^$" | tail -n 20'
