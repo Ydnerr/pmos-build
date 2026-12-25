@@ -20,8 +20,7 @@ for i in 1 2 3 4; do
   isi="$isi${isi:+,}\"tes0000000$i\":{\"path\":\"/data/user/0/$P/files/lagu/$i.m4a\",\"duration_ms\":20000,\"loudness_db\":null}"
 done
 echo "{$isi}" > downloads.json; adb push -q downloads.json /data/local/tmp/; a chmod 644 /data/local/tmp/downloads.json
-a "run-as $P sh -c 'mkdir -p files/lagu && cp /data/local/tmp/*.m4a files/lagu/ && cp /data/local/tmp/downloads.json files/'"
-
+a "run-as $P sh -c 'cd files 2>/dev/null || { mkdir files; cd files; }; mkdir -p lagu; for i in 1 2 3 4; do cp /data/local/tmp/\$i.m4a lagu/; done; cp /data/local/tmp/downloads.json .; ls -l . lagu'"
 adb logcat -c
 a am start -W -n $P/app.aerimusic.android.AeriActivity | tee $F/mulai.txt
 sleep 5; foto 01-baru-buka; sleep 20; foto 02-home
@@ -36,28 +35,33 @@ if [ "${2:-}" = semua ]; then
   tap 45 $tab; tap 200 52; a input text hindia; sleep 5; foto 06-cari-keyboard
 fi
 tap 200 52; a input text hindia; a input keyevent 66; sleep 10; foto 07-hasil
+tap 320 485 3; foto 07b-menu-lagu; a input keyevent 4; sleep 2
 tap 80 210 10; foto 08-artis
 a input swipe 540 1700 540 700 250; sleep 3; foto 09-artis-bawah
-a input keyevent 4; sleep 3
+tap 80 600 10; foto 09b-album
+a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 
-# tiga lagu lebih, layarnya mati
+# lebih dari tiga lagu, layarnya mati
 tap 225 $tab 4; tap 154 255 4; foto 10-unduhan
-tap 50 322 5; foto 11-putar
+tap 50 310 5; foto 11-putar
 tap 150 $((tab - 60)) 5; foto 12-pemutar
+tap 225 $((bawah - 17)) 3; foto 12b-berikutnya; tap 135 $((bawah - 17)) 6; foto 12c-lirik; tap 45 $((bawah - 17)) 2
 a cmd statusbar expand-notifications; sleep 3; foto 13-notifikasi; a cmd statusbar collapse; sleep 1
+a dumpsys media_session > $F/sesi.txt
 a input keyevent 26; mati=$(date +%s)
 for _ in $(seq 1 11); do echo "$(($(date +%s) - mati)) detik: $(sesi)"; sleep 8; done | tee $F/layar-mati.txt
 a dumpsys power | grep -iE "aeri|mWakefulness=" >> $F/layar-mati.txt
 a input keyevent 224; sleep 3; foto 14-layar-kunci
 a wm dismiss-keyguard; sleep 4; foto 15-balik
 a input keyevent 4; sleep 2; foto 16-back
+tap 45 $tab 5; foto 16b-home-mix
 a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 3; foto 17-back-habis
 a dumpsys activity activities | grep -m3 -iE "ResumedActivity|topResumed" >> $F/layar-mati.txt; echo "di belakang: $(sesi)" >> $F/layar-mati.txt
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 18-dibuka-lagi
-a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 5; foto 19-miring
-a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
+tap 315 $tab; tap 70 243; foto 21-setelan-suara; a input keyevent 4; sleep 2
+a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah; a input keyevent 4; sleep 2
 
-a "run-as $P ls -la files" > $F/files.txt 2>&1
+a "run-as $P ls -laR files" > $F/files.txt 2>&1
 a "run-as $P cat files/aeri.log" > $F/aeri.log 2>&1
 a ps -A -o PID,RSS,NAME | grep -i aeri >> $F/files.txt
 adb logcat -d | grep -iE "aeri|AndroidRuntime|DEBUG  |playback" | grep -vE "VM exiting|libc    " | tail -300 > $F/logcat.log
