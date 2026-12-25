@@ -1,7 +1,7 @@
 name: Aeri Android
 
 # Tes Ferro pakai workflow-nya sendiri: .github/workflows/emulator.yml di Ydnerr/ferro, branch coba.
-# Di pesan commit: [main] = yang dites branch main. [suggestions], [exports], [again], [starts], [profile],
+# Di pesan commit: [main] = yang dites branch main. [suggestions], [exports] (sama lagu yang ditolak), [again], [starts], [profile],
 # [themes] = tes itu aja. Hasilnya di branch shots-aeri-android, biar kebaca tanpa unduh artifact.
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
     with:
       repository: Ydnerr/ferro
       ref: ${{ contains(github.event.head_commit.message, '[main]') && 'main' || 'coba' }}
-      test: ${{ contains(github.event.head_commit.message, '[suggestions]') && 'suggestions' || contains(github.event.head_commit.message, '[exports]') && 'exports' || contains(github.event.head_commit.message, '[again]') && 'again' || contains(github.event.head_commit.message, '[starts]') && 'starts' || contains(github.event.head_commit.message, '[profile]') && 'profile' || contains(github.event.head_commit.message, '[themes]') && 'themes' || 'all' }}
+      test: ${{ contains(github.event.head_commit.message, '[suggestions]') && 'suggestions' || contains(github.event.head_commit.message, '[exports]') && 'refused exports' || contains(github.event.head_commit.message, '[again]') && 'again' || contains(github.event.head_commit.message, '[starts]') && 'starts' || contains(github.event.head_commit.message, '[profile]') && 'profile' || contains(github.event.head_commit.message, '[themes]') && 'themes' || 'all' }}
 
   foto:
     needs: tes
