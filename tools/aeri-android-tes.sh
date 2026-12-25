@@ -19,9 +19,9 @@ for i in $(seq 1 8); do
   ffmpeg -v error -y -f lavfi -i "sine=frequency=$((220 * i)):duration=20" -c:a aac -b:a 128k "lagu/$i.m4a"
   adb push -q "lagu/$i.m4a" /data/local/tmp/; a chmod 644 "/data/local/tmp/$i.m4a"
   T="{\"id\":\"tes0000000$i\",\"title\":\"Lagu $i 日本語 🎵\",\"artists\":[{\"name\":\"Penyanyi $i\",\"id\":null}],\"album\":null,\"duration\":20,\"thumbs\":$C,\"track_nr\":null,\"plays\":null}"
-  # satu lagu beneran, buat lihat liriknya disimpan (nggak pernah difoto)
-  [ $i = 1 ] && T=$(sed 's/Lagu 1 日本語 🎵/Evaluasi/; s/Penyanyi 1/Hindia/; s/"duration":20/"duration":197/' <<< "$T")
-  isi="$isi${isi:+,}\"tes0000000$i\":{\"path\":\"/data/user/0/$P/files/lagu/$i.m4a\",\"duration_ms\":20000,\"loudness_db\":null,\"track\":$T}"
+  # satu lagu beneran, buat lihat liriknya disimpan (nggak pernah difoto). Panjangnya harus cocok.
+  ms=20000; [ $i = 1 ] && ms=197000 && T=$(sed 's/Lagu 1 日本語 🎵/Evaluasi/; s/Penyanyi 1/Hindia/; s/"duration":20/"duration":197/' <<< "$T")
+  isi="$isi${isi:+,}\"tes0000000$i\":{\"path\":\"/data/user/0/$P/files/lagu/$i.m4a\",\"duration_ms\":$ms,\"loudness_db\":null,\"track\":$T}"
 done
 echo "{$isi}" > downloads.json; adb push -q downloads.json /data/local/tmp/; a chmod 644 /data/local/tmp/downloads.json
 a "run-as $P sh -c 'cd files 2>/dev/null || { mkdir files; cd files; }; mkdir -p lagu; for i in 1 2 3 4 5 6 7 8; do cp /data/local/tmp/\$i.m4a lagu/; done; cp /data/local/tmp/downloads.json .; ls -l . lagu'"
