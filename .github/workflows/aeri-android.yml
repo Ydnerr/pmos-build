@@ -11,8 +11,8 @@ permissions:
 
 env:
   NDK: 27.2.12479018
-  # Branch Ferro yang dites.
-  FERRO: coba
+  # Branch Ferro yang dites. [main] di pesan commit: main, buat bandingin.
+  FERRO: ${{ contains(github.event.head_commit.message, '[main]') && 'main' || 'coba' }}
 
 jobs:
   # Isi pesan commit [lock]: Cargo.lock Android disamain sama Cargo.toml-nya dan sama versi paket di
@@ -121,6 +121,8 @@ jobs:
       - name: Tes di emulator
         if: env.EMULATOR == 'true'
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          BAGIAN: ${{ contains(github.event.head_commit.message, '[saran]') && 'saran' || '' }}
         with:
           api-level: 33
           target: google_apis
