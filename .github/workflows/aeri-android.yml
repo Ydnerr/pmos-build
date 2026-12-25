@@ -20,9 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {arch: aarch64, profile: release}
-          - {arch: x86_64, profile: ''}
+        arch: [aarch64, x86_64]
     env:
       EMULATOR: ${{ matrix.arch == 'x86_64' }}
     steps:
@@ -58,9 +56,12 @@ jobs:
       - name: Build
         if: steps.jadi.outputs.cache-hit != 'true'
         env:
-          PROFILE: ${{ matrix.profile }}
+          PROFILE: release
+          # Buat emulator tanpa LTO: lebih cepat jadi, jalannya hampir sama.
+          CARGO_PROFILE_RELEASE_LTO: ${{ matrix.arch == 'x86_64' && 'off' || 'fat' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.arch == 'x86_64' && 16 || 1 }}
           VERSION_CODE: ${{ github.run_number }}
-          DEBUG_APK: ${{ matrix.profile == '' && '1' || '' }}
+          DEBUG_APK: ${{ matrix.arch == 'x86_64' && '1' || '' }}
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK" > /dev/null
           sudo apt-get update -q && sudo apt-get install -yq libclang-dev > /dev/null

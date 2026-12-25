@@ -5,7 +5,7 @@ set -u
 P=io.github.ydnerr.aeri; F=foto; mkdir -p $F
 a() { adb shell "$@"; }
 foto() { adb exec-out screencap -p > "$F/$1.png"; }
-tap() { a input tap $(($1 * 3)) $(($2 * 3)); sleep "${3:-3}"; }   # titik, layarnya 360 x 792
+k=30; tap() { a input tap $(($1 * k / 10)) $(($2 * k / 10)); sleep "${3:-3}"; }   # titik, layarnya 360 x 792
 isi() { tap "$1" $((atas + $2)) "${3:-3}"; }                       # titik di bawah status bar
 sesi() { a dumpsys media_session | grep -A20 "package=$P" | grep -oP 'state=PlaybackState \{state=\K[^,]*|position=\K[0-9]+|description=.*' | head -4 | tr '\n' ' '; }
 
@@ -28,8 +28,11 @@ a am start -W -n $P/app.aerimusic.android.AeriActivity | tee $F/mulai.txt
 sleep 5; foto 01-baru-buka; sleep 20; foto 02-home
 a dumpsys window displays | grep -iE "navigationBars|statusBars|cutout" | head -20 > $F/insets.txt
 inset() { a dumpsys window displays | grep -oP "ITYPE_$1 frame=\\[\\K[0-9,\\]\\[]+" | head -1 | tr -s '][,' ' '; }
-set -- "$1" $(inset NAVIGATION_BAR); bawah=$((${3:-2304} / 3)); set -- "$1" $(inset STATUS_BAR); atas=$((${5:-72} / 3)); echo "atas=$atas bawah=$bawah" | tee -a $F/insets.txt
-tab=$((bawah - 28))
+ukuran() {
+  set -- $(inset NAVIGATION_BAR); bawah=$((${2:-2304} * 10 / k)); tab=$((bawah - 28))
+  set -- $(inset STATUS_BAR); atas=$((${4:-72} * 10 / k)); echo "atas=$atas bawah=$bawah" | tee -a $F/insets.txt
+}
+ukuran
 
 isi 200 28; a input text hindia; a input keyevent 66; sleep 10; foto 07-hasil
 isi 320 461 3; foto 07b-menu-lagu; a input keyevent 4; sleep 2
@@ -65,6 +68,15 @@ a settings put system accelerometer_rotation 0; a settings put system user_rotat
 a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
 tap 315 $tab; isi 70 219; foto 21-setelan-suara; a input keyevent 4; sleep 2
 a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah; a input keyevent 4; sleep 2
+
+# Kelancaran, layarnya dikecilin biar GPU bohongannya nggak ikut nahan. Yang dilihat "ms of work".
+a wm size 540x1188; a wm density 240; k=15; sleep 5; ukuran
+ukur() { echo "$1:"; a "run-as $P cat files/aeri.log" | grep 'frames a second' | tail -n "$2" | cut -d']' -f2; }
+geser() { for _ in $(seq 1 8); do a input swipe 270 800 270 400 150; sleep 0.4; a input swipe 270 400 270 800 150; sleep 0.4; done; }
+{ tap 45 $tab 5; geser; ukur "geser Home" 3
+  tap 225 $tab 4; isi 154 231 4; isi 50 286 5; foto 23-kecil; geser; ukur "geser daftar, lagunya jalan" 3
+  tap 150 $((tab - 60)) 12; foto 24-kecil-pemutar; ukur "pemutar didiemin" 2
+  for _ in 1 2 3 4 5 6; do a input keyevent 4; sleep 0.6; tap 150 $((tab - 60)) 0.6; done; ukur "buka tutup pemutar" 2; } | tee $F/fps.txt
 
 a "run-as $P ls -laR files" > $F/files.txt 2>&1
 a "run-as $P cat files/aeri.log" > $F/aeri.log 2>&1
