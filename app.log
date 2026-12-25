@@ -1,0 +1,2147 @@
+[startup]    0.0 ms  main
+[startup]    5.6 ms  store
+[startup]    5.7 ms  display
+[startup]    5.9 ms  links
+[startup]   12.2 ms  gpui running
+[startup]   15.2 ms  gpui_kit init
+[startup]   15.2 ms  preview init
+[startup]   15.4 ms  player init
+[INFO] gpui_wgpu::wgpu_context: Found 1 GPU adapter(s):
+[INFO] gpui_wgpu::wgpu_context:   - llvmpipe (LLVM 23.1.8, 128 bits) (vendor=0x10005, device=0x0000, backend=Gl, type=Cpu)
+[INFO] gpui_wgpu::wgpu_context: Testing adapter: llvmpipe (LLVM 23.1.8, 128 bits) (Gl)...
+GPU: llvmpipe (LLVM 23.1.8, 128 bits) (Gl), instances through a texture: true
+[INFO] gpui_wgpu::wgpu_context: Selected GPU (passed configuration test): llvmpipe (LLVM 23.1.8, 128 bits) (Gl)
+[INFO] gpui_wgpu::wgpu_context: Selected GPU adapter: "llvmpipe (LLVM 23.1.8, 128 bits)" (Gl)
+[startup]  376.9 ms  app shell
+[startup]  377.0 ms  start page
+[startup]  377.4 ms  first frame
+[WARN] zbus::proxy: Failed to populate properties cache via GetAll: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. Property change streams will not produce values.
+[WARN] gpui::text_system: failed to load font Font { family: ".SystemUIFont", features: FontFeatures, fallbacks: None, weight: FontWeight(700.0), style: Normal }: requested font family contains no font matching the other parameters: no font found
+[WARN] gpui::text_system: failed to load font Font { family: ".SystemUIFont", features: FontFeatures, fallbacks: None, weight: FontWeight(500.0), style: Normal }: requested font family contains no font matching the other parameters: no font found
+[WARN] gpui::text_system: failed to load font Font { family: ".SystemUIFont", features: FontFeatures, fallbacks: None, weight: FontWeight(600.0), style: Normal }: requested font family contains no font matching the other parameters: no font found
+[startup]  387.8 ms  window open
+[startup]  389.0 ms  icon
+[WARN] zbus::proxy: Failed to populate properties cache via GetAll: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files. Property change streams will not produce values.
+[startup] 1735.7 ms  home feed fetched
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 4.5/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 1.0/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 1.8/s 3.4 ms, the longest 10.4 | 
+[gpu] 1.5 frames/s: buffer 0.0 + drawing 90.6 + show 17.7 ms, the longest 690.3 (2 uploads, 5120 KB), 10 draws, Mpx [0.04, 0.00, 1.17, 0.00, 0.15, 0.01]
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 1.0/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 0.2/s 1.9 ms, the longest 2.0 | 
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.5/s | page renders 0.0/s
+[gpu] 0.2 frames/s: buffer 0.0 + drawing 1.1 + show 11.1 ms, the longest 12.4 (0 uploads, 0 KB), 13 draws, Mpx [0.05, 0.00, 1.45, 0.01, 0.41, 0.01]
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 2.5/s | page renders 0.0/s
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 3.0/s 2.0 ms, the longest 2.5 | blink_cursor.rs:151 5x, state.rs:957 5x
+[gpu] 2.5 frames/s: buffer 0.0 + drawing 1.2 + show 11.9 ms, the longest 13.8 (0 uploads, 0 KB), 14 draws, Mpx [0.10, 0.00, 1.45, 0.01, 0.41, 0.01]
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 2.5/s | page renders 0.0/s
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 3.2/s 2.7 ms, the longest 4.5 | blink_cursor.rs:151 6x, state.rs:957 6x
+[gpu] 3.1 frames/s: buffer 0.0 + drawing 1.4 + show 16.4 ms, the longest 24.2 (2 uploads, 313 KB), 15 draws, Mpx [0.33, 0.00, 1.45, 0.01, 0.41, 0.02]
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 2.5/s | page renders 0.0/s
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 2.5/s 2.6 ms, the longest 2.7 | blink_cursor.rs:151 5x, state.rs:957 5x
+[gpu] 2.5 frames/s: buffer 0.0 + drawing 2.1 + show 21.6 ms, the longest 24.6 (0 uploads, 0 KB), 17 draws, Mpx [0.63, 0.00, 1.45, 0.01, 0.41, 0.03]
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 2.0/s | page renders 0.0/s
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 6.4/s 2.1 ms, the longest 3.1 | image_cache.rs:88 6x, animation.rs:463 5x, animation.rs:468 10x, window.rs:2946 10x
+[gpu] 5.4 frames/s: buffer 0.0 + drawing 2.1 + show 13.6 ms, the longest 37.8 (0 uploads, 0 KB), 14 draws, Mpx [0.24, 0.00, 1.23, 0.00, 0.20, 0.02]
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 6.0/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[streams] visionos failed in 140.785309ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 101.335645ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 3.0/s | page renders 0.0/s
+[streams] visionos failed in 3.297225ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused A1qrLO8KQiI too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] visionos failed in 95.406211ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 52.463987ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 2.497133ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused ydEMNzksm2M too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[draw] moved 2.7/s 0.4 ms, the longest 0.4 | drawn 2.3/s 2.8 ms, the longest 3.4 | 
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 1.0/s | page renders 0.0/s
+[gpu] 5.3 frames/s: buffer 0.0 + drawing 1.3 + show 12.5 ms, the longest 16.4 (0 uploads, 0 KB), 16 draws, Mpx [0.11, 0.00, 1.40, 0.01, 0.43, 0.01]
+[streams] visionos failed in 89.346644ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 2.971542ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused A1qrLO8KQiI too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] visionos failed in 59.717027ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 1.5/s | page renders 0.0/s
+[streams] visionos failed in 11.738512ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[draw] moved 4.3/s 0.4 ms, the longest 0.5 | drawn 2.4/s 2.2 ms, the longest 3.4 | 
+[streams] Ipv6Only refused A1qrLO8KQiI too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[gpu] 7.4 frames/s: buffer 0.0 + drawing 1.3 + show 13.1 ms, the longest 16.0 (0 uploads, 0 KB), 15 draws, Mpx [0.10, 0.00, 1.41, 0.01, 0.45, 0.01]
+[streams] visionos failed in 63.404577ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 5.549974ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused jNQXAC9IVRw too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] visionos failed in 87.557168ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 8.183271ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused jNQXAC9IVRw too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 1.0/s | page renders 0.0/s
+[mpv] loaded libmpv.so.2 (client API 2.6)
+[mpv] engine created in 61.777689ms
+[streams] visionos failed in 74.452065ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 4.5/s 0.7 ms, the longest 1.9 | controller.rs:982 6x, view.rs:412 6x, animation.rs:468 9x, window.rs:2946 6x
+[streams] visionos failed in 4.916104ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused jNQXAC9IVRw too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[gpu] 5.3 frames/s: buffer 0.0 + drawing 1.1 + show 10.6 ms, the longest 16.9 (0 uploads, 0 KB), 11 draws, Mpx [0.07, 0.06, 1.53, 0.00, 0.26, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 38.0 fps (3.70 ms/render) | ui frames 38.0/s (0.01 ms/handle) | player renders 8.5/s | app renders 5.5/s | page renders 5.5/s
+[putar] opengl=true speed=1.000000 time-pos=1.500000 avsync=-0.005679 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.760000 cache-speed=25177623 decoder-frame-drop-count=0 frame-drop-count=10 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.5/s 1.5 ms, the longest 6.0 | controller.rs:852 91x, controller.rs:982 22x, view.rs:412 200x, image_cache.rs:88 5x, animation.rs:468 7x, window.rs:2946 10x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 6.4 + show 11.3 ms, the longest 25.1 (4 uploads, 633 KB), 19 draws, Mpx [0.17, 0.00, 1.94, 0.01, 0.44, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.35 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=3.533333 avsync=-0.001196 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.760000 cache-speed=1620399 decoder-frame-drop-count=0 frame-drop-count=11 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.6 ms, the longest 0.7 | controller.rs:852 128x, controller.rs:982 8x, view.rs:412 262x, music.rs:349 5x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 7.1 + show 9.9 ms, the longest 25.0 (0 uploads, 0 KB), 19 draws, Mpx [0.17, 0.00, 1.94, 0.01, 0.47, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.42 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=5.583333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.909333 cache-speed=1677362 decoder-frame-drop-count=0 frame-drop-count=13 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.7 ms, the longest 1.5 | controller.rs:852 129x, controller.rs:982 7x, view.rs:412 262x, music.rs:349 5x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 7.0 + show 9.6 ms, the longest 23.8 (0 uploads, 0 KB), 19 draws, Mpx [0.17, 0.00, 1.94, 0.01, 0.47, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.39 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=7.616667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.909333 cache-speed=1626140 decoder-frame-drop-count=0 frame-drop-count=14 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 77.606301ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.7 ms, the longest 1.9 | controller.rs:852 128x, controller.rs:982 8x, view.rs:412 262x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 6.094264ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 7.1 + show 9.9 ms, the longest 28.1 (0 uploads, 0 KB), 18 draws, Mpx [0.14, 0.00, 1.94, 0.01, 0.47, 0.01]
+[streams] Ipv6Only refused J8Wi0PtcON0 too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.17 ms/render) | ui frames 60.5/s (0.04 ms/handle) | player renders 7.5/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=9.633333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.866667 cache-speed=1636345 decoder-frame-drop-count=0 frame-drop-count=14 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.5/s 0.6 ms, the longest 0.6 | controller.rs:852 126x, controller.rs:982 10x, view.rs:412 264x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.6 frames/s: buffer 0.0 + drawing 6.3 + show 10.3 ms, the longest 23.2 (0 uploads, 0 KB), 17 draws, Mpx [0.12, 0.00, 1.94, 0.01, 0.47, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.24 ms/render) | ui frames 60.0/s (0.03 ms/handle) | player renders 7.5/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=11.650000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.781333 cache-speed=1614356 decoder-frame-drop-count=0 frame-drop-count=14 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.3/s 1.2 ms, the longest 6.4 | controller.rs:852 136x, controller.rs:982 7x, view.rs:412 274x, asset_cache.rs:43 5x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 5.2 + show 12.2 ms, the longest 25.2 (0 uploads, 0 KB), 15 draws, Mpx [0.09, 0.00, 2.23, 0.01, 0.34, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.49 ms/render) | ui frames 61.0/s (0.01 ms/handle) | player renders 8.0/s | app renders 1.5/s | page renders 1.5/s
+[putar] opengl=true speed=1.000000 time-pos=13.700000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.717333 cache-speed=1628644 decoder-frame-drop-count=0 frame-drop-count=16 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.5/s 0.7 ms, the longest 1.3 | controller.rs:852 127x, controller.rs:982 7x, view.rs:412 262x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 4.3 + show 11.8 ms, the longest 23.2 (0 uploads, 0 KB), 17 draws, Mpx [0.08, 0.00, 2.35, 0.01, 0.29, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.31 ms/render) | ui frames 60.5/s (0.04 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=15.733333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.717333 cache-speed=1684677 decoder-frame-drop-count=0 frame-drop-count=17 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.8/s 0.6 ms, the longest 0.8 | controller.rs:852 131x, controller.rs:982 8x, view.rs:412 268x, music.rs:349 5x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.7 frames/s: buffer 0.0 + drawing 5.5 + show 10.9 ms, the longest 22.0 (0 uploads, 0 KB), 17 draws, Mpx [0.08, 0.00, 2.35, 0.01, 0.29, 0.01]
+[perf] mpv 60.5 fps (1.36 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.5/s | app renders 0.0/s | page renders 0.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=17.750000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.610667 cache-speed=1625770 decoder-frame-drop-count=0 frame-drop-count=17 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 6.0/s 0.6 ms, the longest 0.7 | drawn 2.0/s 0.6 ms, the longest 0.6 | controller.rs:852 129x, controller.rs:982 10x, view.rs:412 274x
+[gpu] 7.9 frames/s: buffer 0.0 + drawing 4.6 + show 10.4 ms, the longest 17.5 (0 uploads, 0 KB), 13 draws, Mpx [0.05, 0.00, 2.35, 0.01, 0.29, 0.01]
+[perf] mpv 60.5 fps (1.23 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.5/s | app renders 0.0/s | page renders 0.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=19.766667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.653333 cache-speed=1627312 decoder-frame-drop-count=0 frame-drop-count=17 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 8.1/s 0.6 ms, the longest 0.7 | drawn 0.0/s 0.0 ms, the longest 0.0 | controller.rs:852 132x, controller.rs:982 7x, view.rs:412 270x
+[perf] mpv 60.5 fps (1.49 ms/render) | ui frames 60.0/s (0.01 ms/handle) | player renders 7.5/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=21.800000 avsync=-0.000508 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.717333 cache-speed=1653340 decoder-frame-drop-count=0 frame-drop-count=19 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.6 frames/s: buffer 0.0 + drawing 4.4 + show 11.3 ms, the longest 28.4 (0 uploads, 0 KB), 13 draws, Mpx [0.05, 0.00, 2.35, 0.01, 0.29, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.5/s 0.5 ms, the longest 0.5 | drawn 7.0/s 0.8 ms, the longest 2.0 | controller.rs:852 127x, controller.rs:982 8x, view.rs:412 262x
+[perf] mpv 60.0 fps (1.03 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.0/s | app renders 0.5/s | page renders 0.5/s
+[putar] opengl=true speed=1.000000 time-pos=23.816667 avsync=-0.006976 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.760000 cache-speed=1623603 decoder-frame-drop-count=0 frame-drop-count=19 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 6.9 frames/s: buffer 0.0 + drawing 5.0 + show 13.1 ms, the longest 26.0 (0 uploads, 0 KB), 13 draws, Mpx [0.05, 0.00, 2.35, 0.01, 0.29, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 61.0 fps (1.33 ms/render) | ui frames 61.0/s (0.04 ms/handle) | player renders 7.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=25.850000 avsync=-0.006473 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.738667 cache-speed=1626460 decoder-frame-drop-count=0 frame-drop-count=20 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.4/s 0.6 ms, the longest 0.7 | controller.rs:852 135x, controller.rs:982 8x, view.rs:412 280x, music.rs:349 5x
+[gpu] 7.5 frames/s: buffer 0.0 + drawing 5.3 + show 10.6 ms, the longest 18.8 (0 uploads, 0 KB), 13 draws, Mpx [0.05, 0.00, 2.35, 0.01, 0.29, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.17 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=27.883333 avsync=-0.008993 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.802667 cache-speed=1660633 decoder-frame-drop-count=0 frame-drop-count=20 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.5/s 0.6 ms, the longest 0.7 | controller.rs:852 130x, controller.rs:982 8x, view.rs:412 270x, music.rs:349 5x
+[gpu] 7.4 frames/s: buffer 0.0 + drawing 3.9 + show 12.1 ms, the longest 21.3 (0 uploads, 0 KB), 13 draws, Mpx [0.05, 0.00, 2.35, 0.01, 0.29, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.33 ms/render) | ui frames 60.5/s (0.03 ms/handle) | player renders 7.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=29.900000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.866667 cache-speed=1624397 decoder-frame-drop-count=0 frame-drop-count=20 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.1/s 0.6 ms, the longest 0.7 | controller.rs:852 133x, controller.rs:982 7x, view.rs:412 272x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.0 frames/s: buffer 0.0 + drawing 4.7 + show 10.5 ms, the longest 24.8 (0 uploads, 0 KB), 13 draws, Mpx [0.05, 0.00, 2.35, 0.01, 0.29, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.0 fps (1.76 ms/render) | ui frames 60.0/s (0.01 ms/handle) | player renders 8.5/s | app renders 1.0/s | page renders 1.0/s
+[putar] opengl=true speed=1.000000 time-pos=31.933333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=27.818667 cache-speed=87686 decoder-frame-drop-count=0 frame-drop-count=22 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.8/s 0.7 ms, the longest 2.3 | controller.rs:852 125x, controller.rs:982 7x, view.rs:412 256x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.9 frames/s: buffer 0.0 + drawing 9.0 + show 12.1 ms, the longest 38.1 (0 uploads, 0 KB), 17 draws, Mpx [0.12, 0.00, 1.96, 0.01, 0.46, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.42 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=33.966667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=25.749333 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=23 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.0/s 0.7 ms, the longest 2.0 | controller.rs:852 134x, controller.rs:982 10x, view.rs:412 276x
+[gpu] 7.6 frames/s: buffer 0.0 + drawing 6.9 + show 8.9 ms, the longest 24.2 (0 uploads, 0 KB), 17 draws, Mpx [0.12, 0.00, 1.95, 0.01, 0.48, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 109.743104ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 21.979925ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] Ipv6Only refused J8Wi0PtcON0 too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[perf] mpv 60.5 fps (1.42 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.0/s | app renders 1.5/s | page renders 1.5/s
+[putar] opengl=true speed=1.000000 time-pos=36.016667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=23.637333 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=25 height=720 container-fps=60.000000 vf=
+[streams] visionos failed in 68.463019ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 2.374945ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused eEOU8wtT8AY too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] visionos failed in 49.282822ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 11.112898ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused k71IoNg-Tk4 too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[draw] moved 5.1/s 0.6 ms, the longest 1.6 | drawn 2.8/s 3.0 ms, the longest 3.4 | controller.rs:852 142x, controller.rs:982 8x, view.rs:412 292x, image_cache.rs:88 6x
+[gpu] 7.0 frames/s: buffer 0.0 + drawing 7.6 + show 9.9 ms, the longest 31.7 (0 uploads, 0 KB), 13 draws, Mpx [0.00, 0.00, 2.12, 0.01, 0.65, 0.00]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 65.837561ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.17 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.5/s | app renders 3.0/s | page renders 3.0/s
+[putar] opengl=true speed=1.000000 time-pos=38.033333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=21.568000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=25 height=720 container-fps=60.000000 vf=
+[streams] visionos failed in 3.695797ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused XU0x6xHe0do too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 55.035385ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 6.63969ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[gpu] 7.4 frames/s: buffer 0.0 + drawing 7.5 + show 8.5 ms, the longest 23.8 (0 uploads, 0 KB), 13 draws, Mpx [0.00, 0.00, 2.10, 0.01, 0.63, 0.00]
+[streams] Ipv6Only refused tAnbxtQEQ74 too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[draw] moved 4.7/s 0.6 ms, the longest 0.6 | drawn 2.8/s 2.1 ms, the longest 3.0 | controller.rs:852 135x, controller.rs:982 10x, view.rs:412 276x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.37 ms/render) | ui frames 60.0/s (0.01 ms/handle) | player renders 7.0/s | app renders 1.0/s | page renders 1.0/s
+[putar] opengl=true speed=1.000000 time-pos=40.066667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=19.498667 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=26 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.6 frames/s: buffer 0.0 + drawing 6.4 + show 11.0 ms, the longest 30.2 (0 uploads, 0 KB), 13 draws, Mpx [0.00, 0.00, 2.18, 0.01, 0.71, 0.00]
+[draw] moved 7.7/s 0.7 ms, the longest 1.9 | drawn 0.0/s 0.0 ms, the longest 0.0 | controller.rs:852 131x, controller.rs:982 7x, view.rs:412 262x
+[perf] mpv 60.5 fps (1.23 ms/render) | ui frames 61.0/s (0.01 ms/handle) | player renders 7.0/s | app renders 0.0/s | page renders 0.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=42.100000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=17.386667 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=27 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 83.358079ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 8.189942ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused pB3RADZ-RMU too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 6.3 frames/s: buffer 0.0 + drawing 11.6 + show 12.9 ms, the longest 44.4 (0 uploads, 0 KB), 13 draws, Mpx [0.00, 0.00, 2.18, 0.01, 0.71, 0.00]
+[draw] moved 1.5/s 0.5 ms, the longest 0.5 | drawn 5.4/s 1.2 ms, the longest 3.3 | controller.rs:852 123x, controller.rs:982 7x, view.rs:412 254x
+[perf] mpv 60.5 fps (1.59 ms/render) | ui frames 60.5/s (0.05 ms/handle) | player renders 6.5/s | app renders 1.5/s | page renders 1.5/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=44.150000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=15.317333 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=29 height=720 container-fps=60.000000 vf=
+[streams] visionos failed in 55.973549ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 36.584499ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused pB3RADZ-RMU too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 6.9 + show 8.8 ms, the longest 23.7 (0 uploads, 0 KB), 13 draws, Mpx [0.08, 0.04, 1.86, 0.00, 0.40, 0.01]
+[perf] mpv 47.0 fps (1.52 ms/render) | ui frames 46.5/s (0.01 ms/handle) | player renders 8.5/s | app renders 5.5/s | page renders 5.5/s
+[putar] opengl=true speed=1.000000 time-pos=1.550000 avsync=-0.004137 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.781333 cache-speed=25105338 decoder-frame-drop-count=0 frame-drop-count=1 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 9.0/s 1.2 ms, the longest 3.7 | controller.rs:852 102x, controller.rs:982 18x, view.rs:412 226x, music.rs:349 8x, animation.rs:463 5x, animation.rs:468 15x, window.rs:2946 15x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.27 ms/render) | ui frames 61.0/s (0.01 ms/handle) | player renders 7.5/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=3.616667 avsync=-0.008735 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.781333 cache-speed=1631658 decoder-frame-drop-count=0 frame-drop-count=4 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.2 frames/s: buffer 0.0 + drawing 8.4 + show 10.7 ms, the longest 28.9 (0 uploads, 0 KB), 17 draws, Mpx [0.12, 0.00, 1.94, 0.01, 0.47, 0.01]
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.3/s 0.7 ms, the longest 1.7 | controller.rs:852 128x, controller.rs:982 10x, view.rs:412 260x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.0 fps (1.25 ms/render) | ui frames 60.0/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=5.633333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.930667 cache-speed=1694856 decoder-frame-drop-count=0 frame-drop-count=5 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 5.6 + show 11.2 ms, the longest 25.3 (0 uploads, 0 KB), 17 draws, Mpx [0.12, 0.00, 1.94, 0.01, 0.47, 0.01]
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.7 ms, the longest 1.8 | controller.rs:852 129x, controller.rs:982 8x, view.rs:412 260x, music.rs:349 5x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 61.0 fps (1.46 ms/render) | ui frames 61.0/s (0.03 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=7.666667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.738667 cache-speed=1593804 decoder-frame-drop-count=0 frame-drop-count=5 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 7.3 + show 9.0 ms, the longest 24.4 (0 uploads, 0 KB), 17 draws, Mpx [0.12, 0.00, 1.94, 0.01, 0.47, 0.01]
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.5/s 0.5 ms, the longest 0.6 | controller.rs:852 136x, controller.rs:982 8x, view.rs:412 278x, music.rs:349 5x
+[streams] visionos failed in 57.573168ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 12.8627ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused 7CHUtmnAS-k too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.0 fps (1.33 ms/render) | ui frames 60.0/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=9.700000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.888000 cache-speed=1658507 decoder-frame-drop-count=0 frame-drop-count=6 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.7 frames/s: buffer 0.0 + drawing 7.8 + show 8.9 ms, the longest 20.4 (0 uploads, 0 KB), 17 draws, Mpx [0.12, 0.00, 1.94, 0.01, 0.47, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.8/s 0.6 ms, the longest 0.8 | controller.rs:852 132x, controller.rs:982 9x, view.rs:412 274x
+[streams] visionos failed in 63.58314ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 8.035536ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused jNQXAC9IVRw too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 46.0 fps (1.47 ms/render) | ui frames 46.0/s (0.01 ms/handle) | player renders 9.0/s | app renders 5.0/s | page renders 5.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=0.583333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.589333 cache-speed=1800 decoder-frame-drop-count=0 frame-drop-count=0 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 7.1 + show 8.8 ms, the longest 24.6 (0 uploads, 0 KB), 14 draws, Mpx [0.10, 0.04, 1.83, 0.00, 0.36, 0.01]
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 9.9/s 1.1 ms, the longest 3.0 | controller.rs:852 98x, controller.rs:982 16x, view.rs:412 220x, music.rs:349 9x, animation.rs:463 7x, animation.rs:468 16x, window.rs:2946 16x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.47 ms/render) | ui frames 60.0/s (0.01 ms/handle) | player renders 7.5/s | app renders 1.0/s | page renders 1.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=2.616667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.546667 cache-speed=25864196 decoder-frame-drop-count=0 frame-drop-count=1 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 7.0 + show 10.8 ms, the longest 28.3 (0 uploads, 0 KB), 19 draws, Mpx [0.17, 0.00, 1.94, 0.01, 0.47, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.8/s 0.9 ms, the longest 3.9 | controller.rs:852 129x, controller.rs:982 10x, view.rs:412 268x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.42 ms/render) | ui frames 61.0/s (0.01 ms/handle) | player renders 8.5/s | app renders 1.0/s | page renders 1.0/s
+[putar] opengl=true speed=1.000000 time-pos=4.633333 avsync=-0.008141 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.802667 cache-speed=1690212 decoder-frame-drop-count=0 frame-drop-count=1 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.2 frames/s: buffer 0.0 + drawing 7.6 + show 11.9 ms, the longest 24.8 (0 uploads, 0 KB), 24 draws, Mpx [0.18, 0.35, 1.97, 0.01, 0.47, 0.04]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.7/s 1.3 ms, the longest 5.8 | controller.rs:852 126x, controller.rs:982 8x, view.rs:412 262x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.0 fps (1.62 ms/render) | ui frames 60.0/s (0.01 ms/handle) | player renders 8.0/s | app renders 1.0/s | page renders 1.0/s
+[putar] opengl=true speed=1.000000 time-pos=6.666667 avsync=-0.005826 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.738667 cache-speed=1600206 decoder-frame-drop-count=0 frame-drop-count=2 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.5 frames/s: buffer 0.0 + drawing 7.7 + show 15.2 ms, the longest 33.9 (0 uploads, 0 KB), 30 draws, Mpx [0.22, 1.18, 2.53, 0.01, 0.47, 0.06]
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.6/s 1.9 ms, the longest 4.4 | controller.rs:852 132x, controller.rs:982 8x, view.rs:412 266x, music.rs:349 6x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 103.612283ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[perf] mpv 60.5 fps (1.63 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.5/s | app renders 1.0/s | page renders 1.0/s
+[putar] opengl=true speed=1.000000 time-pos=8.683333 avsync=-0.005325 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.760000 cache-speed=1643451 decoder-frame-drop-count=0 frame-drop-count=2 height=720 container-fps=60.000000 vf=
+[streams] visionos failed in 7.462497ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] Ipv6Only refused XvkUk5mEtcE too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.2 frames/s: buffer 0.0 + drawing 7.1 + show 10.5 ms, the longest 26.6 (0 uploads, 0 KB), 20 draws, Mpx [0.14, 0.35, 2.11, 0.01, 0.47, 0.02]
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 9.3/s 1.0 ms, the longest 2.4 | controller.rs:852 129x, controller.rs:982 8x, view.rs:412 260x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.42 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.5/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=10.733333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.888000 cache-speed=1588878 decoder-frame-drop-count=0 frame-drop-count=4 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.6 frames/s: buffer 0.0 + drawing 6.8 + show 10.2 ms, the longest 26.0 (0 uploads, 0 KB), 17 draws, Mpx [0.12, 0.00, 1.94, 0.01, 0.47, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.57 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.0/s | app renders 0.0/s | page renders 0.0/s
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.6/s 0.6 ms, the longest 0.7 | controller.rs:852 133x, controller.rs:982 10x, view.rs:412 276x
+[putar] opengl=true speed=1.000000 time-pos=12.766667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.845333 cache-speed=1688287 decoder-frame-drop-count=0 frame-drop-count=5 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.5 frames/s: buffer 0.0 + drawing 7.5 + show 8.1 ms, the longest 18.8 (0 uploads, 0 KB), 17 draws, Mpx [0.13, 0.00, 1.94, 0.01, 0.47, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.55 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=14.816667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.824000 cache-speed=1640854 decoder-frame-drop-count=0 frame-drop-count=7 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.8/s 0.7 ms, the longest 2.4 | controller.rs:852 131x, controller.rs:982 7x, view.rs:412 266x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.2 frames/s: buffer 0.0 + drawing 5.8 + show 11.0 ms, the longest 23.2 (0 uploads, 0 KB), 18 draws, Mpx [0.09, 0.56, 1.44, 0.00, 0.39, 0.03]
+[perf] mpv 60.5 fps (1.37 ms/render) | ui frames 60.5/s (0.06 ms/handle) | player renders 9.0/s | app renders 1.5/s | page renders 1.5/s
+[putar] opengl=true speed=1.000000 time-pos=16.850000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.781333 cache-speed=1656867 decoder-frame-drop-count=0 frame-drop-count=8 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 9.0/s 0.8 ms, the longest 1.2 | controller.rs:852 129x, controller.rs:982 8x, view.rs:412 266x, music.rs:349 6x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 59.5 fps (1.59 ms/render) | ui frames 59.0/s (0.01 ms/handle) | player renders 7.5/s | app renders 1.0/s | page renders 1.0/s
+[putar] opengl=true speed=1.000000 time-pos=18.900000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.738667 cache-speed=1622066 decoder-frame-drop-count=0 frame-drop-count=12 height=720 container-fps=60.000000 vf=
+[gpu] 7.5 frames/s: buffer 0.0 + drawing 6.8 + show 18.9 ms, the longest 54.7 (0 uploads, 0 KB), 6 draws, Mpx [0.00, 0.23, 0.90, 0.00, 0.60, 0.01]
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.4/s 0.6 ms, the longest 1.8 | controller.rs:852 118x, controller.rs:982 7x, view.rs:412 240x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 59.5 fps (2.51 ms/render) | ui frames 60.0/s (0.01 ms/handle) | player renders 6.5/s | app renders 0.0/s | page renders 0.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=20.933333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.738667 cache-speed=1693328 decoder-frame-drop-count=0 frame-drop-count=15 height=720 container-fps=60.000000 vf=
+[gpu] 6.9 frames/s: buffer 0.0 + drawing 9.1 + show 25.9 ms, the longest 70.0 (0 uploads, 0 KB), 4 draws, Mpx [0.00, 0.01, 0.92, 0.00, 0.92, 0.00]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.1/s 0.5 ms, the longest 1.0 | controller.rs:852 128x, controller.rs:982 8x, view.rs:412 262x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 59.5 fps (3.55 ms/render) | ui frames 59.5/s (0.03 ms/handle) | player renders 6.5/s | app renders 0.5/s | page renders 0.5/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=22.966667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.632000 cache-speed=1633001 decoder-frame-drop-count=0 frame-drop-count=18 height=720 container-fps=60.000000 vf=
+[gpu] 6.7 frames/s: buffer 0.0 + drawing 15.0 + show 20.9 ms, the longest 61.8 (0 uploads, 0 KB), 9 draws, Mpx [0.03, 0.93, 1.15, 0.00, 0.92, 0.02]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.8/s 1.1 ms, the longest 1.8 | controller.rs:852 123x, controller.rs:982 7x, view.rs:412 250x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 59.0 fps (3.92 ms/render) | ui frames 59.0/s (0.01 ms/handle) | player renders 7.0/s | app renders 0.5/s | page renders 0.5/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=24.983333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.589333 cache-speed=1620834 decoder-frame-drop-count=0 frame-drop-count=24 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 6.5 frames/s: buffer 0.0 + drawing 11.1 + show 23.5 ms, the longest 69.8 (0 uploads, 0 KB), 15 draws, Mpx [0.09, 1.85, 1.70, 0.00, 0.92, 0.04]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.5/s 1.6 ms, the longest 3.8 | controller.rs:852 122x, controller.rs:982 9x, view.rs:412 250x, music.rs:349 6x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 58.5 fps (3.75 ms/render) | ui frames 57.5/s (0.01 ms/handle) | player renders 7.5/s | app renders 1.0/s | page renders 1.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=27.083333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.568000 cache-speed=1709635 decoder-frame-drop-count=0 frame-drop-count=32 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.0 frames/s: buffer 0.0 + drawing 9.1 + show 24.1 ms, the longest 46.6 (0 uploads, 0 KB), 6 draws, Mpx [0.01, 0.27, 1.03, 0.00, 0.92, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 6.4/s 0.5 ms, the longest 0.6 | controller.rs:852 114x, controller.rs:982 8x, view.rs:412 234x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 58.5 fps (3.87 ms/render) | ui frames 59.0/s (0.03 ms/handle) | player renders 5.5/s | app renders 0.0/s | page renders 0.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=29.166667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.632000 cache-speed=1652569 decoder-frame-drop-count=0 frame-drop-count=36 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 6.8 frames/s: buffer 0.0 + drawing 9.5 + show 15.9 ms, the longest 65.6 (0 uploads, 0 KB), 9 draws, Mpx [0.01, 0.01, 1.87, 0.00, 0.58, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 9.0/s 0.8 ms, the longest 2.3 | controller.rs:852 134x, controller.rs:982 9x, view.rs:412 280x
+[perf] mpv 61.0 fps (1.58 ms/render) | ui frames 61.5/s (0.01 ms/handle) | player renders 9.0/s | app renders 2.0/s | page renders 2.0/s
+[putar] opengl=true speed=1.000000 time-pos=31.216667 avsync=-0.005244 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=28.416000 cache-speed=836949 decoder-frame-drop-count=0 frame-drop-count=36 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 8.2 + show 8.6 ms, the longest 29.8 (0 uploads, 0 KB), 17 draws, Mpx [0.14, 0.03, 1.88, 0.01, 0.47, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 9.4/s 1.4 ms, the longest 3.5 | controller.rs:852 126x, controller.rs:982 8x, view.rs:412 254x, animation.rs:468 10x, window.rs:2946 10x
+[perf] mpv 61.0 fps (1.77 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 9.0/s | app renders 4.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=33.250000 avsync=-0.009619 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=26.389333 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=37 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 8.9 + show 9.7 ms, the longest 23.5 (0 uploads, 0 KB), 23 draws, Mpx [0.34, 0.03, 1.42, 0.07, 0.48, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.0 fps (1.69 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.5/s | app renders 0.0/s | page renders 0.0/s
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.3/s 0.8 ms, the longest 1.9 | controller.rs:852 129x, controller.rs:982 8x, view.rs:412 260x
+[putar] opengl=true speed=1.000000 time-pos=35.300000 avsync=-0.005935 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=24.298667 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=39 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.4 frames/s: buffer 0.0 + drawing 11.0 + show 9.5 ms, the longest 25.4 (0 uploads, 0 KB), 23 draws, Mpx [0.34, 0.00, 1.45, 0.07, 0.48, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.89 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=37.350000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=22.421333 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=41 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.9/s 1.2 ms, the longest 5.5 | controller.rs:852 127x, controller.rs:982 8x, view.rs:412 258x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.1 frames/s: buffer 0.0 + drawing 11.6 + show 10.4 ms, the longest 31.6 (0 uploads, 0 KB), 28 draws, Mpx [0.38, 0.68, 1.82, 0.07, 0.48, 0.02]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (2.04 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.5/s | app renders 1.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=39.400000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=20.373333 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=43 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.2/s 0.7 ms, the longest 1.3 | controller.rs:852 131x, controller.rs:982 9x, view.rs:412 266x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 7.3 frames/s: buffer 0.0 + drawing 12.6 + show 11.2 ms, the longest 44.0 (0 uploads, 0 KB), 30 draws, Mpx [0.39, 0.88, 1.93, 0.07, 0.48, 0.03]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.72 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 6.5/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=41.450000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=18.261333 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=45 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 1.0 ms, the longest 3.4 | controller.rs:852 126x, controller.rs:982 8x, view.rs:412 254x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.2 frames/s: buffer 0.0 + drawing 10.4 + show 9.6 ms, the longest 25.6 (0 uploads, 0 KB), 23 draws, Mpx [0.34, 0.05, 1.48, 0.07, 0.48, 0.02]
+[perf] mpv 60.5 fps (1.81 ms/render) | ui frames 60.5/s (0.04 ms/handle) | player renders 9.0/s | app renders 1.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=43.466667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=16.170667 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=45 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.5/s 0.6 ms, the longest 0.9 | controller.rs:852 126x, controller.rs:982 7x, view.rs:412 254x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.69 ms/render) | ui frames 60.5/s (0.02 ms/handle) | player renders 7.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=45.483333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=14.080000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=45 height=720 container-fps=60.000000 vf=
+[gpu] 7.9 frames/s: buffer 0.0 + drawing 10.1 + show 9.0 ms, the longest 23.9 (0 uploads, 0 KB), 23 draws, Mpx [0.34, 0.00, 1.45, 0.07, 0.48, 0.01]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.6 ms, the longest 0.7 | controller.rs:852 130x, controller.rs:982 8x, view.rs:412 268x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 61.0 fps (1.75 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.5/s | app renders 4.0/s | page renders 0.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=47.500000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=12.032000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=45 height=720 container-fps=60.000000 vf=
+[streams] visionos failed in 65.108879ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[gpu] 8.2 frames/s: buffer 0.0 + drawing 7.8 + show 11.0 ms, the longest 25.4 (2 uploads, 39 KB), 20 draws, Mpx [0.14, 0.28, 2.55, 0.03, 0.36, 0.02]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 26.244266ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused IzHBtmy8Qa8 too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] visionos failed in 52.294164ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.7/s 1.3 ms, the longest 3.0 | controller.rs:852 131x, controller.rs:982 8x, view.rs:412 270x, animation.rs:468 9x, window.rs:2946 9x
+[streams] visionos failed in 7.367714ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused IzHBtmy8Qa8 too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.0 fps (1.91 ms/render) | ui frames 60.5/s (0.03 ms/handle) | player renders 7.5/s | app renders 1.5/s | page renders 0.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=49.566667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=9.941333 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=48 height=720 container-fps=60.000000 vf=
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 6.8 + show 10.3 ms, the longest 20.3 (0 uploads, 0 KB), 18 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.6 ms, the longest 0.7 | controller.rs:852 129x, controller.rs:982 10x, view.rs:412 268x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 61.0 fps (1.84 ms/render) | ui frames 61.0/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[putar] opengl=true speed=1.000000 time-pos=51.600000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=7.829333 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=49 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 7.2 + show 9.1 ms, the longest 19.3 (0 uploads, 0 KB), 18 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.5/s 0.6 ms, the longest 1.6 | controller.rs:852 127x, controller.rs:982 8x, view.rs:412 260x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.0 fps (1.98 ms/render) | ui frames 60.0/s (0.06 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[mpv] slow get speed: 33.690056ms on None
+[putar] opengl=true speed=1.000000 time-pos=53.683333 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=5.760000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=51 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 7.1 + show 10.6 ms, the longest 23.8 (0 uploads, 0 KB), 18 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.7 ms, the longest 1.8 | controller.rs:852 129x, controller.rs:982 8x, view.rs:412 258x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.76 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=55.733333 avsync=-0.008304 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=3.904000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=53 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[gpu] 8.2 frames/s: buffer 0.0 + drawing 6.5 + show 11.8 ms, the longest 23.8 (0 uploads, 0 KB), 18 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.7/s 0.9 ms, the longest 2.0 | controller.rs:852 131x, controller.rs:982 8x, view.rs:412 262x
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.85 ms/render) | ui frames 60.5/s (0.02 ms/handle) | player renders 7.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=57.600000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=2.112000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=54 height=720 container-fps=60.000000 vf=
+[perf] mpv 2.5 fps (0.58 ms/render) | ui frames 2.5/s (0.01 ms/handle) | player renders 3.5/s | app renders 2.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=57.600000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=2.112000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=54 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 3.5/s 1.4 ms, the longest 3.7 | controller.rs:852 27x, view.rs:412 62x
+[gpu] 3.8 frames/s: buffer 0.0 + drawing 8.0 + show 8.5 ms, the longest 34.7 (0 uploads, 0 KB), 19 draws, Mpx [0.05, 0.14, 2.80, 0.00, 0.29, 0.02]
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.5/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=57.600000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=2.112000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=54 height=720 container-fps=60.000000 vf=
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=57.600000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=2.112000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=54 height=720 container-fps=60.000000 vf=
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 1.0/s | app renders 1.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=57.600000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=2.112000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=54 height=720 container-fps=60.000000 vf=
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=57.600000 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=2.112000 cache-speed=0 decoder-frame-drop-count=0 frame-drop-count=54 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 1.0/s 1.5 ms, the longest 1.8 | 
+[gpu] 0.7 frames/s: buffer 0.0 + drawing 6.3 + show 8.7 ms, the longest 15.0 (0 uploads, 0 KB), 18 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+[streams] visionos failed in 103.253501ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 4.892414ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused IzHBtmy8Qa8 too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] visionos failed in 57.607105ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[perf] mpv 12.0 fps (1.58 ms/render) | ui frames 12.0/s (0.02 ms/handle) | player renders 4.0/s | app renders 2.5/s | page renders 0.0/s
+[streams] visionos failed in 33.948383ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[streams] Ipv6Only refused gIEm64OgpDY too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[putar] opengl=true speed=1.000000 time-pos=0.566667 avsync=0.000000 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.589333 cache-speed=807 decoder-frame-drop-count=0 frame-drop-count=0 height=720 container-fps=60.000000 vf=
+[streams] visionos failed in 55.844086ms: visionOS: Sign in to confirm you’re not a bot (LOGIN_REQUIRED)
+[streams] visionos failed in 4.418974ms: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+[streams] Ipv6Only refused gIEm64OgpDY too: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+yt-dlp: yt-dlp not found (install it or set its path in Settings)
+Innertube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.3/s 1.1 ms, the longest 5.4 | controller.rs:852 100x, controller.rs:982 23x, view.rs:412 232x, music.rs:349 6x, window.rs:2946 6x
+[gpu] 8.2 frames/s: buffer 0.0 + drawing 8.4 + show 10.5 ms, the longest 30.0 (0 uploads, 0 KB), 19 draws, Mpx [0.02, 0.29, 3.22, 0.00, 0.40, 0.02]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.76 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.5/s | app renders 1.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=2.600000 avsync=-0.006369 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.760000 cache-speed=25759667 decoder-frame-drop-count=0 frame-drop-count=1 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 7.8/s 0.6 ms, the longest 0.7 | controller.rs:852 131x, controller.rs:982 8x, view.rs:412 270x
+[gpu] 7.8 frames/s: buffer 0.0 + drawing 7.4 + show 10.1 ms, the longest 27.2 (0 uploads, 0 KB), 19 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[perf] mpv 60.5 fps (1.95 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 7.5/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=4.633333 avsync=-0.011996 current-ao=null volume=100.000000 paused-for-cache=no demuxer-cache-duration=29.802667 cache-speed=1679970 decoder-frame-drop-count=0 frame-drop-count=3 height=720 container-fps=60.000000 vf=
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+Cannot connect to server socket err = No such file or directory
+Cannot connect to server request channel
+jack server is not running or cannot be started
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+JackShmReadWritePtr::~JackShmReadWritePtr - Init not done for -1, skipping unlock
+ALSA lib confmisc.c:165:(snd_config_get_card) [error.core] Cannot get card index for 0
+couldn't open play stream: No such file or directory
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.5 ms, the longest 0.7 | controller.rs:852 130x, controller.rs:982 8x, view.rs:412 268x, music.rs:349 6x
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 7.5 + show 10.2 ms, the longest 27.5 (0 uploads, 0 KB), 19 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+[perf] mpv 60.5 fps (1.84 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=6.783333 avsync=0.000000 current-ao=alsa volume=100.000000 paused-for-cache=no demuxer-cache-duration=0.490667 cache-speed=1681025 decoder-frame-drop-count=0 frame-drop-count=11 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.5 ms, the longest 0.6 | controller.rs:852 128x, view.rs:412 264x
+[gpu] 8.3 frames/s: buffer 0.0 + drawing 6.5 + show 11.0 ms, the longest 22.4 (0 uploads, 0 KB), 19 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+[perf] mpv 60.0 fps (1.11 ms/render) | ui frames 60.0/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.5/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=8.566667 avsync=0.000000 current-ao= volume=100.000000 paused-for-cache=no demuxer-cache-duration=2.282667 cache-speed=2159728 decoder-frame-drop-count=0 frame-drop-count=11 height=720 container-fps=60.000000 vf=
+[perf] mpv 0.0 fps (0.00 ms/render) | ui frames 0.0/s (0.00 ms/handle) | player renders 0.5/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=8.566667 avsync=0.000000 current-ao= volume=100.000000 paused-for-cache=no demuxer-cache-duration=2.282667 cache-speed=153148 decoder-frame-drop-count=0 frame-drop-count=11 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 1.3/s 0.9 ms, the longest 1.5 | controller.rs:852 15x, view.rs:412 38x
+[gpu] 1.3 frames/s: buffer 0.0 + drawing 8.8 + show 7.9 ms, the longest 20.2 (0 uploads, 0 KB), 19 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+[perf] mpv 31.0 fps (1.38 ms/render) | ui frames 31.0/s (0.01 ms/handle) | player renders 4.5/s | app renders 0.5/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=9.783333 avsync=0.000000 current-ao= volume=100.000000 paused-for-cache=no demuxer-cache-duration=3.434667 cache-speed=771085 decoder-frame-drop-count=0 frame-drop-count=11 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.4/s 0.5 ms, the longest 0.6 | controller.rs:852 128x, controller.rs:982 7x, view.rs:412 256x
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 7.6 + show 9.4 ms, the longest 20.3 (0 uploads, 0 KB), 19 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+[perf] mpv 59.5 fps (1.21 ms/render) | ui frames 59.5/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=11.783333 avsync=0.000000 current-ao= volume=100.000000 paused-for-cache=no demuxer-cache-duration=5.418667 cache-speed=1580609 decoder-frame-drop-count=0 frame-drop-count=11 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.5/s 0.5 ms, the longest 0.6 | controller.rs:852 128x, view.rs:412 264x
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 7.5 + show 9.2 ms, the longest 20.7 (0 uploads, 0 KB), 19 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]
+[perf] mpv 60.5 fps (1.27 ms/render) | ui frames 60.5/s (0.01 ms/handle) | player renders 8.0/s | app renders 0.0/s | page renders 0.0/s
+[putar] opengl=true speed=1.000000 time-pos=13.783333 avsync=0.000000 current-ao= volume=100.000000 paused-for-cache=no demuxer-cache-duration=7.338667 cache-speed=1568727 decoder-frame-drop-count=0 frame-drop-count=11 height=720 container-fps=60.000000 vf=
+[draw] moved 0.0/s 0.0 ms, the longest 0.0 | drawn 8.5/s 0.5 ms, the longest 0.6 | controller.rs:852 127x, view.rs:412 262x
+[gpu] 8.4 frames/s: buffer 0.0 + drawing 7.3 + show 8.3 ms, the longest 20.4 (0 uploads, 0 KB), 19 draws, Mpx [0.02, 0.29, 3.29, 0.01, 0.29, 0.02]

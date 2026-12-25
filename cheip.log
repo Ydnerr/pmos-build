@@ -1,0 +1,137 @@
+
+running 1 test
+wayland: Cheip OS' own data is hidden from Store apps, hidden from the browser
+   0.0 s  window 1 opened, from "linux.streamtube"
+   0.0 s  full screen false
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: false, stopped: true, title: "", artist: "", art: "", track: "", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 109, tv_nsec: 346984267 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: false, stopped: true, title: "", artist: "", art: "", track: "", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 109, tv_nsec: 347387905 }, can_next: false, can_seek: false }
+   0.4 s  window 1 is called "Stream Tube"
+   1.1 s  keyboard wanted
+   1.3 s  keyboard not wanted
+  15.0 s  opened 1 (13 frames so far)
+  15.0 s  shot 01-beranda (13 frames so far)
+  16.0 s  tap 330 28 (13 frames so far)
+  16.2 s  keyboard wanted
+  19.0 s  shot 02-cari (20 frames so far)
+  20.0 s  text me at the zoo (22 frames so far)
+  24.0 s  shot 03-saran (32 frames so far)
+  25.0 s  key 28 (34 frames so far)
+  25.1 s  window 1 is called "me at the zoo - Stream Tube"
+  25.1 s  keyboard not wanted
+  36.0 s  shot 04-hasil (42 frames so far)
+  37.0 s  drag 180 500 180 260 (42 frames so far)
+  38.0 s  drag 180 500 180 260 (49 frames so far)
+  39.0 s  shot 19-hasil-geser (56 frames so far)
+  40.0 s  drag 180 260 180 500 (57 frames so far)
+  41.0 s  drag 180 260 180 500 (64 frames so far)
+  42.0 s  drag 180 260 180 500 (71 frames so far)
+  44.0 s  tap 180 250 (80 frames so far)
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "", track: "/org/streamtube/video/v6a4e515841433949565277", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 153, tv_nsec: 58274254 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "", track: "/org/streamtube/video/v6a4e515841433949565277", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 153, tv_nsec: 58645643 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 153, tv_nsec: 88635608 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 153, tv_nsec: 89051807 }, can_next: false, can_seek: false }
+  44.1 s  window 1 is called "Watch - Stream Tube"
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Me at the zoo", artist: "jawed", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 18273, rate: 1.0, at: Instant { tv_sec: 153, tv_nsec: 639733097 }, can_next: true, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Me at the zoo", artist: "jawed", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 18770, rate: 1.0, at: Instant { tv_sec: 153, tv_nsec: 640226066 }, can_next: true, can_seek: true }
+  55.0 s  shot 05-video (166 frames so far)
+  56.0 s  tap 180 414 (173 frames so far)
+test wl::aeri_test::real_app has been running for over 60 seconds
+  61.0 s  shot 06-komentar (212 frames so far)
+  62.0 s  drag 180 500 180 440 (219 frames so far)
+  65.0 s  shot 07-komentar-geser (242 frames so far)
+  66.0 s  drag 180 560 180 260 (249 frames so far)
+  67.0 s  drag 180 560 180 260 (255 frames so far)
+  68.0 s  drag 180 560 180 260 (262 frames so far)
+  69.0 s  drag 180 560 180 260 (269 frames so far)
+  70.0 s  drag 180 560 180 260 (276 frames so far)
+  71.0 s  drag 180 560 180 260 (283 frames so far)
+  72.0 s  drag 180 560 180 260 (290 frames so far)
+  73.0 s  drag 180 560 180 260 (297 frames so far)
+  75.0 s  back (312 frames so far)
+  78.0 s  shot 08-komentar-tutup (335 frames so far)
+  79.0 s  drag 180 560 180 300 (342 frames so far)
+  80.0 s  drag 180 560 180 300 (348 frames so far)
+  81.0 s  drag 180 560 180 300 (355 frames so far)
+  82.0 s  drag 180 560 180 300 (362 frames so far)
+  83.0 s  drag 180 560 180 300 (369 frames so far)
+  85.0 s  shot 16-saran-geser (384 frames so far)
+  86.0 s  drag 180 420 180 380 (390 frames so far)
+  87.0 s  shot 17-saran-geser-dikit (396 frames so far)
+  88.0 s  tap 180 420 (402 frames so far)
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 83725410 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 85903308 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/pB3RADZ-RMU.jpg", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 127062946 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/pB3RADZ-RMU.jpg", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 127436911 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/pB3RADZ-RMU.jpg", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 60000000, position: 0, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 523083026 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/pB3RADZ-RMU.jpg", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 60000000, position: 0, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 523629964 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/pB3RADZ-RMU.jpg", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 60000000, position: 1778, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 551735559 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/pB3RADZ-RMU.jpg", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 60000000, position: 2349, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 552308530 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Avengers: Memesday | Final Trailer", artist: "TortillaDelta13", art: "file:///home/cheip/.cache/streamtube/mpris/pB3RADZ-RMU.jpg", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 60000000, position: 100554, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 644908939 }, can_next: true, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Avengers: Memesday | Final Trailer", artist: "TortillaDelta13", art: "file:///home/cheip/.cache/streamtube/mpris/pB3RADZ-RMU.jpg", track: "/org/streamtube/video/v7042335241445a2d524d55", length: 60000000, position: 101007, rate: 1.0, at: Instant { tv_sec: 197, tv_nsec: 645347050 }, can_next: true, can_seek: true }
+  98.0 s  shot 18-saran-dibuka (481 frames so far)
+  99.0 s  back (487 frames so far)
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "", track: "/org/streamtube/video/v6a4e515841433949565277", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 207, tv_nsec: 988352072 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "", track: "/org/streamtube/video/v6a4e515841433949565277", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 207, tv_nsec: 988771095 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "", track: "/org/streamtube/video/v6a4e515841433949565277", length: 0, position: 10650000, rate: 1.0, at: Instant { tv_sec: 207, tv_nsec: 999576957 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 0, position: 10650000, rate: 1.0, at: Instant { tv_sec: 208, tv_nsec: 10228758 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 0, position: 10650000, rate: 1.0, at: Instant { tv_sec: 208, tv_nsec: 10642124 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 0, rate: 1.0, at: Instant { tv_sec: 208, tv_nsec: 447509138 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 0, rate: 1.0, at: Instant { tv_sec: 208, tv_nsec: 447909639 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 4067, rate: 1.0, at: Instant { tv_sec: 208, tv_nsec: 504437732 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "", artist: "", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 4590, rate: 1.0, at: Instant { tv_sec: 208, tv_nsec: 504918396 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Me at the zoo", artist: "jawed", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 250612, rate: 1.0, at: Instant { tv_sec: 208, tv_nsec: 742487260 }, can_next: true, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Me at the zoo", artist: "jawed", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 251237, rate: 1.0, at: Instant { tv_sec: 208, tv_nsec: 742893337 }, can_next: true, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Me at the zoo", artist: "jawed", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 251576, rate: 1.0, at: Instant { tv_sec: 208, tv_nsec: 743234213 }, can_next: true, can_seek: true }
+ 103.0 s  tap 180 60 (519 frames so far)
+ 105.0 s  tap 338 22 (535 frames so far)
+ 107.0 s  shot 09-menu (550 frames so far)
+ 108.0 s  back (556 frames so far)
+ 110.0 s  shot 20-menu-ditutup (572 frames so far)
+ 114.0 s  tap 180 60 (602 frames so far)
+ 115.0 s  tap 338 174 (610 frames so far)
+ 115.1 s  full screen true
+ 117.0 s  size 640 360 (626 frames so far)
+ 121.0 s  tap 320 100 (652 frames so far)
+ 122.0 s  tap 617 22 (658 frames so far)
+ 124.0 s  shot 21-menu-miring (671 frames so far)
+ 125.0 s  back (677 frames so far)
+ 127.0 s  shot 22-miring-ditutup (690 frames so far)
+ 128.0 s  back (695 frames so far)
+ 128.1 s  full screen false
+ 129.0 s  size 360 612 (703 frames so far)
+ 131.0 s  back (719 frames so far)
+ 131.2 s  window 1 is called "me at the zoo - Stream Tube"
+ 135.0 s  shot 10-mini (750 frames so far)
+ 136.0 s  tap 332 345 (756 frames so far)
+ 139.0 s  shot 11-menu-kartu (779 frames so far)
+ 140.0 s  back (785 frames so far)
+ 142.0 s  shot 23-menu-kartu-ditutup (801 frames so far)
+ 145.0 s  tap 135 586 (823 frames so far)
+ 145.2 s  window 1 is called "Shorts - Stream Tube"
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Me at the zoo", artist: "jawed", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 53203185, rate: 1.0, at: Instant { tv_sec: 260, tv_nsec: 694072420 }, can_next: true, can_seek: true }
+ 155.0 s  shot 12-shorts (902 frames so far)
+ 156.0 s  tap 324 368 (908 frames so far)
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: false, stopped: false, title: "Me at the zoo", artist: "jawed", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 57600000, rate: 1.0, at: Instant { tv_sec: 265, tv_nsec: 6744150 }, can_next: true, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: false, stopped: false, title: "Me at the zoo", artist: "jawed", art: "file:///home/cheip/.cache/streamtube/mpris/jNQXAC9IVRw.jpg", track: "/org/streamtube/video/v6a4e515841433949565277", length: 60000000, position: 57600000, rate: 1.0, at: Instant { tv_sec: 265, tv_nsec: 7168996 }, can_next: true, can_seek: true }
+ 163.0 s  shot 13-shorts-komentar (916 frames so far)
+ 164.0 s  back (916 frames so far)
+ 166.0 s  shot 14-shorts-tutup (917 frames so far)
+ 167.0 s  drag 180 450 180 150 (917 frames so far)
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "", track: "/org/streamtube/video/v497a4842746d7938516138", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 276, tv_nsec: 83816992 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "", track: "/org/streamtube/video/v497a4842746d7938516138", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 276, tv_nsec: 84332761 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 276, tv_nsec: 137263012 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 0, position: 0, rate: 1.0, at: Instant { tv_sec: 276, tv_nsec: 137571126 }, can_next: false, can_seek: false }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 60000000, position: 0, rate: 1.0, at: Instant { tv_sec: 276, tv_nsec: 569787334 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 60000000, position: 0, rate: 1.0, at: Instant { tv_sec: 276, tv_nsec: 570191412 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 60000000, position: 1343, rate: 1.0, at: Instant { tv_sec: 276, tv_nsec: 615768573 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 60000000, position: 1913, rate: 1.0, at: Instant { tv_sec: 276, tv_nsec: 616299871 }, can_next: false, can_seek: true }
+ 171.0 s  shot 15-shorts-2 (947 frames so far)
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: false, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 60000000, position: 8566666, rate: 1.0, at: Instant { tv_sec: 284, tv_nsec: 954503452 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: false, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 60000000, position: 8566666, rate: 1.0, at: Instant { tv_sec: 284, tv_nsec: 954858256 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 60000000, position: 8568649, rate: 1.0, at: Instant { tv_sec: 287, tv_nsec: 954250106 }, can_next: false, can_seek: true }
+player: Player { name: "org.mpris.MediaPlayer2.streamtube", app: "linux.streamtube", playing: true, stopped: false, title: "Bro took him straight to GYM💀💀", artist: "SpeedShor7s", art: "file:///home/cheip/.cache/streamtube/mpris/IzHBtmy8Qa8.jpg", track: "/org/streamtube/video/v497a4842746d7938516138", length: 60000000, position: 8569193, rate: 1.0, at: Instant { tv_sec: 287, tv_nsec: 954757483 }, can_next: false, can_seek: true }
+ 186.0 s  closed 0 (1043 frames so far)
+test wl::aeri_test::real_app ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 135 filtered out; finished in 186.02s
+

@@ -1,0 +1,12 @@
+281 dilepas
+284 Pause
+287 Play
+minta kartu lagi: 231x
+      1 [   0.042][v][cplayer] Set property: ao="" -> 1
+    221 [   0.547][i][cplayer] AO: [null] 48000Hz stereo 2ch s16
+      1 [ 123.056][v][cplayer] Set property: ao="" -> 1
+     12 [ 123.578][i][cplayer] AO: [null] 48000Hz stereo 2ch s16
+      1 [ 129.255][i][cplayer] AO: [alsa] 48000Hz stereo 2ch s16
+      1 [ 129.664][v][cplayer] audio draining
+      1 [ 131.923][v][cplayer] Set property: ao="null" -> 1
+      1 [ 134.943][v][cplayer] Set property: ao="" -> 1
