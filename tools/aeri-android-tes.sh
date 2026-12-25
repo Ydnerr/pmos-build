@@ -37,7 +37,7 @@ ukuran() {
 ukuran
 
 isi 200 28; a input text hindia; a input keyevent 66; sleep 10; foto 07-hasil
-isi 320 461 3; foto 07b-menu-lagu; tap 230 $((bawah - 25)) 4; foto 07c-dialog; a input keyevent 4; sleep 2
+isi 320 461 3; foto 07b-menu-lagu; tap 230 589 6; foto 07c-info-lagu; a input keyevent 4; sleep 2
 isi 80 186 10; foto 08-artis
 a input swipe 540 1700 540 700 250; sleep 3; foto 09-artis-bawah
 isi 80 576 10; foto 09b-album
@@ -46,7 +46,7 @@ a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 # lebih dari tiga lagu, layarnya mati
 tap 225 $tab 4; isi 154 231 4; foto 10-unduhan
 isi 50 286 5; foto 11-putar
-tap 150 $((tab - 60)) 5; foto 12-pemutar
+tap 150 $((tab - 60)) 5; foto 12-pemutar; isi 331 36 3; foto 12a-menu-pemutar; a input keyevent 4; sleep 1
 tap 225 $((bawah - 17)) 3; foto 12b-berikutnya; tap 135 $((bawah - 17)) 6; foto 12c-lirik; tap 45 $((bawah - 17)) 2
 a cmd statusbar expand-notifications; sleep 3; foto 13-notifikasi; a cmd statusbar collapse; sleep 1
 a dumpsys media_session > $F/sesi.txt
@@ -69,8 +69,8 @@ a dumpsys activity activities | grep -m3 -iE "ResumedActivity|topResumed" >> $F/
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 18-dibuka-lagi
 a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 4; foto 19-miring
 a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
-tap 315 $tab; isi 70 219; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
-isi 70 311; foto 21c-setelan-lirik; a input keyevent 4; sleep 2; isi 70 485; foto 21d-tema; a input keyevent 4; sleep 2
+tap 315 $tab; foto 20b-setelan; isi 70 587; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
+isi 70 413; foto 21d-tema; a input keyevent 4; sleep 2
 a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah
 tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; foto 22c-tentang-bawah; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
 
