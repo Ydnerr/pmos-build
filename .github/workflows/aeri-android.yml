@@ -17,7 +17,7 @@ jobs:
     with:
       repository: Ydnerr/ferro
       ref: ${{ contains(github.event.head_commit.message, '[main]') && 'main' || 'coba' }}
-      test: ${{ contains(github.event.head_commit.message, '[suggestions]') && 'suggestions' || contains(github.event.head_commit.message, '[exports]') && 'exports' || contains(github.event.head_commit.message, '[starts]') && 'starts' || contains(github.event.head_commit.message, '[profile]') && 'profile' || contains(github.event.head_commit.message, '[themes]') && 'themes' || 'all' }}
+      test: ${{ contains(github.event.head_commit.message, '[suggestions]') && 'suggestions' || contains(github.event.head_commit.message, '[exports]') && 'exports' || contains(github.event.head_commit.message, '[starts]') && 'starts' || contains(github.event.head_commit.message, '[profile]') && 'profile' || contains(github.event.head_commit.message, '[themes]') && 'themes' || contains(github.event.head_commit.message, '[old_folder]') && 'old_folder' || 'all' }}
 
   foto:
     needs: tes
