@@ -102,4 +102,5 @@ tap 150 $((tab - 60)) 5; foto 28b-terang-pemutar; a input keyevent 4; sleep 2; t
 # Warna HP ganti waktu Ferro kebuka, kayak habis ganti wallpaper: prosesnya harus tetap yang sama.
 p=$(a pidof $P); a "settings put secure theme_customization_overlay_packages '{\"android.theme.customization.system_palette\":\"FF0000\",\"android.theme.customization.color_source\":\"preset\"}'"; sleep 8
 echo "warna HP ganti: pid $p, sekarang $(a pidof $P)" | tee $F/warna.txt
-adb logcat -d -b main,system,crash,events -t 4000 | grep -E "ferro|aeri|AndroidRuntime|DEBUG  |Fatal|wm_relaunch|wm_destroy|am_proc_died|am_kill|am_crash" | tail -300 > $F/terang.log
+adb logcat -d -b main,system,crash,events -t 4000 | grep -E "ferro|aeri|AndroidRuntime|DEBUG  |Fatal|wm_relaunch|wm_destroy|am_proc_died|am_kill|am_crash|Zygote|EGL" | tail -300 > $F/terang.log
+a "run-as $P cat files/ferro.log" > $F/terang-ferro.log
