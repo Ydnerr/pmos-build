@@ -1,7 +1,8 @@
 name: Aeri Android
 
-# Tes Ferro (Ydnerr/ferro) di emulator. APK buat HP dibuild di repo Ferro-nya sendiri.
-# Foto dan lognya masuk ke branch shots-aeri-android.
+# Tes Ferro pakai workflow-nya sendiri: .github/workflows/emulator.yml di Ydnerr/ferro, branch coba.
+# Di pesan commit: [main] = yang dites branch main. [suggestions], [exports], [starts], [profile],
+# [themes] = tes itu aja. Hasilnya di branch shots-aeri-android, biar kebaca tanpa unduh artifact.
 on:
   push:
     branches: [aeri-android]
@@ -9,23 +10,38 @@ on:
 permissions:
   contents: write
 
-env:
-  NDK: 27.2.12479018
-  # Branch Ferro yang dites. [main] di pesan commit: main, buat bandingin.
-  FERRO: ${{ contains(github.event.head_commit.message, '[main]') && 'main' || 'coba' }}
-
 jobs:
-  # Isi pesan commit [lock]: Cargo.lock Android disamain sama Cargo.toml-nya dan sama versi paket di
-  # akar, yang dapat perbaikan keamanan duluan. Hasilnya di branch foto, sama pemeriksaan RustSec-nya.
+  tes:
+    if: ${{ !contains(github.event.head_commit.message, '[lock]') && !contains(github.event.head_commit.message, '[lirik]') }}
+    uses: Ydnerr/ferro/.github/workflows/emulator.yml@coba
+    with:
+      repository: Ydnerr/ferro
+      ref: ${{ contains(github.event.head_commit.message, '[main]') && 'main' || 'coba' }}
+      test: ${{ contains(github.event.head_commit.message, '[suggestions]') && 'suggestions' || contains(github.event.head_commit.message, '[exports]') && 'exports' || contains(github.event.head_commit.message, '[starts]') && 'starts' || contains(github.event.head_commit.message, '[profile]') && 'profile' || contains(github.event.head_commit.message, '[themes]') && 'themes' || 'all' }}
+
+  foto:
+    needs: tes
+    if: ${{ always() && needs.tes.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: emulator, path: foto}
+      - env: {TOKEN: "${{ github.token }}"}
+        run: |
+          cd foto && git init -q -b shots && git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -q --allow-empty -m "run $GITHUB_RUN_ID"
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" shots:shots-aeri-android
+
+  # [lock]: Cargo.lock Android disamain sama Cargo.toml-nya dan sama versi paket di akar, yang dapat
+  # perbaikan keamanan duluan. Hasilnya di branch foto, sama pemeriksaan RustSec-nya.
   lock:
     if: ${{ contains(github.event.head_commit.message, '[lock]') }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
       - run: |
-          cp tools/samain-lock.py /tmp/samain.py && git clone -q --depth 1 -b $FERRO https://github.com/Ydnerr/ferro /tmp/ferro && cd /tmp/ferro/android/native
+          git clone -q --depth 1 -b coba https://github.com/Ydnerr/ferro /tmp/ferro && cd /tmp/ferro/android/native
           cargo metadata --format-version 1 > /dev/null
-          python3 /tmp/samain.py ../../Cargo.lock Cargo.lock
+          python3 sync-lock.py ../../Cargo.lock Cargo.lock
           cargo metadata --locked --format-version 1 > /dev/null
           mkdir /tmp/f && cp Cargo.lock /tmp/f && cargo install -q --locked cargo-audit && { cargo audit > /tmp/f/audit.txt 2>&1 || true; } && cd /tmp/f
           git init -q -b shots && git add -A && git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "Cargo.lock $GITHUB_RUN_ID"
@@ -33,7 +49,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
 
-  # Isi pesan commit "[lirik] Judul|Artis|detik": kiriman LRCLIB buat lagu itu, di log.
+  # "[lirik] Judul|Artis|detik": kiriman LRCLIB buat lagu itu, di log.
   lirik:
     if: ${{ startsWith(github.event.head_commit.message, '[lirik]') }}
     runs-on: ubuntu-24.04
@@ -41,112 +57,3 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 tools/lirik.py "$(head -1 <<< "$PESAN" | cut -d' ' -f2-)"
         env: {PESAN: "${{ github.event.head_commit.message }}"}
-
-  uji:
-    name: cargo test
-    if: ${{ !contains(github.event.head_commit.message, '[') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - run: git clone -q --depth 1 -b $FERRO https://github.com/Ydnerr/ferro .
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: |
-          sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev > /dev/null
-          cargo test --locked
-
-  apk:
-    name: ${{ matrix.arch }}
-    if: ${{ !contains(github.event.head_commit.message, '[lock]') && !contains(github.event.head_commit.message, '[lirik]') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x86_64]
-    env:
-      EMULATOR: ${{ matrix.arch == 'x86_64' }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          git clone -q --depth 30 -b $FERRO https://github.com/Ydnerr/ferro aeri
-          echo "COMMIT=$(git -C aeri log -1 --format=%h -- . ':!*.md' ':!android/touch-tests' ':!.github')" >> "$GITHUB_ENV"
-
-      # Commit yang sama nggak dibuild dua kali: ganti langkah tes doang jadi cepat.
-      - uses: actions/cache@v4
-        id: jadi
-        with:
-          path: apk
-          key: aeri-android-${{ matrix.arch }}-${{ env.COMMIT }}-nama
-
-      - uses: actions/setup-java@v4
-        if: steps.jadi.outputs.cache-hit != 'true'
-        with: {distribution: temurin, java-version: 17}
-      - uses: dtolnay/rust-toolchain@stable
-        if: steps.jadi.outputs.cache-hit != 'true'
-        with: {targets: "${{ matrix.arch }}-linux-android"}
-      - uses: Swatinem/rust-cache@v2
-        if: steps.jadi.outputs.cache-hit != 'true'
-        with:
-          workspaces: aeri/android/native
-          key: ${{ matrix.arch }}
-          cache-on-failure: true
-      # Kunci tanda tangan buat tes. Kalau hilang, APK baru nggak bisa nimpa yang lama.
-      - uses: actions/cache@v4
-        if: steps.jadi.outputs.cache-hit != 'true' && env.EMULATOR == 'false'
-        with: {path: aeri/android/build/debug.jks, key: aeri-android-debug-key}
-
-      - name: Build
-        if: steps.jadi.outputs.cache-hit != 'true'
-        env:
-          PROFILE: release
-          # Buat emulator tanpa LTO: lebih cepat jadi, jalannya hampir sama.
-          CARGO_PROFILE_RELEASE_LTO: ${{ matrix.arch == 'x86_64' && 'off' || 'fat' }}
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.arch == 'x86_64' && 16 || 1 }}
-          VERSION_CODE: ${{ github.run_number }}
-          DEBUG_APK: ${{ matrix.arch == 'x86_64' && '1' || '' }}
-          # Nama fungsi dan frame pointer tetap ada, buat tools/ferro-profil.sh.
-          CARGO_PROFILE_RELEASE_STRIP: none
-          RUSTFLAGS: -C force-frame-pointers=yes
-        run: |
-          sed -i 's/--strip-unneeded/--strip-debug/' aeri/android/native/package.sh
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK" > /dev/null
-          sudo apt-get update -q && sudo apt-get install -yq libclang-dev > /dev/null
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK"
-          aeri/android/native/build.sh ${{ matrix.arch }}
-          mkdir -p apk && cp aeri/android/build/native/Aeri-Native.apk "apk/ferro-android-${{ matrix.arch }}-$COMMIT.apk"
-          ls -l apk
-
-      - uses: actions/upload-artifact@v4
-        if: env.EMULATOR == 'false'
-        with: {name: ferro-android, path: apk, if-no-files-found: error}
-
-      - name: Emulator boleh pakai KVM
-        if: env.EMULATOR == 'true'
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -q && sudo apt-get install -yq ffmpeg > /dev/null
-      - name: Tes di emulator
-        if: env.EMULATOR == 'true'
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          BAGIAN: ${{ contains(github.event.head_commit.message, '[saran]') && 'saran' || '' }}
-        with:
-          api-level: 33
-          target: google_apis
-          arch: x86_64
-          profile: pixel_5
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash tools/${{ contains(github.event.head_commit.message, '[profil]') && 'ferro-profil' || contains(github.event.head_commit.message, '[mulai]') && 'ferro-mulai' || contains(github.event.head_commit.message, '[tema]') && 'ferro-tema' || 'aeri-android-tes' }}.sh apk/*.apk
-      - name: Foto ke branch shots-aeri-android
-        if: always() && env.EMULATOR == 'true'
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p foto && cd foto && git init -q -b shots && git add -A
-          git -c user.name=github-actions -c user.email=actions@github.com commit -q --allow-empty -m "run $GITHUB_RUN_ID, aeri $COMMIT"
-          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" shots:shots-aeri-android
-      - name: Tes sentuhan
-        if: env.EMULATOR == 'true'
-        run: cargo test --locked --manifest-path aeri/android/touch-tests/Cargo.toml
