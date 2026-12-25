@@ -12,11 +12,11 @@ sesi() { a dumpsys media_session | grep -A20 "package=$P" | grep -oP 'state=Play
 a wm size 1080x2376; a wm density 480; a settings put system screen_off_timeout 1800000; a settings put global hide_error_dialogs 1
 adb install -r -g "$1" || exit 1
 
-# delapan lagu 20 detik di Library > Downloads, covernya dari web kayak lagu beneran
+# sepuluh lagu 20 detik di Library > Downloads, covernya dari web kayak lagu beneran
 isi=; mkdir -p lagu
 C='[{"url":"https://raw.githubusercontent.com/grapedjuice/ytm-rs/main/assets/icon/icon.png","width":544,"height":544}]'
-for i in $(seq 1 8); do
-  ffmpeg -v error -y -f lavfi -i "sine=frequency=$((220 * i)):duration=20" -c:a aac -b:a 128k "lagu/$i.m4a"
+for i in $(seq 0 9); do
+  ffmpeg -v error -y -f lavfi -i "sine=frequency=$((220 * i + 220)):duration=20" -c:a aac -b:a 128k "lagu/$i.m4a"
   adb push -q "lagu/$i.m4a" /data/local/tmp/; a chmod 644 "/data/local/tmp/$i.m4a"
   T="{\"id\":\"tes0000000$i\",\"title\":\"Lagu $i 日本語 🎵\",\"artists\":[{\"name\":\"Penyanyi $i\",\"id\":null}],\"album\":null,\"duration\":20,\"thumbs\":$C,\"track_nr\":null,\"plays\":null}"
   # satu lagu beneran, buat lihat liriknya disimpan (nggak pernah difoto). Panjangnya harus cocok.
@@ -24,7 +24,7 @@ for i in $(seq 1 8); do
   isi="$isi${isi:+,}\"tes0000000$i\":{\"path\":\"/data/user/0/$P/files/lagu/$i.m4a\",\"duration_ms\":$ms,\"loudness_db\":null,\"track\":$T}"
 done
 echo "{$isi}" > downloads.json; adb push -q downloads.json /data/local/tmp/; a chmod 644 /data/local/tmp/downloads.json
-a "run-as $P sh -c 'cd files 2>/dev/null || { mkdir files; cd files; }; mkdir -p lagu; for i in 1 2 3 4 5 6 7 8; do cp /data/local/tmp/\$i.m4a lagu/; done; cp /data/local/tmp/downloads.json .; ls -l . lagu'"
+a "run-as $P sh -c 'cd files 2>/dev/null || { mkdir files; cd files; }; mkdir -p lagu; for i in 0 1 2 3 4 5 6 7 8 9; do cp /data/local/tmp/\$i.m4a lagu/; done; cp /data/local/tmp/downloads.json .; ls -l . lagu'"
 adb logcat -c; a wm dismiss-keyguard
 a am start -W -n $P/app.aerimusic.android.AeriActivity | tee $F/mulai.txt
 sleep 5; foto 01-baru-buka; sleep 20; foto 02-home
@@ -47,7 +47,7 @@ a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 tap 225 $tab 4; isi 154 231 4; foto 10-unduhan
 isi 50 286 5; foto 11-putar
 tap 150 $((tab - 60)) 5; foto 12-pemutar; isi 331 36 3; foto 12a-menu-pemutar; a input keyevent 4; sleep 1
-tap 225 $((bawah - 17)) 3; foto 12b-berikutnya; tap 135 $((bawah - 17)) 6; foto 12c-lirik; tap 45 $((bawah - 17)) 2
+tap 225 $((bawah - 17)) 3; foto 12b-berikutnya; a input swipe 852 824 852 1390 1500; sleep 2; foto 12d-dipindah; tap 135 $((bawah - 17)) 6; foto 12c-lirik; tap 45 $((bawah - 17)) 2
 a cmd statusbar expand-notifications; sleep 3; foto 13-notifikasi; a cmd statusbar collapse; sleep 1
 a dumpsys media_session > $F/sesi.txt
 a locksettings set-disabled false; a input keyevent 26; mati=$(date +%s)
@@ -70,7 +70,7 @@ a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 1
 a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 4; foto 19-miring
 a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
 tap 315 $tab; foto 20b-setelan; isi 70 587; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
-isi 70 413; foto 21d-tema; a input keyevent 4; sleep 2
+isi 70 413; foto 21d-tema; tap 109 260 3; foto 21e-dropdown; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
 a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah
 tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; foto 22c-tentang-bawah; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
 
