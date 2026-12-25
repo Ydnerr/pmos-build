@@ -113,10 +113,10 @@ fi
 # Saran pencarian di atas keyboard: digeser jari pelan, baru dipilih. Keyboard cuma boleh disuruh
 # nutup sekali per geser, dan muncul lagi waktu kotaknya dipencet (kedip-kedip di vivo, 25 Des 20:16).
 ime() { a dumpsys input_method | grep -oE 'SoftInputShowHide[A-Za-z]* ?#[0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -1; }
-suruh() { n=$(ime); "${@:2}"; sleep 2; echo "$1: $(($(ime) - n)) perintah ke keyboard"; }
+suruh() { n=$(ime); "${@:2}"; sleep 2; echo "$1: $(($(ime) - n)) perintah ke keyboard, $(a dumpsys input_method | grep -m1 -oE 'mInputShown=[a-z]+')"; }
 a settings put secure show_ime_with_hard_keyboard 1; isi 200 28 3; a input text love; sleep 5; foto 30-saran
 { suruh "digeser" a input swipe 540 1150 540 500 1500; foto 30b-saran-digeser; suruh "digeser lagi" a input swipe 540 1150 540 500 1500
-  suruh "kotaknya dipencet" isi 200 28 1; foto 30d-ngetik-lagi; suruh "digeser cepat" a input swipe 540 1150 540 500 150; } | tee $F/keyboard.txt
+  suruh "kotaknya dipencet" isi 200 28 1; foto 30d-ngetik-lagi; suruh "dipencet lagi" isi 200 28 1; suruh "digeser cepat" a input swipe 540 1150 540 500 150; } | tee $F/keyboard.txt
 a dumpsys input_method | grep -A3 SoftInputShowHide > $F/keyboard-riwayat.txt
 tap 150 $((atas + 240)) 8; foto 30c-saran-dipilih; a settings put secure show_ime_with_hard_keyboard 0
 if [ -n "${BAGIAN:-}" ]; then a "run-as $P cat files/ferro.log" > $F/aeri.log; exit; fi
