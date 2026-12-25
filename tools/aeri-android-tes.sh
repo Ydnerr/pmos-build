@@ -77,7 +77,7 @@ tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; fo
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
 tap 45 $tab 3; isi 200 28; a input text hindia%sevaluasi; a input keyevent 66; sleep 10; foto 23-hasil-lagu
 isi 120 470 6; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover
-tap 36 $((bawah - 104)); tap 324 $((bawah - 104)) 12; foto 25b-acak-ulang; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
+tap 36 $((bawah - 104)); tap 324 $((bawah - 104)) 12; foto 25b-acak-ulang; tap 315 $((bawah - 27)) 6; foto 25c-terkait; tap 45 $((bawah - 27)) 2; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 
 # Kelancaran, layarnya dikecilin biar GPU bohongannya nggak ikut nahan. Yang dilihat "ms of work".
 a wm size 540x1188; a wm density 240; k=15; sleep 5; ukuran
@@ -99,6 +99,10 @@ sed -i 's/"appearance": *"[a-z]*"/"appearance":"light"/' app.ron; grep -o '"appe
 adb push -q app.ron /data/local/tmp/; a chmod 644 /data/local/tmp/app.ron; a "run-as $P cp /data/local/tmp/app.ron files/app.ron"
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 15; ukuran; foto 28-terang
 tap 150 $((tab - 60)) 5; foto 28b-terang-pemutar; a input keyevent 4; sleep 2; tap 315 $tab; foto 28c-terang-setelan
+# Habis update: kartu "Yang baru" harus isinya catatan rilis Ferro, dan muat di layar.
+a am force-stop $P; sed -E 's/("appearance": *)"[a-z]*"/\1"dark"/; s/("last_version": *)"[^"]*"/\1"0.4.9"/' app.ron > baru.ron
+adb push -q baru.ron /data/local/tmp/app.ron; a chmod 644 /data/local/tmp/app.ron; a "run-as $P cp /data/local/tmp/app.ron files/app.ron"
+a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 12; foto 29-yang-baru
 # Warna HP ganti waktu Ferro kebuka, kayak habis ganti wallpaper: prosesnya harus tetap yang sama.
 p=$(a pidof $P); a "settings put secure theme_customization_overlay_packages '{\"android.theme.customization.system_palette\":\"FF0000\",\"android.theme.customization.color_source\":\"preset\"}'"; sleep 8
 echo "warna HP ganti: pid $p, sekarang $(a pidof $P)" | tee $F/warna.txt
