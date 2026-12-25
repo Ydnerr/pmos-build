@@ -6,7 +6,8 @@ P=io.github.ydnerr.aeri; F=foto; mkdir -p $F
 a() { adb shell "$@"; }
 foto() { adb exec-out screencap -p > "$F/$1.png"; }
 tap() { a input tap $(($1 * 3)) $(($2 * 3)); sleep "${3:-3}"; }   # titik, layarnya 360 x 792
-sesi() { a dumpsys media_session | grep -A60 "package=$P" | grep -oP 'state=PlaybackState \{state=\K[^,]*|position=\K[0-9]+|description=.*' | head -3 | tr '\n' ' '; }
+isi() { tap "$1" $((atas + $2)) "${3:-3}"; }                       # titik di bawah status bar
+sesi() { a dumpsys media_session | grep -A20 "package=$P" | grep -oP 'state=PlaybackState \{state=\K[^,]*|position=\K[0-9]+|description=.*' | head -4 | tr '\n' ' '; }
 
 a wm size 1080x2376; a wm density 480; a settings put system screen_off_timeout 1800000
 adb install -r -g "$1" || exit 1
@@ -25,25 +26,20 @@ adb logcat -c
 a am start -W -n $P/app.aerimusic.android.AeriActivity | tee $F/mulai.txt
 sleep 5; foto 01-baru-buka; sleep 20; foto 02-home
 a dumpsys window displays | grep -iE "navigationBars|statusBars|cutout" | head -20 > $F/insets.txt
-bawah=$(a dumpsys window displays | grep -oP 'NAVIGATION_BAR.*?frame=\[0,\K[0-9]+' | head -1); bawah=$((${bawah:-2376} / 3)); echo "bawah=$bawah" >> $F/insets.txt
+inset() { a dumpsys window displays | grep -oP "ITYPE_$1 frame=\\[\\K[0-9,\\]\\[]+" | head -1 | tr -s '][,' ' '; }
+set -- "$1" $(inset NAVIGATION_BAR); bawah=$((${3:-2304} / 3)); set -- "$1" $(inset STATUS_BAR); atas=$((${5:-72} / 3)); echo "atas=$atas bawah=$bawah" | tee -a $F/insets.txt
 tab=$((bawah - 28))
 
-if [ "${2:-}" = semua ]; then
-  tap 135 $tab 12; foto 03-explore
-  tap 315 $tab; foto 04-settings
-  a input keyevent 4; sleep 2
-  tap 45 $tab; tap 200 52; a input text hindia; sleep 5; foto 06-cari-keyboard
-fi
-tap 200 52; a input text hindia; a input keyevent 66; sleep 10; foto 07-hasil
-tap 320 485 3; foto 07b-menu-lagu; a input keyevent 4; sleep 2
-tap 80 210 10; foto 08-artis
+isi 200 28; a input text hindia; a input keyevent 66; sleep 10; foto 07-hasil
+isi 320 461 3; foto 07b-menu-lagu; a input keyevent 4; sleep 2
+isi 80 186 10; foto 08-artis
 a input swipe 540 1700 540 700 250; sleep 3; foto 09-artis-bawah
-tap 80 600 10; foto 09b-album
+isi 80 576 10; foto 09b-album
 a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 
 # lebih dari tiga lagu, layarnya mati
-tap 225 $tab 4; tap 154 255 4; foto 10-unduhan
-tap 50 310 5; foto 11-putar
+tap 225 $tab 4; isi 154 231 4; foto 10-unduhan
+isi 50 286 5; foto 11-putar
 tap 150 $((tab - 60)) 5; foto 12-pemutar
 tap 225 $((bawah - 17)) 3; foto 12b-berikutnya; tap 135 $((bawah - 17)) 6; foto 12c-lirik; tap 45 $((bawah - 17)) 2
 a cmd statusbar expand-notifications; sleep 3; foto 13-notifikasi; a cmd statusbar collapse; sleep 1
@@ -58,7 +54,7 @@ tap 45 $tab 5; foto 16b-home-mix
 a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 3; foto 17-back-habis
 a dumpsys activity activities | grep -m3 -iE "ResumedActivity|topResumed" >> $F/layar-mati.txt; echo "di belakang: $(sesi)" >> $F/layar-mati.txt
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 18-dibuka-lagi
-tap 315 $tab; tap 70 243; foto 21-setelan-suara; a input keyevent 4; sleep 2
+tap 315 $tab; isi 70 219; foto 21-setelan-suara; a input keyevent 4; sleep 2
 a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah; a input keyevent 4; sleep 2
 
 a "run-as $P ls -laR files" > $F/files.txt 2>&1
