@@ -33,6 +33,15 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
 
+  # Isi pesan commit "[lirik] Judul|Artis|detik": kiriman LRCLIB buat lagu itu, di log.
+  lirik:
+    if: ${{ startsWith(github.event.head_commit.message, '[lirik]') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/lirik.py "$(head -1 <<< "$PESAN" | cut -d' ' -f2-)"
+        env: {PESAN: "${{ github.event.head_commit.message }}"}
+
   uji:
     name: cargo test
     if: ${{ !contains(github.event.head_commit.message, '[') }}
@@ -48,7 +57,7 @@ jobs:
 
   apk:
     name: ${{ matrix.arch }}
-    if: ${{ !contains(github.event.head_commit.message, '[lock]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[lock]') && !contains(github.event.head_commit.message, '[lirik]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
