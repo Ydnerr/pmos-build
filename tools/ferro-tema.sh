@@ -32,12 +32,12 @@ set -- $(a dumpsys window displays | grep -oP 'ITYPE_NAVIGATION_BAR frame=\[\K[0
 set -- $(a dumpsys window displays | grep -oP 'ITYPE_STATUS_BAR frame=\[\K[0-9,\]\[]+' | head -1 | tr -s '][,' ' '); atas=$((${4:-72} / 3))
 tap 225 $((bawah - 28)) 4; tap 154 $((atas + 231)) 4; tap 50 $((atas + 286)) 1; a cmd media_session dispatch pause; sleep 2; adb exec-out screencap -p > $F/0-lagu.png
 sleep 40; a am force-stop $P; a "run-as $P cat files/app.ron" > app.ron; grep -oE '"[a-z_]+":' app.ron | tr '\n' ' ' > $F/kunci.txt
-# Lebar 900 titik: cover dan lirik bersebelahan. Bar atas dan bawah HP dipotong belakangan.
-a wm size 1350x924; a wm density 240; sleep 3
+# Lebar 960 titik: cover dan lirik bersebelahan. Bar atas (36) dan bawah HP dipotong belakangan, sisanya 1440x900.
+a wm size 1440x1028; a wm density 240; sleep 3
 for t in aeri classic $(ls aeri/android/themes/presets | sed 's/\.json$//'); do
   a am force-stop $P; sed -E "s/(\"theme\": *)\"[^\"]*\"/\1\"$t\"/; s/(\"np_art\": *)\"1\"/\1\"0\"/" app.ron > satu.ron; grep -q "\"$t\"" satu.ron || echo "tema $t nggak kepasang"
   adb push -q satu.ron /data/local/tmp/app.ron; a chmod 644 /data/local/tmp/app.ron; a "run-as $P cp /data/local/tmp/app.ron files/app.ron"
-  a am start -n $A > /dev/null; sleep 6; a cmd media_session dispatch play; sleep 1; a input keyevent 42; sleep 7
+  a am start -n $A > /dev/null; sleep 6; a input keyevent 62; sleep 1; a input keyevent 42; sleep 7
   adb exec-out screencap -p > "$F/tema-$t.png"
 done 2>&1 | tee $F/tema.txt
 a "run-as $P cat files/ferro.log" > $F/aeri.log
