@@ -105,6 +105,9 @@ tap 150 $((tab - 60)) 5; foto 28b-terang-pemutar; a input keyevent 4; sleep 2; t
 a am force-stop $P; sed -E 's/("appearance": *)"[a-z]*"/\1"dark"/; s/("last_version": *)"[^"]*"/\1"0.4.9"/' app.ron > baru.ron
 adb push -q baru.ron /data/local/tmp/app.ron; a chmod 644 /data/local/tmp/app.ron; a "run-as $P cp /data/local/tmp/app.ron files/app.ron"
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 12; foto 29-yang-baru
+# Saran pencarian di atas keyboard: digeser jari, baru dipilih.
+a settings put secure show_ime_with_hard_keyboard 1; isi 200 28 3; a input text love; sleep 5; foto 30-saran
+a input swipe 540 1150 540 500 400; sleep 2; foto 30b-saran-digeser; tap 150 $((atas + 240)) 8; foto 30c-saran-dipilih; a settings put secure show_ime_with_hard_keyboard 0
 # Warna HP ganti waktu Ferro kebuka, kayak habis ganti wallpaper: prosesnya harus tetap yang sama.
 p=$(a pidof $P); a "settings put secure theme_customization_overlay_packages '{\"android.theme.customization.system_palette\":\"FF0000\",\"android.theme.customization.color_source\":\"preset\"}'"; sleep 8
 echo "warna HP ganti: pid $p, sekarang $(a pidof $P)" | tee $F/warna.txt
