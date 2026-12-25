@@ -1,0 +1,81 @@
+# Cek dua PR kecil ke Aeri aslinya, sebelum dibuka: tes dan clippy seperti CI mereka,
+# yt-dlp di Linux ARM sebelum dan sesudah, dan foto judul Jepang di Alpine
+name: Cek PR Aeri
+on:
+  push:
+    branches: [aeri-pr]
+permissions:
+  contents: read
+env:
+  ASLI: https://github.com/grapedjuice/ytm-rs
+  PUNYA: https://github.com/Ydnerr/ytm-rs
+jobs:
+  tes:
+    strategy:
+      fail-fast: false
+      matrix:
+        cabang: [alpine-cjk-font, linux-arm-ytdlp]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - run: git clone -q -b ${{ matrix.cabang }} $PUNYA . && git log -1 --oneline
+      - uses: dtolnay/rust-toolchain@stable
+        with: {components: clippy}
+      - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev > /dev/null
+      - run: cargo test --locked
+      - if: ${{ !cancelled() }}
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  ytdlp-arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - run: git clone -q -b linux-arm-ytdlp $PUNYA . && git log -1 --oneline
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev > /dev/null
+      - name: Sebelum
+        run: |
+          git checkout -q HEAD~1 && git log -1 --oneline
+          cargo test --locked -- --ignored ytdlp_and_quickjs_fetch --nocapture 2>&1 | tail -n 30
+      - name: Sesudah
+        run: |
+          git checkout -q linux-arm-ytdlp && git log -1 --oneline
+          cargo test --locked -- --ignored ytdlp_and_quickjs_fetch --nocapture
+
+  font-alpine:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    steps:
+      - run: git clone -q -b alpine-cjk-font $PUNYA src && git -C src log -1 --oneline
+      - name: Aeri di Alpine, sebelum dan sesudah
+        run: |
+          mkdir foto
+          docker run --rm -v "$PWD:/w" alpine:edge sh -euc '
+            apk upgrade -q
+            apk add -q git cargo clang-dev build-base cmake perl linux-headers alsa-lib-dev dbus-dev gtk+3.0-dev openssl-dev webkit2gtk-4.1-dev \
+              font-noto-cjk mesa-egl mesa-gles mesa-dri-gallium libxkbcommon wayland-libs-client wayland-libs-cursor wayland-libs-egl \
+              weston weston-shell-kiosk weston-backend-headless dbus
+            apk info -L font-noto-cjk | grep Regular
+            git config --global --add safe.directory /w/src
+            cd /w/src
+            export CARGO_HOME=/tmp/cargo OPENSSL_NO_VENDOR=1 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=1 CARGO_TARGET_DIR=/tmp/target
+            cargo fetch --locked -q
+            for d in $CARGO_HOME/registry/src/*/rquickjs-sys-*/src/bindings; do ln -sf aarch64-unknown-linux-musl.rs $d/aarch64-alpine-linux-musl.rs; done
+            export XDG_RUNTIME_DIR=/tmp/run; mkdir -m 700 $XDG_RUNTIME_DIR
+            weston --backend=headless --renderer=pixman --width=1100 --height=720 --shell=kiosk --socket=aeri --idle-time=0 > /dev/null 2>&1 &
+            export WAYLAND_DISPLAY=aeri XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1 YTM_MUTE=1 RUST_LOG=info
+            for w in sebelum sesudah; do
+              [ $w = sebelum ] && git checkout -q HEAD~1 || git checkout -q alpine-cjk-font
+              git log -1 --oneline
+              cargo build --release --locked -q
+              mkdir -p /w/foto/$w
+              YTM_DATA_DIR=/tmp/data-$w YTM_SCRIPT_DIR=/w/foto/$w YTM_SCRIPT="20:s:home;21:k:Slash;23:t:夜に駆ける;25:s:ketik;26:k:Enter;36:s:hasil;38:q" \
+                timeout 90 dbus-run-session -- /tmp/target/release/ytm-rs > /w/foto/$w/aeri.log 2>&1 || true
+              cat /tmp/data-$w/*.log >> /w/foto/$w/aeri.log || true
+            done'
+          sudo chown -R "$USER" foto; find foto -type f | xargs ls -l
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aeri-pr
+          path: foto
