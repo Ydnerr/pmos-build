@@ -9,7 +9,7 @@ k=30; tap() { a input tap $(($1 * k / 10)) $(($2 * k / 10)); sleep "${3:-3}"; } 
 isi() { tap "$1" $((atas + $2)) "${3:-3}"; }                       # titik di bawah status bar
 sesi() { a dumpsys media_session | grep -A20 "package=$P" | grep -oP 'state=PlaybackState \{state=\K[^,]*|position=\K[0-9]+|description=.*' | head -4 | tr '\n' ' '; }
 
-a wm size 1080x2376; a wm density 480; a settings put system screen_off_timeout 1800000
+a wm size 1080x2376; a wm density 480; a settings put system screen_off_timeout 1800000; a settings put global hide_error_dialogs 1
 adb install -r -g "$1" || exit 1
 
 # delapan lagu 20 detik di Library > Downloads, covernya dari web kayak lagu beneran

@@ -11,15 +11,30 @@ permissions:
 
 env:
   NDK: 27.2.12479018
+  # Branch Ferro yang dites.
+  FERRO: coba
 
 jobs:
+  # Isi pesan commit [lock]: Cargo.lock Android disamain sama Cargo.toml-nya, hasilnya di branch foto.
+  lock:
+    if: ${{ contains(github.event.head_commit.message, '[lock]') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          git clone -q --depth 1 -b $FERRO https://github.com/Ydnerr/ferro . && cd android/native
+          cargo metadata --format-version 1 > /dev/null && mkdir /tmp/f && cp Cargo.lock /tmp/f && cd /tmp/f
+          git init -q -b shots && git add -A && git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "Cargo.lock $GITHUB_RUN_ID"
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" shots:shots-aeri-android
+        env:
+          TOKEN: ${{ github.token }}
+
   uji:
     name: cargo test
     if: ${{ !contains(github.event.head_commit.message, '[') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - run: git clone -q --depth 1 https://github.com/Ydnerr/ferro .
+      - run: git clone -q --depth 1 -b $FERRO https://github.com/Ydnerr/ferro .
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: |
@@ -28,6 +43,7 @@ jobs:
 
   apk:
     name: ${{ matrix.arch }}
+    if: ${{ !contains(github.event.head_commit.message, '[lock]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -39,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          git clone -q --depth 30 https://github.com/Ydnerr/ferro aeri
+          git clone -q --depth 30 -b $FERRO https://github.com/Ydnerr/ferro aeri
           echo "COMMIT=$(git -C aeri log -1 --format=%h -- . ':!*.md' ':!android/touch-tests' ':!.github')" >> "$GITHUB_ENV"
 
       # Commit yang sama nggak dibuild dua kali: ganti langkah tes doang jadi cepat.
