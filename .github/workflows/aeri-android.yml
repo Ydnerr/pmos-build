@@ -96,7 +96,7 @@ jobs:
           RUSTFLAGS: -C force-frame-pointers=yes
         run: |
           sed -i 's/--strip-unneeded/--strip-debug/' aeri/android/native/package.sh
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK" > /dev/null
           sudo apt-get update -q && sudo apt-get install -yq libclang-dev > /dev/null
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK"
           aeri/android/native/build.sh ${{ matrix.arch }}
