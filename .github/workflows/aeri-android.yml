@@ -1,7 +1,7 @@
 name: Aeri Android
 
-# APK Ferro (Aeri buat Android) dari branch `android` di Ydnerr/ytm-rs: arm64 buat HP, x86_64 buat emulator di
-# sini. Foto dan log emulatornya masuk ke branch shots-aeri-android.
+# Tes Ferro (Ydnerr/ferro) di emulator. APK buat HP dibuild di repo Ferro-nya sendiri.
+# Foto dan lognya masuk ke branch shots-aeri-android.
 on:
   push:
     branches: [aeri-android]
@@ -20,14 +20,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [aarch64, x86_64]
+        arch: [x86_64]
     env:
       EMULATOR: ${{ matrix.arch == 'x86_64' }}
     steps:
       - uses: actions/checkout@v4
       - run: |
-          git clone -q --depth 30 -b android https://github.com/Ydnerr/ytm-rs aeri
-          echo "COMMIT=$(git -C aeri log -1 --format=%h -- . ':!*.md' ':!android/touch-tests')" >> "$GITHUB_ENV"
+          git clone -q --depth 30 https://github.com/Ydnerr/ferro aeri
+          echo "COMMIT=$(git -C aeri log -1 --format=%h -- . ':!*.md' ':!android/touch-tests' ':!.github')" >> "$GITHUB_ENV"
 
       # Commit yang sama nggak dibuild dua kali: ganti langkah tes doang jadi cepat.
       - uses: actions/cache@v4

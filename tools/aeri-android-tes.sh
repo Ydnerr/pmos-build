@@ -2,7 +2,7 @@
 # Ferro di emulator seukuran vivo X60: foto tiap layar, terus lagu berikutnya waktu layar mati.
 # Lagunya bikinan sendiri, karena YouTube nolak alamat server GitHub.
 set -u
-P=io.github.ydnerr.aeri; F=foto; mkdir -p $F
+P=io.github.ydnerr.ferro; F=foto; mkdir -p $F
 a() { adb shell "$@"; }
 foto() { adb exec-out screencap -p > "$F/$1.png"; }
 k=30; tap() { a input tap $(($1 * k / 10)) $(($2 * k / 10)); sleep "${3:-3}"; }   # titik, layarnya 360 x 792
