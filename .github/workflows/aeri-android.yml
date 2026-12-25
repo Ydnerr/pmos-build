@@ -34,7 +34,7 @@ jobs:
         id: jadi
         with:
           path: apk
-          key: aeri-android-${{ matrix.arch }}-${{ env.COMMIT }}
+          key: aeri-android-${{ matrix.arch }}-${{ env.COMMIT }}-nama
 
       - uses: actions/setup-java@v4
         if: steps.jadi.outputs.cache-hit != 'true'
@@ -62,7 +62,11 @@ jobs:
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.arch == 'x86_64' && 16 || 1 }}
           VERSION_CODE: ${{ github.run_number }}
           DEBUG_APK: ${{ matrix.arch == 'x86_64' && '1' || '' }}
+          # Nama fungsi dan frame pointer tetap ada, buat tools/ferro-profil.sh.
+          CARGO_PROFILE_RELEASE_STRIP: none
+          RUSTFLAGS: -C force-frame-pointers=yes
         run: |
+          sed -i 's/--strip-unneeded/--strip-debug/' aeri/android/native/package.sh
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK" > /dev/null
           sudo apt-get update -q && sudo apt-get install -yq libclang-dev > /dev/null
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK"
@@ -89,7 +93,7 @@ jobs:
           arch: x86_64
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash tools/aeri-android-tes.sh apk/*.apk
+          script: bash tools/${{ contains(github.event.head_commit.message, '[profil]') && 'ferro-profil' || 'aeri-android-tes' }}.sh apk/*.apk
       - name: Foto ke branch shots-aeri-android
         if: always() && env.EMULATOR == 'true'
         env:
