@@ -1,6 +1,6 @@
 name: Aeri Android
 
-# APK "Aeri A" dari branch `android` di Ydnerr/ytm-rs: arm64 buat HP, x86_64 buat emulator di
+# APK Ferro (Aeri buat Android) dari branch `android` di Ydnerr/ytm-rs: arm64 buat HP, x86_64 buat emulator di
 # sini. Foto dan log emulatornya masuk ke branch shots-aeri-android.
 on:
   push:
@@ -67,12 +67,12 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -yq libclang-dev > /dev/null
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK"
           aeri/android/native/build.sh ${{ matrix.arch }}
-          mkdir -p apk && cp aeri/android/build/native/Aeri-Native.apk "apk/aeri-a-$COMMIT-${{ matrix.arch }}.apk"
+          mkdir -p apk && cp aeri/android/build/native/Aeri-Native.apk "apk/ferro-android-${{ matrix.arch }}-$COMMIT.apk"
           ls -l apk
 
       - uses: actions/upload-artifact@v4
         if: env.EMULATOR == 'false'
-        with: {name: aeri-android, path: apk, if-no-files-found: error}
+        with: {name: ferro-android, path: apk, if-no-files-found: error}
 
       - name: Emulator boleh pakai KVM
         if: env.EMULATOR == 'true'

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Aeri A di emulator seukuran vivo X60: foto tiap layar, terus lagu berikutnya waktu layar mati.
+# Ferro di emulator seukuran vivo X60: foto tiap layar, terus lagu berikutnya waktu layar mati.
 # Lagunya bikinan sendiri, karena YouTube nolak alamat server GitHub.
 set -u
 P=io.github.ydnerr.aeri; F=foto; mkdir -p $F
@@ -62,12 +62,14 @@ a wm dismiss-keyguard; sleep 4; foto 15-balik
 a input keyevent 4; sleep 2; foto 16-back
 tap 45 $tab 5; foto 16b-home-mix
 a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 3; foto 17-back-habis
+a input swipe 540 1900 540 500 200; sleep 3; foto 17b-laci-app
 a dumpsys activity activities | grep -m3 -iE "ResumedActivity|topResumed" >> $F/layar-mati.txt; echo "di belakang: $(sesi)" >> $F/layar-mati.txt
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 18-dibuka-lagi
 a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 4; foto 19-miring
 a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
 tap 315 $tab; isi 70 219; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
-a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah; a input keyevent 4; sleep 2
+a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah
+tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; foto 22c-tentang-bawah; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
 
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
 tap 45 $tab 3; isi 200 28; a input text montagem%svandela; a input keyevent 66; sleep 10; foto 23-hasil-lagu
