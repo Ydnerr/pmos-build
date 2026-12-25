@@ -66,7 +66,7 @@ a dumpsys activity activities | grep -m3 -iE "ResumedActivity|topResumed" >> $F/
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 18-dibuka-lagi
 a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 4; foto 19-miring
 a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
-tap 315 $tab; isi 70 219; foto 21-setelan-suara; a input keyevent 4; sleep 2
+tap 315 $tab; isi 70 219; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
 a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah; a input keyevent 4; sleep 2
 
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
