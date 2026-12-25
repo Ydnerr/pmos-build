@@ -19,6 +19,8 @@ for i in $(seq 1 8); do
   ffmpeg -v error -y -f lavfi -i "sine=frequency=$((220 * i)):duration=20" -c:a aac -b:a 128k "lagu/$i.m4a"
   adb push -q "lagu/$i.m4a" /data/local/tmp/; a chmod 644 "/data/local/tmp/$i.m4a"
   T="{\"id\":\"tes0000000$i\",\"title\":\"Lagu $i 日本語 🎵\",\"artists\":[{\"name\":\"Penyanyi $i\",\"id\":null}],\"album\":null,\"duration\":20,\"thumbs\":$C,\"track_nr\":null,\"plays\":null}"
+  # satu lagu beneran, buat lihat liriknya disimpan (nggak pernah difoto)
+  [ $i = 1 ] && T=$(sed 's/Lagu 1 日本語 🎵/Evaluasi/; s/Penyanyi 1/Hindia/; s/"duration":20/"duration":197/' <<< "$T")
   isi="$isi${isi:+,}\"tes0000000$i\":{\"path\":\"/data/user/0/$P/files/lagu/$i.m4a\",\"duration_ms\":20000,\"loudness_db\":null,\"track\":$T}"
 done
 echo "{$isi}" > downloads.json; adb push -q downloads.json /data/local/tmp/; a chmod 644 /data/local/tmp/downloads.json
@@ -35,7 +37,7 @@ ukuran() {
 ukuran
 
 isi 200 28; a input text hindia; a input keyevent 66; sleep 10; foto 07-hasil
-isi 320 461 3; foto 07b-menu-lagu; a input keyevent 4; sleep 2
+isi 320 461 3; foto 07b-menu-lagu; tap 230 $((bawah - 25)) 4; foto 07c-dialog; a input keyevent 4; sleep 2
 isi 80 186 10; foto 08-artis
 a input swipe 540 1700 540 700 250; sleep 3; foto 09-artis-bawah
 isi 80 576 10; foto 09b-album
@@ -79,7 +81,7 @@ tap 36 $((bawah - 62)); tap 324 $((bawah - 62)) 12; foto 25b-acak-ulang; a input
 
 # Kelancaran, layarnya dikecilin biar GPU bohongannya nggak ikut nahan. Yang dilihat "ms of work".
 a wm size 540x1188; a wm density 240; k=15; sleep 5; ukuran
-ukur() { echo "$1:"; a "run-as $P cat files/aeri.log" | grep 'frames a second' | tail -n "$2" | cut -d']' -f2; }
+ukur() { echo "$1:"; a "run-as $P cat files/ferro.log" | grep 'frames a second' | tail -n "$2" | cut -d']' -f2; }
 geser() { for _ in $(seq 1 8); do a input swipe 270 800 270 400 150; sleep 0.4; a input swipe 270 400 270 800 150; sleep 0.4; done; }
 { tap 45 $tab 5; geser; ukur "geser Home" 3
   tap 225 $tab 4; isi 154 231 4; isi 50 286 5; foto 26-kecil; geser; ukur "geser daftar, lagunya jalan" 3
@@ -87,7 +89,7 @@ geser() { for _ in $(seq 1 8); do a input swipe 270 800 270 400 150; sleep 0.4; 
   for _ in 1 2 3 4 5 6; do a input keyevent 4; sleep 0.6; tap 150 $((tab - 60)) 0.6; done; ukur "buka tutup pemutar" 2; } | tee $F/fps.txt
 
 a "run-as $P ls -laR files" > $F/files.txt 2>&1
-a "run-as $P cat files/aeri.log" > $F/aeri.log 2>&1
+a "run-as $P cat files/ferro.log" > $F/aeri.log 2>&1
 a ps -A -o PID,RSS,NAME | grep -i aeri >> $F/files.txt
 adb logcat -d | grep -iE "aeri|AndroidRuntime|DEBUG  |playback" | grep -vE "VM exiting|libc    " | tail -300 > $F/logcat.log
 

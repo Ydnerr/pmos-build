@@ -21,4 +21,4 @@ geser() { for _ in $(seq 1 11); do a input swipe 270 800 270 300 150; sleep 0.25
 rekam home geser
 a input tap 300 78; sleep 1; a input text hindia; a input keyevent 66; sleep 10; adb exec-out screencap -p > $F/profil-hasil.png
 rekam hasil geser
-a "run-as $P cat files/aeri.log" > $F/profil-aeri.log
+a "run-as $P cat files/ferro.log" > $F/profil-aeri.log
