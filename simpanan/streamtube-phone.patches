@@ -1,7 +1,7 @@
 From 41e3cd379a41aab564f197611e1173bc9cff8fe8 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 05:16:10 +0700
-Subject: [PATCH 1/8] On a phone the menu of a video is as short as in
+Subject: [PATCH 01/11] On a phone the menu of a video is as short as in
  YouTube's app
 
 Twelve lines filled the whole screen. What is left is what a finger has a use
@@ -120,7 +120,7 @@ index 5f45b41..fd5ee20 100644
 From 3cebe92981c31b7d5b1e15367d107685504cdef8 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 05:16:10 +0700
-Subject: [PATCH 2/8] The sound card goes to the app that plays
+Subject: [PATCH 02/11] The sound card goes to the app that plays
 
 On a phone without a sound server it is for one app at a time. While a music
 app had it a video stayed silent for good, and a paused video kept it from the
@@ -253,8 +253,8 @@ index 3216f73..5989474 100644
 From 572a91925e6a69dc9c3f366b4c819b066d0d0bc1 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 05:16:11 +0700
-Subject: [PATCH 3/8] The chips of a search are one row on a phone, and scroll
- sideways
+Subject: [PATCH 03/11] The chips of a search are one row on a phone, and
+ scroll sideways
 
 They took three rows, with the filters on their own.
 
@@ -292,7 +292,7 @@ index ab3b6fa..11a0781 100644
 From a61eb6fae848b0f254b4c10922977f5321296d99 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 05:16:11 +0700
-Subject: [PATCH 4/8] On a phone a scroll moves the page instead of laying it
+Subject: [PATCH 04/11] On a phone a scroll moves the page instead of laying it
  out again
 
 Each step of a scroll built every card and comment of the page once more, 45 ms
@@ -1054,7 +1054,7 @@ index abc92de..5bd192b 100644
 From dd674c44c4fb13aa79e069bc095de51772e51add Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 05:16:11 +0700
-Subject: [PATCH 5/8] Home, search and the subscriptions move too, instead of
+Subject: [PATCH 05/11] Home, search and the subscriptions move too, instead of
  being laid out again
 
 They are lists, which lay out only the rows that are seen, but did that at each
@@ -1361,7 +1361,7 @@ index 4268774..ccb86ec 100644
 From da82d5ef2632d535ce0e23da471375c9f57c6448 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 05:42:27 +0700
-Subject: [PATCH 6/8] New letters and pictures hold up a frame less
+Subject: [PATCH 06/11] New letters and pictures hold up a frame less
 
 Each new letter was an upload of its own to a texture that the GPU was
 still reading, and the driver answers each of those by ending its work and
@@ -1568,7 +1568,7 @@ index c0e52ed..18f629f 100644
 From 4cc2eecb198d1a03141eedd8032b64e006a23fc1 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 05:42:27 +0700
-Subject: [PATCH 7/8] Pictures and pages load behind the video
+Subject: [PATCH 07/11] Pictures and pages load behind the video
 
 The threads that decode thumbnails, and those that fetch and read a page,
 came before the video's decoder: a fast scroll could take every core from
@@ -1672,7 +1672,7 @@ index d48f1f5..b3e477c 100644
 From 7106fbf3236c1154904caa4efe38134e2f3f6af1 Mon Sep 17 00:00:00 2001
 From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 05:42:27 +0700
-Subject: [PATCH 8/8] Back closes an open menu, and quality comes first on a
+Subject: [PATCH 08/11] Back closes an open menu, and quality comes first on a
  phone's side too
 
 Back left the page with the player's menu still open on it. It now closes
@@ -1772,6 +1772,351 @@ index 2d14684..6bb98bc 100644
                  return;
              }
              // an open menu drawer closes before Esc goes back a page
+-- 
+2.43.0
+
+
+From 9d5a7f0cc0d6505f76285b0e34c012391fc056b1 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 08:53:56 +0700
+Subject: [PATCH 09/11] Pictures of a video no longer wait for the graphics
+ card
+
+mpv writes every picture in the same textures, which the graphics card may
+still be reading for the one before. The driver waits for that, up to 15 ms
+at 60 pictures a second, with a lock held that the window needs to draw.
+Each texture is three now, that take turns. The thread that shows the
+pictures no longer gives way to the decoders either.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/player/gl.rs  | 85 ++++++++++++++++++++++++++++++++++++++++++++++-
+ src/player/mpv.rs | 19 +++++------
+ 2 files changed, 93 insertions(+), 11 deletions(-)
+
+diff --git a/src/player/gl.rs b/src/player/gl.rs
+index 80d3306..8c99609 100644
+--- a/src/player/gl.rs
++++ b/src/player/gl.rs
+@@ -5,7 +5,10 @@ use glow::HasContext as _;
+ use gpui_kit::{DevicePixels, RenderImage, size};
+ use khronos_egl as egl;
+ use parking_lot::Mutex;
++use std::cell::{Cell, RefCell};
++use std::collections::HashMap;
+ use std::ffi::{CStr, c_char, c_int, c_void};
++use std::num::NonZeroU32;
+ use std::ptr::{null, null_mut};
+ 
+ /// Textures that no window shows any more, and their size: for the next picture, of any player
+@@ -27,12 +30,29 @@ impl Drop for Texture {
+     }
+ }
+ 
++/// mpv writes every picture in the same textures. The graphics card can still be reading them for
++/// the one before, and the driver waits for that with a lock held that the window needs as well.
++/// So each texture of mpv is three, that take turns
++struct Turns {
++    all: [glow::Texture; 3],
++    now: usize,
++    size: [c_int; 2],
++}
++
+ pub struct Gl {
+     egl: egl::DynamicInstance<egl::EGL1_4>,
+     display: egl::Display,
+     context: egl::Context,
+     gl: glow::Context,
+     framebuffer: glow::Framebuffer,
++    /// What mpv has bound, by its own name for it
++    bound: Cell<u32>,
++    turns: RefCell<HashMap<u32, Turns>>,
++}
++
++thread_local! {
++    /// The one that is current on this thread, for the functions that mpv calls
++    static HERE: Cell<*const Gl> = const { Cell::new(null()) };
+ }
+ 
+ // SAFETY: the context moves with it: `make_current` before it is used on another thread
+@@ -54,13 +74,16 @@ impl Gl {
+             egl.make_current(display, None, None, Some(context)).ok()?;
+             let gl = glow::Context::from_loader_function(|name| egl.get_proc_address(name).map_or(null(), |f| f as _));
+             let framebuffer = gl.create_framebuffer().ok()?;
+-            Some(Box::new(Self { egl, display, context, gl, framebuffer }))
++            let new = Box::new(Self { egl, display, context, gl, framebuffer, bound: Cell::new(0), turns: Default::default() });
++            HERE.set(&*new);
++            Some(new)
+         }
+     }
+ 
+     /// Takes the context to this thread, or off it.
+     pub fn make_current(&self, here: bool) {
+         let _ = self.egl.make_current(self.display, None, None, here.then_some(self.context));
++        HERE.set(if here { self } else { null() });
+     }
+ 
+     /// A texture for a picture of this size, and the `mpv_opengl_fbo` that draws in it.
+@@ -103,6 +126,66 @@ pub unsafe extern "C" fn function(gl: *mut c_void, name: *const c_char) -> *mut
+     let (gl, name) = unsafe { (&*gl.cast::<Gl>(), CStr::from_ptr(name)) };
+     match name.to_str() {
+         Ok("glFenceSync") => no_fence as *mut c_void,
++        Ok("glBindTexture") => bind_texture as *mut c_void,
++        Ok("glTexImage2D") => tex_image as *mut c_void,
++        Ok("glTexSubImage2D") => tex_sub_image as *mut c_void,
++        Ok("glDeleteTextures") => delete_textures as *mut c_void,
+         name => name.ok().and_then(|name| gl.egl.get_proc_address(name)).map_or(null_mut(), |f| f as _),
+     }
+ }
++
++fn texture(name: u32) -> Option<glow::Texture> {
++    NonZeroU32::new(name).map(glow::NativeTexture)
++}
++
++/// glow wants a slice, of which it only takes the address
++unsafe fn pixels<'a>(data: *const c_void) -> glow::PixelUnpackData<'a> {
++    glow::PixelUnpackData::Slice((!data.is_null()).then(|| unsafe { std::slice::from_raw_parts(data.cast(), 1) }))
++}
++
++unsafe extern "C" fn bind_texture(target: u32, name: u32) {
++    let this = unsafe { &*HERE.get() };
++    this.bound.set(name);
++    let now = this.turns.borrow().get(&name).map(|turns| turns.all[turns.now]);
++    unsafe { this.gl.bind_texture(target, now.or(texture(name))) };
++}
++
++/// mpv sets a texture up first, and gives it its size last
++unsafe extern "C" fn tex_image(target: u32, level: c_int, inner: c_int, w: c_int, h: c_int, border: c_int, format: u32, kind: u32, data: *const c_void) {
++    let this = unsafe { &*HERE.get() };
++    let (gl, name) = (&this.gl, this.bound.get());
++    let Some(first) = texture(name) else { return };
++    unsafe {
++        let keys = [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER, glow::TEXTURE_WRAP_S, glow::TEXTURE_WRAP_T];
++        let set_up = keys.map(|key| (key, gl.get_tex_parameter_i32(target, key)));
++        let all = [first, gl.create_texture().unwrap_or(first), gl.create_texture().unwrap_or(first)];
++        for texture in all.into_iter().rev() {
++            gl.bind_texture(target, Some(texture));
++            for (key, value) in set_up {
++                gl.tex_parameter_i32(target, key, value);
++            }
++            gl.tex_image_2d(target, level, inner, w, h, border, format, kind, pixels(data));
++        }
++        this.turns.borrow_mut().insert(name, Turns { all, now: 0, size: [w, h] });
++    }
++}
++
++unsafe extern "C" fn tex_sub_image(target: u32, level: c_int, x: c_int, y: c_int, w: c_int, h: c_int, format: u32, kind: u32, data: *const c_void) {
++    let this = unsafe { &*HERE.get() };
++    // a whole new picture: in the next of the three
++    if let Some(turns) = this.turns.borrow_mut().get_mut(&this.bound.get()).filter(|turns| [x, y, w, h] == [0, 0, turns.size[0], turns.size[1]]) {
++        turns.now = (turns.now + 1) % turns.all.len();
++        unsafe { this.gl.bind_texture(target, Some(turns.all[turns.now])) };
++    }
++    unsafe { this.gl.tex_sub_image_2d(target, level, x, y, w, h, format, kind, pixels(data)) };
++}
++
++unsafe extern "C" fn delete_textures(count: c_int, names: *const u32) {
++    let this = unsafe { &*HERE.get() };
++    for &name in unsafe { std::slice::from_raw_parts(names, count as usize) } {
++        let copies = this.turns.borrow_mut().remove(&name).into_iter().flat_map(|turns| turns.all);
++        for texture in copies.filter(|copy| copy.0.get() != name).chain(texture(name)) {
++            unsafe { this.gl.delete_texture(texture) };
++        }
++    }
++}
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 633c0d3..06673b9 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -552,22 +552,21 @@ pub fn give_way(by: c_int) {
+ impl Mpv {
+     /// Creates a player. `events` receives property changes and frame notifications.
+     pub fn new(options: &[(&str, &str)], events: impl Fn(MpvEvent) + Send + Sync + 'static) -> Result<Arc<Self>> {
+-        // A decoder keeps every core of a phone busy, and a finger on the screen waited for
+-        // it. All that mpv starts gives way like the thread that starts mpv
+-        std::thread::scope(|scope| {
+-            let start = scope.spawn(|| {
+-                give_way(5);
+-                Self::start(options, events)
+-            });
+-            start.join().expect("starting mpv")
+-        })
++        std::thread::scope(|scope| scope.spawn(|| Self::start(options, events)).join().expect("starting mpv"))
+     }
+ 
+     fn start(options: &[(&str, &str)], events: impl Fn(MpvEvent) + Send + Sync + 'static) -> Result<Arc<Self>> {
+         let (_, f) = lib()?;
+         let events = Arc::new(events);
+         unsafe {
+-            let h = (f.create)();
++            // A decoder keeps every core of a phone busy, and a finger on the screen waited for
++            // it. All that mpv starts gives way like the thread that makes it, but not the one
++            // below that shows its pictures
++            let make = || {
++                give_way(5);
++                (f.create)() as usize
++            };
++            let h = std::thread::scope(|scope| scope.spawn(make).join().expect("making mpv")) as *mut mpv_handle;
+             if h.is_null() {
+                 return Err(anyhow!("mpv_create failed"));
+             }
+-- 
+2.43.0
+
+
+From c31930b70e720cc49fcc94906e993a399a3d1f8a Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 08:53:57 +0700
+Subject: [PATCH 10/11] A 60 fps video too heavy for the phone plays evenly at
+ 30
+
+mpv leaves out the pictures that come too late: one here, two there. That
+stutters, also at 40 a second. After three seconds with more than eight of
+them each, every other one is shown until the next video. A video of 30
+fps or less isn't touched.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/player/controller.rs | 39 ++++++++++++++++++++++++++++++++++++---
+ src/player/mpv.rs        |  1 +
+ 2 files changed, 37 insertions(+), 3 deletions(-)
+
+diff --git a/src/player/controller.rs b/src/player/controller.rs
+index bcc40f9..5c0b820 100644
+--- a/src/player/controller.rs
++++ b/src/player/controller.rs
+@@ -208,6 +208,11 @@ pub struct Player {
+     history_report: Option<crate::api::web::PlaybackReport>,
+     pub storyboard: Option<Storyboard>,
+     last_prop_notify: std::time::Instant,
++    /// When the pictures that come too late to be shown were counted, how many there had been,
++    /// and for how many seconds in a row there were too many
++    late: (std::time::Instant, f64, u32),
++    /// Only every other picture is shown (see `pictures_late`)
++    halved: bool,
+     fallback_tried: bool,
+     /// times a live stream reached its end and was joined again (#264)
+     live_rejoins: u32,
+@@ -459,6 +464,8 @@ impl Player {
+             last_progress_save: 0.0,
+             storyboard: None,
+             last_prop_notify: std::time::Instant::now(),
++            late: (std::time::Instant::now(), 0., 0),
++            halved: false,
+             fallback_tried: false,
+             live_rejoins: 0,
+             streams_fetched_at: None,
+@@ -888,7 +895,7 @@ impl Player {
+                 // While frames are flowing, the frame event already redraws the player;
+                 // only redraw for clock/cache updates when no video frames arrive.
+                 // A hidden window shows no clock either: a couple of updates a second do.
+-                let quiet = matches!(name, "time-pos" | "demuxer-cache-time" | "demuxer-cache-state")
++                let quiet = matches!(name, "time-pos" | "demuxer-cache-time" | "demuxer-cache-state" | "frame-drop-count")
+                     && !self.paused
+                     && ((!self.audio_only && self.frame.is_some()) || self.window_hidden)
+                     && self.last_prop_notify.elapsed() < std::time::Duration::from_millis(500);
+@@ -953,6 +960,7 @@ impl Player {
+                     ("speed", PropValue::Double(s)) if self.boost.is_none() => self.speed = s,
+                     ("volume", PropValue::Double(v)) => self.volume = v,
+                     ("container-fps", PropValue::Double(f)) => self.fps = f,
++                    ("frame-drop-count", PropValue::Double(count)) => self.pictures_late(count),
+                     ("audio-device-list", PropValue::Str(_)) if self.video.is_some() => self.recover_audio(cx),
+                     // a SponsorBlock mute segment isn't the user muting: keep `muted` the
+                     // user's own choice, or leaving the segment never unmutes (#322)
+@@ -1708,7 +1716,8 @@ impl Player {
+         // The static loudness offset and per-video rotation belong to this video,
+         // so refresh both filter chains before a new file starts.
+         mpv.set("af", &audio_filter(&s.eq_preset, s.normalize_volume, info.loudness_db));
+-        mpv.set("vf", rotation_filter(self.rotation));
++        (self.late, self.halved) = ((std::time::Instant::now(), 0., 0), false);
++        mpv.set("vf", &self.filters());
+         let is_short = self.video.as_ref().is_some_and(|v| v.is_short) && !info.is_live;
+         let selection = streams::playback_stream(
+             &info,
+@@ -2529,6 +2538,30 @@ impl Player {
+         self.set_speed(next * 0.25);
+     }
+ 
++    /// 60 pictures a second can be too many for a phone. mpv then leaves out one here and two
++    /// there, which looks worse than every other one
++    fn pictures_late(&mut self, count: f64) {
++        let (at, before, seconds) = self.late;
++        let since = at.elapsed().as_secs_f64();
++        if since < 1. {
++            return;
++        }
++        let seconds = if (count - before) / since > 8. { seconds + 1 } else { 0 };
++        self.late = (std::time::Instant::now(), count, seconds);
++        // a seek leaves some out as well, but not for this long
++        if seconds >= 3 && self.fps > 40. && !self.halved {
++            self.halved = true;
++            if let Some(mpv) = &self.mpv {
++                mpv.set("vf", &self.filters());
++            }
++        }
++    }
++
++    fn filters(&self) -> String {
++        let half = if self.halved { "lavfi=[framestep=2]" } else { "" };
++        [rotation_filter(self.rotation), half].into_iter().filter(|filter| !filter.is_empty()).collect::<Vec<_>>().join(",")
++    }
++
+     pub fn set_rotation(&mut self, degrees: u16) {
+         let degrees = degrees % 360;
+         if self.rotation == degrees {
+@@ -2537,7 +2570,7 @@ impl Player {
+         self.rotation = degrees;
+         self.auto_crop = Default::default();
+         if let Some(mpv) = &self.mpv {
+-            mpv.set("vf", rotation_filter(degrees));
++            mpv.set("vf", &self.filters());
+             if self.paused && !self.loading && !self.is_live() {
+                 let _ = mpv.command(&["seek", "0", "relative+exact"]);
+             }
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 06673b9..f6fddff 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -461,6 +461,7 @@ const OBSERVED: &[(&str, c_int)] = &[
+     ("dwidth", MPV_FORMAT_DOUBLE),
+     ("dheight", MPV_FORMAT_DOUBLE),
+     ("container-fps", MPV_FORMAT_DOUBLE),
++    ("frame-drop-count", MPV_FORMAT_DOUBLE),
+     ("core-idle", MPV_FORMAT_FLAG),
+     ("audio-device-list", MPV_FORMAT_STRING),
+     ("current-ao", MPV_FORMAT_STRING),
+-- 
+2.43.0
+
+
+From cfbfb84dd79849794dea29115a9d13bf272d4aff Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 08:53:57 +0700
+Subject: [PATCH 11/11] Comments without links or emojis show at once
+
+They went through the Markdown parser, on a thread of its own, and the
+page was laid out again for each one that came out of it.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/ui/widgets.rs | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
+index 6dd89cc..3ec72db 100644
+--- a/src/ui/widgets.rs
++++ b/src/ui/widgets.rs
+@@ -847,6 +847,10 @@ fn render_rich_text(
+     links: &[DescriptionLink],
+ ) -> AnyElement {
+     let tokens = rich_text_tokens(&text, links);
++    // Most comments have nothing to parse, and one that has lays the page out again when it is done
++    if emojis.is_empty() && tokens.is_empty() {
++        return selectable_text(id, text).w_full().into_any_element();
++    }
+     let urls: Vec<String> = tokens.iter().filter_map(|(_, t)| if let Token::Url(u) = t { Some(u.clone()) } else { None }).collect();
+     let md = if emojis.is_empty() {
+         to_markdown(&text, &tokens)
 -- 
 2.43.0
 
