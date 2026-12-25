@@ -47,7 +47,7 @@ a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 tap 225 $tab 4; isi 154 231 4; foto 10-unduhan
 isi 50 286 5; foto 11-putar
 tap 150 $((tab - 60)) 5; foto 12-pemutar; isi 331 36 3; foto 12a-menu-pemutar; a input keyevent 4; sleep 1
-tap 225 $((bawah - 17)) 3; foto 12b-berikutnya; a input swipe 852 824 852 1390 1500; sleep 2; foto 12d-dipindah; tap 135 $((bawah - 17)) 6; foto 12c-lirik; tap 45 $((bawah - 17)) 2
+tap 225 $((bawah - 27)) 3; foto 12b-berikutnya; a input swipe 852 824 852 1390 1500; sleep 2; foto 12d-dipindah; tap 135 $((bawah - 27)) 6; foto 12c-lirik; tap 45 $((bawah - 27)) 2
 a cmd statusbar expand-notifications; sleep 3; foto 13-notifikasi; a cmd statusbar collapse; sleep 1
 a dumpsys media_session > $F/sesi.txt
 a locksettings set-disabled false; a input keyevent 26; mati=$(date +%s)
@@ -77,7 +77,7 @@ tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; fo
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
 tap 45 $tab 3; isi 200 28; a input text hindia%sevaluasi; a input keyevent 66; sleep 10; foto 23-hasil-lagu
 isi 120 470 6; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover
-tap 36 $((bawah - 106)); tap 324 $((bawah - 106)) 12; foto 25b-acak-ulang; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
+tap 36 $((bawah - 104)); tap 324 $((bawah - 104)) 12; foto 25b-acak-ulang; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 
 # Kelancaran, layarnya dikecilin biar GPU bohongannya nggak ikut nahan. Yang dilihat "ms of work".
 a wm size 540x1188; a wm density 240; k=15; sleep 5; ukuran
