@@ -15,14 +15,19 @@ env:
   FERRO: coba
 
 jobs:
-  # Isi pesan commit [lock]: Cargo.lock Android disamain sama Cargo.toml-nya, hasilnya di branch foto.
+  # Isi pesan commit [lock]: Cargo.lock Android disamain sama Cargo.toml-nya dan sama versi paket di
+  # akar, yang dapat perbaikan keamanan duluan. Hasilnya di branch foto, sama pemeriksaan RustSec-nya.
   lock:
     if: ${{ contains(github.event.head_commit.message, '[lock]') }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
       - run: |
-          git clone -q --depth 1 -b $FERRO https://github.com/Ydnerr/ferro . && cd android/native
-          cargo metadata --format-version 1 > /dev/null && mkdir /tmp/f && cp Cargo.lock /tmp/f && cd /tmp/f
+          cp tools/samain-lock.py /tmp/samain.py && git clone -q --depth 1 -b $FERRO https://github.com/Ydnerr/ferro /tmp/ferro && cd /tmp/ferro/android/native
+          cargo metadata --format-version 1 > /dev/null
+          python3 /tmp/samain.py ../../Cargo.lock Cargo.lock
+          cargo metadata --locked --format-version 1 > /dev/null
+          mkdir /tmp/f && cp Cargo.lock /tmp/f && cargo install -q --locked cargo-audit && { cargo audit > /tmp/f/audit.txt 2>&1 || true; } && cd /tmp/f
           git init -q -b shots && git add -A && git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "Cargo.lock $GITHUB_RUN_ID"
           git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" shots:shots-aeri-android
         env:
