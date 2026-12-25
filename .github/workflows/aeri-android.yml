@@ -28,8 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          git clone -q --depth 1 -b android https://github.com/Ydnerr/ytm-rs aeri
-          echo "COMMIT=$(git -C aeri rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          git clone -q --depth 30 -b android https://github.com/Ydnerr/ytm-rs aeri
+          echo "COMMIT=$(git -C aeri log -1 --format=%h -- . ':!*.md')" >> "$GITHUB_ENV"
 
       # Commit yang sama nggak dibuild dua kali: ganti langkah tes doang jadi cepat.
       - uses: actions/cache@v4
@@ -68,6 +68,10 @@ jobs:
           aeri/android/native/build.sh ${{ matrix.arch }}
           mkdir -p apk && cp aeri/android/build/native/Aeri-Native.apk "apk/aeri-a-$COMMIT-${{ matrix.arch }}.apk"
           ls -l apk
+
+      - name: Tes sentuhan
+        if: env.EMULATOR == 'true'
+        run: cargo test --locked --manifest-path aeri/android/touch-tests/Cargo.toml
 
       - uses: actions/upload-artifact@v4
         if: env.EMULATOR == 'false'

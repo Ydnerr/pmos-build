@@ -9,21 +9,21 @@ tap() { a input tap $(($1 * 3)) $(($2 * 3)); sleep "${3:-3}"; }   # titik, layar
 isi() { tap "$1" $((atas + $2)) "${3:-3}"; }                       # titik di bawah status bar
 sesi() { a dumpsys media_session | grep -A20 "package=$P" | grep -oP 'state=PlaybackState \{state=\K[^,]*|position=\K[0-9]+|description=.*' | head -4 | tr '\n' ' '; }
 
-a wm size 1080x2376; a wm density 480; a settings put system screen_off_timeout 1800000; a locksettings set-disabled false
+a wm size 1080x2376; a wm density 480; a settings put system screen_off_timeout 1800000
 adb install -r -g "$1" || exit 1
 
-# empat lagu 20 detik di Library > Downloads, covernya dari web kayak lagu beneran
+# delapan lagu 20 detik di Library > Downloads, covernya dari web kayak lagu beneran
 isi=; mkdir -p lagu
 C='[{"url":"https://raw.githubusercontent.com/grapedjuice/ytm-rs/main/assets/icon/icon.png","width":544,"height":544}]'
-for i in 1 2 3 4; do
+for i in $(seq 1 8); do
   ffmpeg -v error -y -f lavfi -i "sine=frequency=$((220 * i)):duration=20" -c:a aac -b:a 128k "lagu/$i.m4a"
   adb push -q "lagu/$i.m4a" /data/local/tmp/; a chmod 644 "/data/local/tmp/$i.m4a"
   T="{\"id\":\"tes0000000$i\",\"title\":\"Lagu $i 日本語 🎵\",\"artists\":[{\"name\":\"Penyanyi $i\",\"id\":null}],\"album\":null,\"duration\":20,\"thumbs\":$C,\"track_nr\":null,\"plays\":null}"
   isi="$isi${isi:+,}\"tes0000000$i\":{\"path\":\"/data/user/0/$P/files/lagu/$i.m4a\",\"duration_ms\":20000,\"loudness_db\":null,\"track\":$T}"
 done
 echo "{$isi}" > downloads.json; adb push -q downloads.json /data/local/tmp/; a chmod 644 /data/local/tmp/downloads.json
-a "run-as $P sh -c 'cd files 2>/dev/null || { mkdir files; cd files; }; mkdir -p lagu; for i in 1 2 3 4; do cp /data/local/tmp/\$i.m4a lagu/; done; cp /data/local/tmp/downloads.json .; ls -l . lagu'"
-adb logcat -c
+a "run-as $P sh -c 'cd files 2>/dev/null || { mkdir files; cd files; }; mkdir -p lagu; for i in 1 2 3 4 5 6 7 8; do cp /data/local/tmp/\$i.m4a lagu/; done; cp /data/local/tmp/downloads.json .; ls -l . lagu'"
+adb logcat -c; a wm dismiss-keyguard
 a am start -W -n $P/app.aerimusic.android.AeriActivity | tee $F/mulai.txt
 sleep 5; foto 01-baru-buka; sleep 20; foto 02-home
 a dumpsys window displays | grep -iE "navigationBars|statusBars|cutout" | head -20 > $F/insets.txt
@@ -45,8 +45,14 @@ tap 150 $((tab - 60)) 5; foto 12-pemutar
 tap 225 $((bawah - 17)) 3; foto 12b-berikutnya; tap 135 $((bawah - 17)) 6; foto 12c-lirik; tap 45 $((bawah - 17)) 2
 a cmd statusbar expand-notifications; sleep 3; foto 13-notifikasi; a cmd statusbar collapse; sleep 1
 a dumpsys media_session > $F/sesi.txt
-a input keyevent 26; mati=$(date +%s)
-for _ in $(seq 1 11); do echo "$(($(date +%s) - mati)) detik: $(sesi)"; sleep 8; done | tee $F/layar-mati.txt
+a locksettings set-disabled false; a input keyevent 26; mati=$(date +%s)
+catat() { echo "$(($(date +%s) - mati)) detik, $1: $(sesi)" | tee -a $F/layar-mati.txt; }
+for _ in 1 2 3 4 5; do catat "layar mati"; sleep 8; done
+a dumpsys battery unplug; a dumpsys deviceidle force-idle
+for _ in 1 2 3 4 5; do catat "HP tidur (doze)"; sleep 8; done
+a dumpsys deviceidle unforce; a dumpsys battery reset
+for k in pause play next; do a cmd media_session dispatch $k; sleep 2; catat "tombol headset $k"; done
+adb emu gsm call 5551234; sleep 5; catat "ditelepon"; adb emu gsm cancel 5551234; sleep 4; catat "telepon selesai"
 a dumpsys power | grep -iE "aeri|mWakefulness=" >> $F/layar-mati.txt
 a input keyevent 224; sleep 3; foto 14-layar-kunci
 a wm dismiss-keyguard; sleep 4; foto 15-balik
@@ -55,6 +61,8 @@ tap 45 $tab 5; foto 16b-home-mix
 a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 1; a input keyevent 4; sleep 3; foto 17-back-habis
 a dumpsys activity activities | grep -m3 -iE "ResumedActivity|topResumed" >> $F/layar-mati.txt; echo "di belakang: $(sesi)" >> $F/layar-mati.txt
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 18-dibuka-lagi
+a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 4; foto 19-miring
+a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
 tap 315 $tab; isi 70 219; foto 21-setelan-suara; a input keyevent 4; sleep 2
 a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah; a input keyevent 4; sleep 2
 
