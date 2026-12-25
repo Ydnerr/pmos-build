@@ -122,7 +122,7 @@ jobs:
           arch: x86_64
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash tools/${{ contains(github.event.head_commit.message, '[profil]') && 'ferro-profil' || 'aeri-android-tes' }}.sh apk/*.apk
+          script: bash tools/${{ contains(github.event.head_commit.message, '[profil]') && 'ferro-profil' || contains(github.event.head_commit.message, '[mulai]') && 'ferro-mulai' || 'aeri-android-tes' }}.sh apk/*.apk
       - name: Foto ke branch shots-aeri-android
         if: always() && env.EMULATOR == 'true'
         env:

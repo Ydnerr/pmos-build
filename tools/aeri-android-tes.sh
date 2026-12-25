@@ -99,3 +99,4 @@ sed -i 's/"appearance": *"[a-z]*"/"appearance":"light"/' app.ron; grep -o '"appe
 adb push -q app.ron /data/local/tmp/; a chmod 644 /data/local/tmp/app.ron; a "run-as $P cp /data/local/tmp/app.ron files/app.ron"
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 15; ukuran; foto 28-terang
 tap 150 $((tab - 60)) 5; foto 28b-terang-pemutar; a input keyevent 4; sleep 2; tap 315 $tab; foto 28c-terang-setelan
+adb logcat -d -b main,system,crash,events -t 4000 | grep -E "ferro|aeri|AndroidRuntime|DEBUG  |Fatal|wm_relaunch|wm_destroy|am_proc_died|am_kill|am_crash" | tail -300 > $F/terang.log
