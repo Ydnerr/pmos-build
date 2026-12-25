@@ -47,7 +47,7 @@ jobs:
               xdotool key --delay $d alt+Left; sleep 4
               import -window root foto/$w/alt-kiri-$d.png
             done
-            kill %% ; wait %% || true
+            pkill -f target/debug/ytm-rs; sleep 3
           done
           ls -l foto/*
       - uses: actions/upload-artifact@v4
