@@ -54,7 +54,7 @@ for _ in 1 2 3 4 5; do catat "layar mati"; sleep 8; done
 a dumpsys battery unplug; a dumpsys deviceidle force-idle
 for _ in 1 2 3 4 5; do catat "HP tidur (doze)"; sleep 8; done
 a dumpsys deviceidle unforce; a dumpsys battery reset
-for k in pause play next; do a cmd media_session dispatch $k; sleep 2; catat "tombol headset $k"; done
+for t in pause play next; do a cmd media_session dispatch $t; sleep 2; catat "tombol headset $t"; done
 adb emu gsm call 5551234; sleep 5; catat "ditelepon"; adb emu gsm cancel 5551234; sleep 4; catat "telepon selesai"
 a dumpsys power | grep -iE "aeri|mWakefulness=" >> $F/layar-mati.txt
 a input keyevent 224; sleep 3; foto 14-layar-kunci
