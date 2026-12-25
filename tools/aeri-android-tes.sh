@@ -73,9 +73,9 @@ a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah
 tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; foto 22c-tentang-bawah; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
 
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
-tap 45 $tab 3; isi 200 28; a input text montagem%svandela; a input keyevent 66; sleep 10; foto 23-hasil-lagu
+tap 45 $tab 3; isi 200 28; a input text hindia%sevaluasi; a input keyevent 66; sleep 10; foto 23-hasil-lagu
 isi 120 470 6; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover
-tap 135 $((bawah - 17)) 15; foto 25b-lirik; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
+tap 36 $((bawah - 62)); tap 324 $((bawah - 62)) 12; foto 25b-acak-ulang; a input keyevent 4; sleep 2; a input keyevent 4; sleep 2
 
 # Kelancaran, layarnya dikecilin biar GPU bohongannya nggak ikut nahan. Yang dilihat "ms of work".
 a wm size 540x1188; a wm density 240; k=15; sleep 5; ukuran
@@ -90,3 +90,10 @@ a "run-as $P ls -laR files" > $F/files.txt 2>&1
 a "run-as $P cat files/aeri.log" > $F/aeri.log 2>&1
 a ps -A -o PID,RSS,NAME | grep -i aeri >> $F/files.txt
 adb logcat -d | grep -iE "aeri|AndroidRuntime|DEBUG  |playback" | grep -vE "VM exiting|libc    " | tail -300 > $F/logcat.log
+
+# Mode terang: jam di status bar harus gelap, dan putih lagi di atas pemutar.
+a wm size 1080x2376; a wm density 480; k=30; a am force-stop $P; a "run-as $P cat files/app.ron" > app.ron
+sed -i 's/"appearance": *"[a-z]*"/"appearance":"light"/' app.ron; grep -o '"appearance":"[a-z]*"' app.ron
+adb push -q app.ron /data/local/tmp/; a chmod 644 /data/local/tmp/app.ron; a "run-as $P cp /data/local/tmp/app.ron files/app.ron"
+a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 15; ukuran; foto 28-terang
+tap 150 $((tab - 60)) 5; foto 28b-terang-pemutar; a input keyevent 4; sleep 2; tap 315 $tab; foto 28c-terang-setelan
