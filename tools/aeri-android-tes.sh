@@ -69,13 +69,15 @@ a dumpsys activity activities | grep -m3 -iE "ResumedActivity|topResumed" >> $F/
 a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 4; foto 18-dibuka-lagi
 a settings put system accelerometer_rotation 0; a settings put system user_rotation 1; sleep 4; foto 19-miring
 a settings put system user_rotation 0; sleep 4; foto 20-tegak-lagi
-tap 315 $tab; foto 20b-setelan; sleep 9; isi 70 587; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
+# Lagu dari HP, terus jeda: lagu YouTube ditolak di sini, dan pesannya nutupin yang mau diketuk.
+tap 225 $tab 4; isi 154 231 4; isi 50 286 2; a cmd media_session dispatch pause; sleep 9
+tap 315 $tab; foto 20b-setelan; isi 70 587; foto 21-setelan-suara; a input swipe 540 1900 540 900 250; sleep 3; foto 21b-kualitas; a input keyevent 4; sleep 2
 isi 70 413; foto 21d-tema; tap 109 260 3; foto 21e-dropdown; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
 a input swipe 540 1900 540 500 250; sleep 3; foto 22-setelan-bawah
 tap 150 614 4; foto 22b-tentang; a input swipe 540 1900 540 500 250; sleep 3; foto 22c-tentang-bawah; a input keyevent 4; sleep 1; a input keyevent 4; sleep 2
 
 # kartu Hasil teratas, terus cover gedenya harus udah tajam begitu pemutarnya kebuka
-tap 45 $tab 3; isi 200 28; a input text hindia%sevaluasi; a input keyevent 66; sleep 10; foto 23-hasil-lagu
+a am start -n $P/app.aerimusic.android.AeriActivity > /dev/null; sleep 2; tap 45 $tab 3; isi 200 28; a input text hindia%sevaluasi; a input keyevent 66; sleep 10; foto 23-hasil-lagu
 # YouTube nolak alamat server GitHub, 2 sampai 15 detik kemudian: pesannya ada tombol Sign in.
 isi 120 470 0; for _ in $(seq 1 30); do a "run-as $P tail -n 4 files/ferro.log" | grep -q "play .*refusing" && break; sleep 0.7; done; sleep 1; foto 23b-ditolak
 tap 278 $((bawah - 205)) 9; foto 23c-masuk; a input keyevent 4; sleep 2; tap 150 $((tab - 60)) 0; foto 24-cover-baru-buka; sleep 2; foto 25-cover
