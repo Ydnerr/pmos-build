@@ -1,0 +1,361 @@
+== results, thread 4004
+Cmdline: /system/bin/simpleperf record -p 3923 -e cpu-clock -f 2000 --call-graph fp --duration 14 -o /data/local/tmp/perf.data
+Arch: x86_64
+Event: cpu-clock (type 1, config 0)
+Samples: 10466
+Event count: 5233000000
+
+Overhead  Tid
+96.65%    4004
+2.11%     3923
+0.29%     4033
+0.28%     3970
+0.19%     5590
+Cmdline: /system/bin/simpleperf record -p 3923 -e cpu-clock -f 2000 --call-graph fp --duration 14 -o /data/local/tmp/perf.data
+Arch: x86_64
+Event: cpu-clock (type 1, config 0)
+Samples: 10115
+Event count: 5057500000
+
+Overhead  Shared Object
+72.36%    /vendor/lib/modules/goldfish_pipe.ko
+20.72%    [kernel.kallsyms]
+3.83%     /data/app/~~f1_ul8cS4g3laFYDVi5Wwg==/io.github.ydnerr.ferro-P9H6jplfFq7JA1s8_6o4Sw==/lib/x86_64/libaeri.so
+1.40%     /apex/com.android.runtime/lib64/bionic/libc.so
+0.37%     /vendor/lib64/libOpenglCodecCommon.so
+0.31%     /vendor/lib64/libGLESv2_enc.so
+0.22%     /system/lib64/libgui.so
+0.22%     /vendor/lib64/libOpenglSystemCommon.so
+0.11%     /system/lib64/libutils.so
+-- by itself
+72.34%    goldfish_pipe_read_write.25
+5.91%     irqentry_exit_cond_resched
+5.48%     internal_get_user_pages_fast
+2.12%     put_compound_head
+1.92%     __softirqentry_text_start
+1.53%     finish_task_switch
+0.73%     unpin_user_pages
+0.30%     memmove
+0.29%     exit_to_user_mode_loop
+0.26%     _raw_spin_unlock_irqrestore
+0.21%     read
+0.20%     syscall_enter_from_user_mode
+0.17%     vfs_read
+0.14%     scudo::Allocator<scudo::AndroidConfig, &(scudo_malloc_postinit)>::allocate(unsigned long, scudo::Chunk::Origin, unsigned long, bool)
+0.10%     GLClientState::bindTexture(unsigned int, unsigned int, unsigned char*)
+0.10%     selinux_file_permission
+0.10%     unpin_user_pages_dirty_lock
+0.09%     _RNvMsa_NtCs2HU90akpfMd_4egui7contextNtB5_7Context13create_widget
+0.09%     seccomp_run_filters
+0.08%     __fget_files
+0.08%     __x64_sys_read
+0.08%     scudo::Allocator<scudo::AndroidConfig, &(scudo_malloc_postinit)>::deallocate(void*, scudo::Chunk::Origin, unsigned long, unsigned long)
+0.07%     GL2Encoder::calcIndexRange(void const*, unsigned int, int, int*, int*)
+0.07%     __tls_get_addr
+0.07%     clear_page_orig
+0.07%     iowrite16
+0.06%     _RINvMsk_NtCs1oQujCUr7Vy_5alloc3vecINtB6_3VecNtNtCs4W0dnKxKTlr_6epaint4mesh6VertexE14extend_trustedINtNtNtNtCsj3UMzB7VavP_4core4iter8adapters3map3MapINtNtB1D_9enumerate9EnumerateINtNtNtB1H_5slice4iter4IterBG_EENCNvMs2_Nt
+0.06%     __fdget_pos
+0.06%     fput
+0.06%     scudo::HybridMutex::tryLock()
+0.05%     AutoGoldfishDmaContext::AutoGoldfishDmaContext()
+0.05%     GL2Encoder::s_glDrawElements(void*, unsigned int, int, unsigned int, void const*)
+0.05%     QemuPipeStream::commitBufferAndReadFully(unsigned long, void*, unsigned long)
+0.05%     _RNvMNtCs0F8zmycVMHi_9hashbrown11rustc_entryINtNtB4_3map7HashMapNtNtCs2HU90akpfMd_4egui8viewport10ViewportIdNtNtB13_7context13ViewportStateINtNtCsj3UMzB7VavP_4core4hash18BuildHasherDefaultINtCs598kA6tE6WK_13nohash_hasher
+0.05%     _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets27track_row_with_artist_links
+0.05%     _RNvXs2_NtCshZhj72vhcyt_4aeri2uiNtB5_3AppNtNtCs8Xi69VHxEag_6eframe3epi3App5logic
+0.05%     _RNvXs3_NtNtCsj3UMzB7VavP_4core4hash3sipINtB5_6HasherNtB5_11Sip13RoundsENtB7_6Hasher5writeCshZhj72vhcyt_4aeri
+0.05%     __set_errno_internal
+0.05%     atrace_get_enabled_tags
+0.05%     memset
+0.05%     pthread_mutex_lock
+0.05%     qemu_pipe_try_again
+0.05%     scudo::Allocator<scudo::AndroidConfig, &(scudo_malloc_postinit)>::quarantineOrDeallocateChunk(scudo::Options, void*, scudo::Chunk::UnpackedHeader*, unsigned long)
+0.05%     swake_up_one
+0.05%     try_to_wake_up
+0.05%     verity_end_io
+0.05%     write
+0.04%     GL2Encoder::s_glBindTexture(void*, unsigned int, unsigned int)
+0.04%     _RINvYINtNtCsj3UMzB7VavP_4core4hash18BuildHasherDefaultINtCs598kA6tE6WK_13nohash_hasher12NoHashHasherNtNtCs2HU90akpfMd_4egui8viewport10ViewportIdEENtB6_11BuildHasher8hash_oneRB1A_EB1E_
+0.04%     _RNvMsc_NtNtCs2HU90akpfMd_4egui10containers11scroll_areaNtB5_8Prepared3end
+0.04%     __system_property_serial
+0.04%     __wake_up
+0.04%     getEGLThreadInfo()
+0.04%     lzo1x_decompress_safe
+0.04%     mpage_end_io.25065
+0.04%     rcu_core
+0.04%     syscall_exit_to_user_mode
+0.04%     wake_up_page_bit
+0.03%     ChecksumCalculator::addBuffer(void const*, unsigned long)
+0.03%     GLClientState::isNonIndexedBindNoOp(unsigned int, unsigned int)
+0.03%     IOStream::idealAllocSize(unsigned long)
+0.03%     _RINvMs1_NtCs4dQmUj0iwKw_5ahash12random_stateNtB6_11RandomState8hash_oneRTReB19_EECshZhj72vhcyt_4aeri
+0.03%     _RINvMs_NtCs2HU90akpfMd_4egui7painterNtB5_7Painter3addNtNtNtCs4W0dnKxKTlr_6epaint6shapes5shape5ShapeECshZhj72vhcyt_4aeri
+0.03%     _RNvMNtCs0F8zmycVMHi_9hashbrown11rustc_entryINtNtB4_3map7HashMapNtNtCs2HU90akpfMd_4egui2id2IdNtNtCsaaEZCIswOcY_5emath4rect4RectINtNtCsj3UMzB7VavP_4core4hash18BuildHasherDefaultINtCs598kA6tE6WK_13nohash_hasher12NoHashHash
+0.03%     _RNvMNtCs4W0dnKxKTlr_6epaint11tessellatorNtB2_4Path13add_line_loop
+0.03%     _RNvMs2_NtCs2HU90akpfMd_4egui6layoutNtB5_6Layout22next_frame_ignore_wrap
+0.03%     _RNvMs2_NtCs4W0dnKxKTlr_6epaint11tessellatorNtB5_11Tessellator15tessellate_text
+0.03%     _RNvMs_NtCs2HU90akpfMd_4egui2uiNtB4_2Ui9new_child
+0.03%     _RNvNtCshZhj72vhcyt_4aeri5model10best_thumb
+0.03%     _RNvNtNtCshZhj72vhcyt_4aeri2ui5pages6search
+-- with what it calls
+92.06%    0.00%   entry_SYSCALL_64_after_hwframe
+91.91%    0.02%   do_syscall_64
+90.00%    72.34%  goldfish_pipe_read_write.25
+84.41%    0.21%   read
+83.68%    0.08%   __x64_sys_read
+83.58%    0.03%   ksys_read
+83.36%    0.17%   vfs_read
+83.11%    0.02%   goldfish_pipe_read.16
+7.62%     0.00%   irqentry_exit
+7.28%     5.91%   irqentry_exit_cond_resched
+7.21%     0.05%   write
+7.10%     0.02%   __x64_sys_write
+7.07%     0.01%   ksys_write
+7.02%     0.02%   vfs_write
+6.92%     0.00%   goldfish_pipe_write.17
+5.75%     5.48%   internal_get_user_pages_fast
+5.74%     0.00%   pin_user_pages_fast
+5.12%     0.00%   asm_sysvec_reschedule_ipi
+5.12%     0.00%   sysvec_reschedule_ipi
+5.08%     0.01%   _RINvMs3_NtNtCsdCm4IH3K70y_5winit13platform_impl7androidINtB6_9EventLoopNtNtNtCs8Xi69VHxEag_6eframe6native17winit_integration9UserEventE13run_on_demandNCINvYINtNtBa_10event_loop9EventLoopB17_ENtNtNtBa_8platform13
+5.08%     0.00%   _RINvNtNtCs8Xi69VHxEag_6eframe6native3run14run_and_returnNtNtB4_16glow_integration12GlowWinitAppEB6_
+5.07%     0.01%   _RINvMs4_CsiVfdG56HoGg_16android_activityNtB6_10AndroidApp11poll_eventsNCINvMs3_NtNtCsdCm4IH3K70y_5winit13platform_impl7androidINtB1f_9EventLoopNtNtNtCs8Xi69VHxEag_6eframe6native17winit_integration9UserEventE24po
+5.07%     0.00%   _RINvMs2_NtNtCshEryb28kYdU_3std6thread5localINtB6_8LocalKeyINtNtCsj3UMzB7VavP_4core4cell7RefCellINtNtBZ_6option6OptionINtNtCsdCm4IH3K70y_5winit10event_loop9EventLoopNtNtNtCs8Xi69VHxEag_6eframe6native17winit_integ
+5.06%     0.01%   _RINvMs1_NtCsiVfdG56HoGg_16android_activity13activity_implNtB6_15AndroidAppInner11poll_eventsNCINvMs3_NtNtCsdCm4IH3K70y_5winit13platform_impl7androidINtB1B_9EventLoopNtNtNtCs8Xi69VHxEag_6eframe6native17winit_inte
+5.04%     0.00%   _RINvMs3_NtNtCsdCm4IH3K70y_5winit13platform_impl7androidINtB6_9EventLoopNtNtNtCs8Xi69VHxEag_6eframe6native17winit_integration9UserEventE16single_iterationQQNCINvYINtNtBa_10event_loop9EventLoopB17_ENtNtNtBa_8platf
+4.99%     0.00%   _RNvXs1_NtNtNtCsj3UMzB7VavP_4core3ops8function5implsQNCINvMs4_NtCsdCm4IH3K70y_5winit10event_loopINtBX_9EventLoopNtNtNtCs8Xi69VHxEag_6eframe6native17winit_integration9UserEventE7run_appINtNtB1P_3run15WinitAppWrapp
+4.99%     0.00%   _RNvXs1_NtNtNtCsj3UMzB7VavP_4core3ops8function5implsQQNCINvYINtNtCsdCm4IH3K70y_5winit10event_loop9EventLoopNtNtNtCs8Xi69VHxEag_6eframe6native17winit_integration9UserEventENtNtNtB10_8platform13run_on_demand23Event
+4.91%     0.00%   _RNvXs_NtNtCs8Xi69VHxEag_6eframe6native3runINtB4_15WinitAppWrapperNtNtB6_16glow_integration12GlowWinitAppEINtNtCsdCm4IH3K70y_5winit11application18ApplicationHandlerNtNtB6_17winit_integration9UserEventE12window_ev
+4.90%     0.00%   _RINvNtNtCs8Xi69VHxEag_6eframe6native18event_loop_context23with_event_loop_contextNCNvXs_NtB4_3runINtB1o_15WinitAppWrapperNtNtB4_16glow_integration12GlowWinitAppEINtNtCsdCm4IH3K70y_5winit11application18Applicatio
+4.80%     0.01%   _RNvXs2_NtNtCs8Xi69VHxEag_6eframe6native16glow_integrationNtB5_12GlowWinitAppNtNtB7_17winit_integration8WinitApp16run_ui_and_paint
+3.90%     0.00%   asm_common_interrupt
+3.90%     0.00%   common_interrupt
+3.70%     0.00%   _RNvMNtNtCs8Xi69VHxEag_6eframe6native15epi_integrationNtB2_14EpiIntegration6update
+3.49%     0.00%   _RINvMs9_NtCs2HU90akpfMd_4egui7contextNtB6_7Context6run_uiNCNvMNtNtCs8Xi69VHxEag_6eframe6native15epi_integrationNtBY_14EpiIntegration6update0EB12_
+3.47%     0.00%   _RNvMs9_NtCs2HU90akpfMd_4egui7contextNtB5_7Context12run_pass_dyn
+3.08%     0.10%   unpin_user_pages_dirty_lock
+3.08%     0.00%   _RNCNvMs9_NtCs2HU90akpfMd_4egui7contextNtB7_7Context12run_pass_dyns_0B9_
+3.04%     0.00%   _RNCINvMs9_NtCs2HU90akpfMd_4egui7contextNtB8_7Context6run_uiNCNvMNtNtCs8Xi69VHxEag_6eframe6native15epi_integrationNtB10_14EpiIntegration6update0E0B14_
+2.77%     0.73%   unpin_user_pages
+2.72%     0.03%   _RNvXs2_NtCshZhj72vhcyt_4aeri2uiNtB5_3AppNtNtCs8Xi69VHxEag_6eframe3epi3App2ui
+2.46%     0.00%   __irq_exit_rcu
+2.46%     0.00%   irq_exit_rcu
+2.45%     1.92%   __softirqentry_text_start
+2.25%     2.12%   put_compound_head
+2.20%     0.00%   _RINvMs3_NtNtCs2HU90akpfMd_4egui10containers5panelNtB6_12CentralPanel15show_inside_dynNtNtCsaaEZCIswOcY_5emath4rect4RectECshZhj72vhcyt_4aeri
+2.19%     0.01%   _RNSNvYNCNvXs2_NtCshZhj72vhcyt_4aeri2uiNtBc_3AppNtNtCs8Xi69VHxEag_6eframe3epi3App2uisn_0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtCs2HU90akpfMd_4egui2ui2UiEE9call_once6vtableBe_
+2.19%     0.00%   _RNSNvYNCINvMs3_NtNtCs2HU90akpfMd_4egui10containers5panelNtBd_12CentralPanel15show_inside_dynNtNtCsaaEZCIswOcY_5emath4rect4RectEs_0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtBh_2ui2UiEE9call_once6vtableC
+2.19%     0.00%   _RNvXsC_NtCs1oQujCUr7Vy_5alloc5boxedINtB5_3BoxDG_INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQL0_NtNtCs2HU90akpfMd_4egui2ui2UiEEp6OutputNtNtCsaaEZCIswOcY_5emath4rect4RectEL_EIBL_TQB1z_EE9call_onceCshZhj72vhcyt
+2.01%     0.01%   _RNvXsC_NtCs1oQujCUr7Vy_5alloc5boxedINtB5_3BoxDG_INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQL0_NtNtCs2HU90akpfMd_4egui2ui2UiEEp6OutputuEL_EIBL_TQB1z_EE9call_onceCshZhj72vhcyt_4aeri
+1.84%     0.00%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui9scope_dynuECshZhj72vhcyt_4aeri
+1.82%     0.00%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui13scope_builderuNCNCNvXs2_NtCshZhj72vhcyt_4aeri2uiNtB12_3AppNtNtCs8Xi69VHxEag_6eframe3epi3App2uisn_00EB14_
+1.79%     0.01%   _RNvNtNtCshZhj72vhcyt_4aeri2ui5pages4page
+1.78%     0.00%   _RINvMsb_NtNtCs2HU90akpfMd_4egui10containers11scroll_areaNtB6_10ScrollArea17show_viewport_dynuECshZhj72vhcyt_4aeri
+1.69%     0.00%   _RNCNvNtNtCshZhj72vhcyt_4aeri2ui5pages4pages_0B7_
+1.69%     0.00%   _RNSNvYNCINvMsb_NtNtCs2HU90akpfMd_4egui10containers11scroll_areaNtBd_10ScrollArea17show_viewport_dynuEs_0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtBh_2ui2UiEE9call_once6vtableCshZhj72vhcyt_4aeri
+1.69%     0.00%   _RNvXsC_NtCs1oQujCUr7Vy_5alloc5boxedINtB5_3BoxDG_INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQL0_NtNtCs2HU90akpfMd_4egui2ui2UiNtNtCsaaEZCIswOcY_5emath4rect4RectEEp6OutputuEL_EIBL_TQB1z_B22_EE9call_onceCshZhj72
+1.67%     0.03%   _RNvNtNtCshZhj72vhcyt_4aeri2ui5pages6search
+1.60%     0.01%   __schedule
+1.59%     1.53%   finish_task_switch
+1.08%     0.00%   asm_sysvec_apic_timer_interrupt
+1.08%     0.00%   sysvec_apic_timer_interrupt
+0.77%     0.00%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui13scope_builderuNCNCNvNtNtCshZhj72vhcyt_4aeri2ui5pages6searchs6_00EB12_
+0.77%     0.00%   _RNSNvYNCNCNvNtNtCshZhj72vhcyt_4aeri2ui5pages6searchs6_00INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtCs2HU90akpfMd_4egui2ui2UiEE9call_once6vtableBe_
+0.72%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets9track_row
+0.70%     0.05%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets27track_row_with_artist_links
+0.68%     0.00%   _RNSNvYNCNCNCNvNtNtCshZhj72vhcyt_4aeri2ui5pages6searchs6_00s0_0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtCs2HU90akpfMd_4egui2ui2UiEE9call_once6vtableBg_
+0.66%     0.00%   _RINvNtNtCshZhj72vhcyt_4aeri2ui6arrive4itemNtNtCs2HU90akpfMd_4egui8response8ResponseNCNCNCNCNvNtB4_5pages6searchs6_00s0_00EB6_
+0.57%     0.29%   exit_to_user_mode_loop
+0.57%     0.00%   exit_to_user_mode_prepare
+0.52%     0.00%   __ioctl
+0.51%     0.00%   __se_sys_ioctl
+0.51%     0.00%   __x64_sys_ioctl
+0.47%     0.02%   do_user_addr_fault
+0.47%     0.00%   asm_exc_page_fault
+0.47%     0.00%   exc_page_fault
+0.43%     0.01%   _RNvNtNtCshZhj72vhcyt_4aeri2ui5pages11found_cards
+0.43%     0.00%   do_handle_mm_fault
+0.43%     0.00%   handle_pte_fault
+0.43%     0.01%   _RNvMsg_NtCs2HU90akpfMd_4egui7contextNtB5_7Context10tessellate
+0.40%     0.00%   irqentry_exit_to_user_mode
+0.38%     0.00%   _RNvMs3_NtCs4W0dnKxKTlr_6epaint11tessellatorNtB5_11Tessellator17tessellate_shapes
+0.37%     0.09%   _RNvMsa_NtCs2HU90akpfMd_4egui7contextNtB5_7Context13create_widget
+0.37%     0.02%   _RNSNvYNCNvNtNtCshZhj72vhcyt_4aeri2ui5shell7top_bars7_0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtCs2HU90akpfMd_4egui2ui2UiEE9call_once6vtableBc_
+0.37%     0.00%   _RINvMs3_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui27allocate_ui_with_layout_dynNtNtCsaaEZCIswOcY_5emath4rect4RectECshZhj72vhcyt_4aeri
+0.37%     0.00%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui9scope_dynNtNtCsaaEZCIswOcY_5emath4rect4RectECshZhj72vhcyt_4aeri
+0.37%     0.00%   _RINvNtNtCshZhj72vhcyt_4aeri2ui7widgets8h_scrolluNCNvNtB4_5pages11found_cards0EB6_
+0.37%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui5shell7top_bar
+0.36%     0.01%   _RNvMs2_NtCs4W0dnKxKTlr_6epaint11tessellatorNtB5_11Tessellator24tessellate_clipped_shape
+0.35%     0.20%   syscall_enter_from_user_mode
+0.34%     0.00%   _RNvMs2_NtCs4W0dnKxKTlr_6epaint11tessellatorNtB5_11Tessellator16tessellate_shape
+0.33%     0.30%   memmove
+0.32%     0.00%   goldfish_sync_ioctl
+0.31%     0.00%   __do_fault
+0.31%     0.00%   filemap_fault
+0.30%     0.00%   schedule
+0.29%     0.00%   _RNvMs4_NtCsh7hd0TEE7CY_9egui_glow7painterNtB5_7Painter25paint_and_update_textures
+0.29%     0.00%   blk_done_softirq
+0.29%     0.00%   blk_mq_end_request
+0.29%     0.00%   virtblk_request_done [virtio_blk]
+0.28%     0.00%   _RINvMs3_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui27allocate_ui_with_layout_dynuECshZhj72vhcyt_4aeri
+0.27%     0.26%   _raw_spin_unlock_irqrestore
+0.25%     0.01%   blk_update_request
+0.25%     0.00%   _RINvMs2_NtNtCs2HU90akpfMd_4egui10containers5panelNtB6_5Panel15show_inside_dynuECshZhj72vhcyt_4aeri
+0.25%     0.00%   _RNvMs4_NtCsh7hd0TEE7CY_9egui_glow7painterNtB5_7Painter16paint_primitives
+0.24%     0.05%   _RNvXs2_NtCshZhj72vhcyt_4aeri2uiNtB5_3AppNtNtCs8Xi69VHxEag_6eframe3epi3App5logic
+0.24%     0.01%   _RNSNvYNCINvMsb_NtNtCs2HU90akpfMd_4egui10containers11scroll_areaNtBd_10ScrollArea4showuNCINvNtNtCshZhj72vhcyt_4aeri2ui7widgets12scroll_stripuNCNvNtB1t_5pages11found_cards0Esa_0E0INtNtNtCsj3UMzB7VavP_4core3ops8fun
+0.24%     0.00%   page_cache_ra_unbounded
+0.23%     0.00%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui14horizontal_topuNCNCINvNtNtCshZhj72vhcyt_4aeri2ui7widgets12scroll_stripuNCNvNtB12_5pages11found_cards0Esa_00EB14_
+0.23%     0.00%   bio_endio
+0.22%     0.04%   syscall_exit_to_user_mode
+0.22%     0.00%   clone_endio
+0.22%     0.00%   dm_io_dec_pending
+0.21%     0.01%   _RNSNvYNCNCINvNtNtCshZhj72vhcyt_4aeri2ui7widgets12scroll_stripuNCNvNtBd_5pages11found_cards0Esa_00INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtCs2HU90akpfMd_4egui2ui2UiEE9call_once6vtableBf_
+0.21%     0.00%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui13scope_builderuNCNvNtNtCshZhj72vhcyt_4aeri2ui5pages10top_result0EB10_
+0.21%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui5pages10top_result
+0.20%     0.01%   _RNSNvYNCNvNtNtCshZhj72vhcyt_4aeri2ui5pages10top_result0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtCs2HU90akpfMd_4egui2ui2UiEE9call_once6vtableBc_
+0.20%     0.00%   _RNSNvYNCNvXs2_NtCshZhj72vhcyt_4aeri2uiNtBc_3AppNtNtCs8Xi69VHxEag_6eframe3epi3App2uisc_0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtCs2HU90akpfMd_4egui2ui2UiEE9call_once6vtableBe_
+0.20%     0.00%   _RNvMNtNtCs8Xi69VHxEag_6eframe6native15epi_integrationNtB2_14EpiIntegration17prepare_raw_input
+0.20%     0.00%   _RNvMs9_NtCs2HU90akpfMd_4egui7contextNtB5_7Context10begin_pass
+0.20%     0.00%   do_sync_mmap_readahead
+0.19%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui5shell10player_bar
+0.19%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets4card
+0.19%     0.00%   binder_ioctl
+0.18%     0.14%   scudo::Allocator<scudo::AndroidConfig, &(scudo_malloc_postinit)>::allocate(unsigned long, scudo::Chunk::Origin, unsigned long, bool)
+0.18%     0.03%   _RNvMs_NtCs2HU90akpfMd_4egui2uiNtB4_2Ui9new_child
+0.18%     0.01%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets11artist_text
+0.18%     0.00%   _RINvMs5_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui3putNtNtNtNtB8_7widgets9text_edit7builder8TextEditECshZhj72vhcyt_4aeri
+0.18%     0.00%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui9scope_dynNtNtB8_8response8ResponseECshZhj72vhcyt_4aeri
+0.18%     0.00%   _RNSNvYNCINvMs5_NtCs2HU90akpfMd_4egui2uiNtBd_2Ui3putNtNtNtNtBf_7widgets9text_edit7builder8TextEditE0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQBB_EE9call_once6vtableCshZhj72vhcyt_4aeri
+0.18%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets10card_sized
+0.18%     0.00%   _RNvXs1_NtNtNtCs2HU90akpfMd_4egui7widgets9text_edit7builderNtB5_8TextEditNtB9_6Widget2ui
+0.18%     0.00%   _RNvXsC_NtCs1oQujCUr7Vy_5alloc5boxedINtB5_3BoxDG_INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQL0_NtNtCs2HU90akpfMd_4egui2ui2UiEEp6OutputNtNtB1D_8response8ResponseEL_EIBL_TQB1z_EE9call_onceCshZhj72vhcyt_4aeri
+0.18%     0.00%   binder_ioctl_write_read
+0.18%     0.00%   binder_thread_write
+0.17%     0.01%   binder_transaction
+0.16%     0.03%   _RNvMs2_NtCs4W0dnKxKTlr_6epaint11tessellatorNtB5_11Tessellator15tessellate_text
+0.16%     0.00%   _RNvMNtNtCs4W0dnKxKTlr_6epaint4text12galley_cacheNtB2_11GalleyCache6layout
+0.16%     0.00%   android::BLASTBufferQueue::onFrameAvailable(android::BufferItem const&)
+0.15%     0.00%   _RNvMse_NtCs2HU90akpfMd_4egui7contextNtB5_7Context8end_pass
+0.15%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui5shell10phone_tabs
+0.14%     0.02%   _RNvMNtNtCs4W0dnKxKTlr_6epaint4text12galley_cacheNtB2_11GalleyCache15layout_internal
+0.14%     0.02%   _RNvMs2_NtCs4W0dnKxKTlr_6epaint11tessellatorNtB5_11Tessellator15tessellate_rect
+0.14%     0.01%   _RNvMs2_NtCs2HU90akpfMd_4egui2uiNtB5_2Ui8interact
+0.14%     0.01%   _RNvMs3_NtCs2HU90akpfMd_4egui2uiNtB5_2Ui19allocate_exact_size
+0.14%     0.01%   _RNvMs3_NtNtNtCs2HU90akpfMd_4egui7widgets9text_edit7builderNtB5_8TextEdit19show_returning_text
+0.14%     0.01%   _RNvNtCshZhj72vhcyt_4aeri4i18n6format
+0.14%     0.00%   _RNvMs0_NtNtCs2HU90akpfMd_4egui7widgets5imageNtB5_5Image13load_for_size
+0.14%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets10file_cover
+0.14%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets14steady_url_for
+0.14%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets16song_cover_shown
+0.13%     0.06%   __fdget_pos
+0.13%     0.04%   rcu_core
+0.13%     0.03%   __seccomp_filter
+0.13%     0.00%   _RNvMs3_NtCs2HU90akpfMd_4egui2uiNtB5_2Ui17allocate_response
+0.13%     0.00%   __secure_computing
+0.12%     0.00%   _RNvXs2_NtCshZhj72vhcyt_4aeri2uiNtB5_3AppNtNtCs8Xi69VHxEag_6eframe3epi3App14raw_input_hook
+0.12%     0.00%   rcu_core_si
+0.11%     0.10%   selinux_file_permission
+0.11%     0.01%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets14cover_px_shown
+0.11%     0.00%   _RINvMNtNtCsiThtXA5TLYT_13fluent_bundle8resolver5scopeINtB3_5ScopeNtNtB7_8resource14FluentResourceNtNtCs4CcXyL4nV2t_13intl_memoizer10concurrent16IntlLangMemoizerE11maybe_trackNtNtCs1oQujCUr7Vy_5alloc6string6Strin
+0.11%     0.00%   _RNvMNtCsiThtXA5TLYT_13fluent_bundle6bundleINtB2_12FluentBundleNtNtB4_8resource14FluentResourceNtNtCs4CcXyL4nV2t_13intl_memoizer10concurrent16IntlLangMemoizerE14format_patternCshZhj72vhcyt_4aeri
+0.11%     0.00%   _RNvNtCshZhj72vhcyt_4aeri4i18n6lookup
+0.10%     0.10%   GLClientState::bindTexture(unsigned int, unsigned int, unsigned char*)
+0.10%     0.09%   seccomp_run_filters
+0.10%     0.02%   __run_timers
+0.10%     0.01%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui7push_iduTRejENCNvNtNtCshZhj72vhcyt_4aeri2ui5pages6searchsb_0EBY_
+0.10%     0.00%   _RINvXNtNtCsiThtXA5TLYT_13fluent_bundle8resolver7patternINtNtCsk5OdSzIVYsk_13fluent_syntax3ast7PatternReENtB5_10WriteValue5writeNtNtCs1oQujCUr7Vy_5alloc6string6StringNtNtB7_8resource14FluentResourceNtNtCs4CcXyL4n
+0.10%     0.00%   _RNvMs6_NtNtCs2HU90akpfMd_4egui7widgets5imageNtB5_11ImageSource4load
+0.10%     0.00%   _RNvMsn_NtCs2HU90akpfMd_4egui7contextNtB5_7Context16try_load_texture
+0.10%     0.00%   _RNvNtNtCs8Xi69VHxEag_6eframe6native16glow_integration17change_gl_context
+0.10%     0.00%   __alloc_pages
+0.10%     0.00%   binder_proc_transaction
+0.10%     0.00%   get_page_from_freelist
+0.10%     0.00%   preempt_schedule
+0.10%     0.00%   preempt_schedule_common
+0.10%     0.00%   preempt_schedule_thunk
+0.10%     0.00%   read_pages
+0.10%     0.00%   run_timer_softirq
+0.09%     0.02%   egl_window_surface_t::swapBuffers()
+0.09%     0.01%   _RINvXNtNtCsiThtXA5TLYT_13fluent_bundle8resolver10expressionINtNtCsk5OdSzIVYsk_13fluent_syntax3ast10ExpressionReENtB5_10WriteValue5writeNtNtCs1oQujCUr7Vy_5alloc6string6StringNtNtB7_8resource14FluentResourceNtNtCs
+0.09%     0.01%   _RNvMNtNtCs8Xi69VHxEag_6eframe6native3runINtB2_15WinitAppWrapperNtNtB4_16glow_integration12GlowWinitAppE19handle_event_resultB6_
+0.08%     0.08%   __fget_files
+0.08%     0.08%   scudo::Allocator<scudo::AndroidConfig, &(scudo_malloc_postinit)>::deallocate(void*, scudo::Chunk::Origin, unsigned long, unsigned long)
+0.08%     0.06%   _RINvMsk_NtCs1oQujCUr7Vy_5alloc3vecINtB6_3VecNtNtCs4W0dnKxKTlr_6epaint4mesh6VertexE14extend_trustedINtNtNtNtCsj3UMzB7VavP_4core4iter8adapters3map3MapINtNtB1D_9enumerate9EnumerateINtNtNtB1H_5slice4iter4IterBG_EENC
+0.08%     0.05%   _RNvMNtCs0F8zmycVMHi_9hashbrown11rustc_entryINtNtB4_3map7HashMapNtNtCs2HU90akpfMd_4egui8viewport10ViewportIdNtNtB13_7context13ViewportStateINtNtCsj3UMzB7VavP_4core4hash18BuildHasherDefaultINtCs598kA6tE6WK_13nohas
+0.08%     0.05%   memset
+0.08%     0.04%   _RNvMsc_NtNtCs2HU90akpfMd_4egui10containers11scroll_areaNtB5_8Prepared3end
+0.08%     0.04%   mpage_end_io.25065
+0.08%     0.02%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets7icon_at
+0.08%     0.02%   android::BLASTBufferQueue::acquireNextBufferLocked(std::__1::optional<android::SurfaceComposerClient::Transaction*>)
+0.08%     0.01%   _RNvXs1_NtCshZhj72vhcyt_4aeri6imagesNtB5_8TexturesNtNtCs2HU90akpfMd_4egui4load13TextureLoader4load
+0.08%     0.01%   expire_timers
+0.08%     0.00%   _RINvNtNtCshZhj72vhcyt_4aeri2ui6arrive4itemuNCNCNvNtB4_5pages11found_cards00EB6_
+0.08%     0.00%   _RNvNtNtCs4W0dnKxKTlr_6epaint4text11text_layout14layout_section
+0.08%     0.00%   _RNvNtNtCs4W0dnKxKTlr_6epaint4text11text_layout6layout
+0.08%     0.00%   _RNvXs2_NtNtNtCskW1ZpT5YyTx_6glutin3api3egl7surfaceINtB5_7SurfaceNtNtBb_7surface13WindowSurfaceEINtB12_9GlSurfaceB10_E10is_currentCs8Xi69VHxEag_6eframe
+0.08%     0.00%   __blk_mq_delay_run_hw_queue
+0.08%     0.00%   blk_flush_plug_list
+0.08%     0.00%   blk_mq_flush_plug_list
+0.08%     0.00%   blk_mq_run_hw_queue
+0.08%     0.00%   blk_mq_sched_insert_requests
+0.08%     0.00%   do_swap_page
+0.07%     0.07%   GL2Encoder::calcIndexRange(void const*, unsigned int, int, int*, int*)
+0.07%     0.07%   __tls_get_addr
+0.07%     0.07%   clear_page_orig
+0.07%     0.07%   iowrite16
+0.07%     0.01%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui7push_iduTRejENCNvNtNtCshZhj72vhcyt_4aeri2ui5pages6searchs9_0EBY_
+0.07%     0.01%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets12galley_based
+0.07%     0.00%   _RINvMs2_NtCsiThtXA5TLYT_13fluent_bundle5typesNtB6_11FluentValue7matchesNtNtB8_8resource14FluentResourceNtNtCs4CcXyL4nV2t_13intl_memoizer10concurrent16IntlLangMemoizerECshZhj72vhcyt_4aeri
+0.07%     0.00%   _RNvNtNtCshZhj72vhcyt_4aeri2ui7widgets20galley_wrapped_based
+0.07%     0.00%   __blk_mq_run_hw_queue
+0.07%     0.00%   __blk_mq_sched_dispatch_requests
+0.07%     0.00%   blk_mq_dispatch_rq_list
+0.07%     0.00%   blk_mq_do_dispatch_sched
+0.07%     0.00%   call_timer_fn
+0.07%     0.00%   prep_new_page
+0.07%     0.00%   virtio_queue_rq [virtio_blk]
+0.07%     0.00%   virtqueue_notify
+0.07%     0.00%   vp_notify [virtio_pci]
+0.06%     0.06%   fput
+0.06%     0.06%   scudo::HybridMutex::tryLock()
+0.06%     0.05%   atrace_get_enabled_tags
+0.06%     0.05%   qemu_pipe_try_again
+0.06%     0.05%   try_to_wake_up
+0.06%     0.03%   eventfd_write
+0.06%     0.02%   _RNvNtCs2HU90akpfMd_4egui8hit_test8hit_test
+0.06%     0.01%   _RNvMs4_NtCsh7hd0TEE7CY_9egui_glow7painterNtB5_7Painter10paint_mesh
+0.06%     0.01%   _RNvMs_NtNtCs2HU90akpfMd_4egui7widgets5labelNtB4_5Label12layout_in_ui
+0.06%     0.01%   _RNvNtCshZhj72vhcyt_4aeri4i18n5count
+0.06%     0.00%   _RINvMNtCs2HU90akpfMd_4egui5themeNtNtB5_2ui2Ui12widget_styleNtNtB5_12widget_style13TextEditStyleEB5_
+0.06%     0.00%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui29horizontal_with_main_wrap_dynbECshZhj72vhcyt_4aeri
+0.06%     0.00%   _RINvMs7_NtCs2HU90akpfMd_4egui2uiNtB6_2Ui9scope_dynbECshZhj72vhcyt_4aeri
+0.06%     0.00%   _RINvXs_NtCsiThtXA5TLYT_13fluent_bundle10concurrentNtNtCs4CcXyL4nV2t_13intl_memoizer10concurrent16IntlLangMemoizerNtNtB7_8memoizer12MemoizerKind23with_try_get_threadsafeNtNtNtB7_5types6plural11PluralRulesbNCINvMs
+0.06%     0.00%   _RNvXs0_NtNtCs2HU90akpfMd_4egui7widgets5labelNtB5_5LabelNtB7_6Widget2ui
+0.06%     0.00%   add_to_page_cache_lru
+0.05%     0.05%   AutoGoldfishDmaContext::AutoGoldfishDmaContext()
+0.05%     0.05%   GL2Encoder::s_glDrawElements(void*, unsigned int, int, unsigned int, void const*)
+0.05%     0.05%   QemuPipeStream::commitBufferAndReadFully(unsigned long, void*, unsigned long)
+0.05%     0.05%   _RNvXs3_NtNtCsj3UMzB7VavP_4core4hash3sipINtB5_6HasherNtB5_11Sip13RoundsENtB7_6Hasher5writeCshZhj72vhcyt_4aeri
+0.05%     0.05%   __set_errno_internal
+0.05%     0.05%   pthread_mutex_lock
+0.05%     0.05%   scudo::Allocator<scudo::AndroidConfig, &(scudo_malloc_postinit)>::quarantineOrDeallocateChunk(scudo::Options, void*, scudo::Chunk::UnpackedHeader*, unsigned long)
+0.05%     0.05%   swake_up_one
+0.05%     0.05%   verity_end_io
+0.05%     0.03%   clock_gettime
+0.05%     0.02%   _RINvMs3_NtCsiVfdG56HoGg_16android_activity13activity_implNtB6_18InputIteratorInner4nextNCINvMs3_NtNtCsdCm4IH3K70y_5winit13platform_impl7androidINtB1w_9EventLoopNtNtNtCs8Xi69VHxEag_6eframe6native17winit_integrati
+0.05%     0.01%   _RNvMCsew3vg5TDdCA_10egui_winitNtB2_5State15take_egui_input
+0.05%     0.01%   _RNvMNtNtCs8Xi69VHxEag_6eframe6native3runINtB2_15WinitAppWrapperNtNtB4_16glow_integration12GlowWinitAppE21check_redraw_requestsB6_
+0.05%     0.01%   _RNvMs1_NtCs2HU90akpfMd_4egui11widget_rectNtB5_11WidgetRects6insert
+0.05%     0.01%   _RNvMs_NtNtNtCs2HU90akpfMd_4egui4data5input9raw_inputNtB4_8RawInput4take
+0.05%     0.01%   _RNvNvNtCs1oQujCUr7Vy_5alloc3fmt6format12format_inner
+0.05%     0.01%   syscall
+0.05%     0.00%   _RINvNtNtCs8Xi69VHxEag_6eframe6native18event_loop_context23with_event_loop_contextNCNvXs_NtB4_3runINtB1o_15WinitAppWrapperNtNtB4_16glow_integration12GlowWinitAppEINtNtCsdCm4IH3K70y_5winit11application18Applicatio
+0.05%     0.00%   _RINvNtNtCshZhj72vhcyt_4aeri2ui6arrive4itemNtNtCs2HU90akpfMd_4egui8response8ResponseNCNCNvNtB4_5pages6searchsb_00EB6_
+0.05%     0.00%   _RNSNvYNCNvNtNtCshZhj72vhcyt_4aeri2ui5pages14search_heading0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtCs2HU90akpfMd_4egui2ui2UiEE9call_once6vtableBc_
+0.05%     0.00%   _RNSNvYNCNvNtNtCshZhj72vhcyt_4aeri2ui5pages6searchsb_0INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQNtNtCs2HU90akpfMd_4egui2ui2UiEE9call_once6vtableBc_
+0.05%     0.00%   _RNvXsC_NtCs1oQujCUr7Vy_5alloc5boxedINtB5_3BoxDG_INtNtNtCsj3UMzB7VavP_4core3ops8function6FnOnceTQL0_NtNtCs2HU90akpfMd_4egui2ui2UiEEp6OutputbEL_EIBL_TQB1z_EE9call_onceCshZhj72vhcyt_4aeri
+0.05%     0.00%   _RNvXs_NtNtCs8Xi69VHxEag_6eframe6native3runINtB4_15WinitAppWrapperNtNtB6_16glow_integration12GlowWinitAppEINtNtCsdCm4IH3K70y_5winit11application18ApplicationHandlerNtNtB6_17winit_integration9UserEventE10user_even
+0.05%     0.00%   do_async_mmap_readahead
+0.05%     0.00%   ext4_end_bio

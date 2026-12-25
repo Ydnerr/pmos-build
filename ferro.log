@@ -1,0 +1,13 @@
+[2026-12-25T18:47:18Z INFO  ferro::backdrop] backdrop: None
+[2026-12-25T18:47:19Z INFO  ferro::i18n] language: en-US
+[2026-12-25T18:47:19Z INFO  ferro] gl: Android Emulator OpenGL ES Translator (Google SwiftShader) (OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1), Google (Google Inc.))
+[2026-12-25T18:47:20Z INFO  ferro::ytmapi] music.youtube.com client 1.20261213.16.00
+[2026-12-25T18:47:27Z INFO  ferro::update] update: this is 0.5.3, the latest 0.5.3
+[2026-12-25T18:47:51Z INFO  ferro::android] by itself: 17 frames a second of 60 (counted 27), 21.9 ms of processor (38 at most), 41.9 drawing, 17.3 waiting; refreshes [0, 0, 51]; graphics ["", ""]
+[2026-12-25T18:47:55Z INFO  ferro::android] finger: 17 frames a second of 60 (counted 48), 21.0 ms of processor (46 at most), 43.6 drawing, 15.3 waiting; refreshes [0, 3, 49]; graphics ["", ""]
+[2026-12-25T18:47:56Z INFO  ferro::android] by itself: 18 frames a second of 60 (counted 58), 22.9 ms of processor (37 at most), 40.0 drawing, 15.9 waiting; refreshes [0, 2, 52]; graphics ["", ""]
+[2026-12-25T18:48:06Z INFO  ferro::android] by itself: 18 frames a second of 60 (counted 60), 23.6 ms of processor (50 at most), 36.8 drawing, 20.0 waiting; refreshes [0, 4, 49]; graphics ["", ""]
+[2026-12-25T18:48:22Z INFO  ferro::android] by itself: 18 frames a second of 60 (counted 46), 20.8 ms of processor (46 at most), 40.1 drawing, 16.3 waiting; refreshes [0, 4, 50]; graphics ["", ""]
+[2026-12-25T18:48:24Z INFO  ferro::android] finger: 18 frames a second of 60 (counted 60), 23.0 ms of processor (42 at most), 38.7 drawing, 16.2 waiting; refreshes [0, 6, 49]; graphics ["", ""]
+[2026-12-25T18:48:28Z INFO  ferro::android] by itself: 19 frames a second of 60 (counted 58), 22.6 ms of processor (38 at most), 43.6 drawing, 8.6 waiting; refreshes [0, 2, 56]; graphics ["", ""]
+[2026-12-25T18:48:31Z INFO  ferro::android] finger: 19 frames a second of 60 (counted 50), 22.1 ms of processor (39 at most), 43.9 drawing, 9.2 waiting; refreshes [0, 8, 49]; graphics ["", ""]
