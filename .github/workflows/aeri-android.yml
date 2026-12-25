@@ -17,7 +17,8 @@ jobs:
     with:
       repository: Ydnerr/ferro
       ref: ${{ contains(github.event.head_commit.message, '[main]') && 'main' || 'coba' }}
-      test: ${{ contains(github.event.head_commit.message, '[suggestions]') && 'suggestions' || contains(github.event.head_commit.message, '[exports]') && 'refused exports' || contains(github.event.head_commit.message, '[again]') && 'again' || contains(github.event.head_commit.message, '[starts]') && 'starts' || contains(github.event.head_commit.message, '[profile]') && 'profile' || contains(github.event.head_commit.message, '[themes]') && 'themes' || 'all' }}
+      version: ${{ contains(github.event.head_commit.message, '[update]') && '0.5.0' || '' }}
+      test: ${{ contains(github.event.head_commit.message, '[suggestions]') && 'suggestions' || contains(github.event.head_commit.message, '[update]') && 'update exports' || contains(github.event.head_commit.message, '[exports]') && 'refused exports' || contains(github.event.head_commit.message, '[again]') && 'again' || contains(github.event.head_commit.message, '[starts]') && 'starts' || contains(github.event.head_commit.message, '[profile]') && 'profile' || contains(github.event.head_commit.message, '[themes]') && 'themes' || 'all' }}
 
   foto:
     needs: tes
