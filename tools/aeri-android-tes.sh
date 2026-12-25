@@ -9,16 +9,17 @@ tap() { a input tap $(($1 * 3)) $(($2 * 3)); sleep "${3:-3}"; }   # titik, layar
 isi() { tap "$1" $((atas + $2)) "${3:-3}"; }                       # titik di bawah status bar
 sesi() { a dumpsys media_session | grep -A20 "package=$P" | grep -oP 'state=PlaybackState \{state=\K[^,]*|position=\K[0-9]+|description=.*' | head -4 | tr '\n' ' '; }
 
-a wm size 1080x2376; a wm density 480; a settings put system screen_off_timeout 1800000
+a wm size 1080x2376; a wm density 480; a settings put system screen_off_timeout 1800000; a locksettings set-disabled false
 adb install -r -g "$1" || exit 1
 
-# empat lagu 20 detik di Library > Downloads
+# empat lagu 20 detik di Library > Downloads, covernya dari web kayak lagu beneran
 isi=; mkdir -p lagu
+C='[{"url":"https://raw.githubusercontent.com/grapedjuice/ytm-rs/main/assets/icon/icon.png","width":544,"height":544}]'
 for i in 1 2 3 4; do
-  ffmpeg -v error -y -f lavfi -i "sine=frequency=$((220 * i)):duration=20" -f lavfi -i "color=c=0x$((i * 2))04060:s=544x544:d=1" -map 0 -map 1 -frames:v 1 -c:v mjpeg \
-    -disposition:v attached_pic -c:a aac -b:a 128k -metadata title="Lagu $i 日本語 🎵" -metadata artist="Penyanyi $i" -metadata album="Album tes" "lagu/$i.m4a"
+  ffmpeg -v error -y -f lavfi -i "sine=frequency=$((220 * i)):duration=20" -c:a aac -b:a 128k "lagu/$i.m4a"
   adb push -q "lagu/$i.m4a" /data/local/tmp/; a chmod 644 "/data/local/tmp/$i.m4a"
-  isi="$isi${isi:+,}\"tes0000000$i\":{\"path\":\"/data/user/0/$P/files/lagu/$i.m4a\",\"duration_ms\":20000,\"loudness_db\":null}"
+  T="{\"id\":\"tes0000000$i\",\"title\":\"Lagu $i 日本語 🎵\",\"artists\":[{\"name\":\"Penyanyi $i\",\"id\":null}],\"album\":null,\"duration\":20,\"thumbs\":$C,\"track_nr\":null,\"plays\":null}"
+  isi="$isi${isi:+,}\"tes0000000$i\":{\"path\":\"/data/user/0/$P/files/lagu/$i.m4a\",\"duration_ms\":20000,\"loudness_db\":null,\"track\":$T}"
 done
 echo "{$isi}" > downloads.json; adb push -q downloads.json /data/local/tmp/; a chmod 644 /data/local/tmp/downloads.json
 a "run-as $P sh -c 'cd files 2>/dev/null || { mkdir files; cd files; }; mkdir -p lagu; for i in 1 2 3 4; do cp /data/local/tmp/\$i.m4a lagu/; done; cp /data/local/tmp/downloads.json .; ls -l . lagu'"
