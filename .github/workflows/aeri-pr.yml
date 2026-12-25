@@ -1,5 +1,4 @@
-# Cek dua PR kecil ke Aeri aslinya, sebelum dibuka: tes dan clippy seperti CI mereka,
-# yt-dlp di Linux ARM sebelum dan sesudah, dan foto judul Jepang di Alpine
+# Foto judul Jepang di Alpine, sebelum dan sesudah. Tes, clippy, dan yt-dlp di ARM: run 51694256745
 name: Cek PR Aeri
 on:
   push:
@@ -10,38 +9,6 @@ env:
   ASLI: https://github.com/grapedjuice/ytm-rs
   PUNYA: https://github.com/Ydnerr/ytm-rs
 jobs:
-  tes:
-    strategy:
-      fail-fast: false
-      matrix:
-        cabang: [alpine-cjk-font, linux-arm-ytdlp]
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    steps:
-      - run: git clone -q -b ${{ matrix.cabang }} $PUNYA . && git log -1 --oneline
-      - uses: dtolnay/rust-toolchain@stable
-        with: {components: clippy}
-      - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev > /dev/null
-      - run: cargo test --locked
-      - if: ${{ !cancelled() }}
-        run: cargo clippy --locked --all-targets -- -D warnings
-
-  ytdlp-arm:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
-    steps:
-      - run: git clone -q -b linux-arm-ytdlp $PUNYA . && git log -1 --oneline
-      - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev > /dev/null
-      - name: Sebelum
-        run: |
-          git checkout -q HEAD~1 && git log -1 --oneline
-          cargo test --locked -- --ignored ytdlp_and_quickjs_fetch --nocapture 2>&1 | tail -n 30
-      - name: Sesudah
-        run: |
-          git checkout -q linux-arm-ytdlp && git log -1 --oneline
-          cargo test --locked -- --ignored ytdlp_and_quickjs_fetch --nocapture
-
   font-alpine:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
@@ -69,7 +36,7 @@ jobs:
               git log -1 --oneline
               cargo build --release --locked -q
               mkdir -p /w/foto/$w
-              YTM_DATA_DIR=/tmp/data-$w YTM_SCRIPT_DIR=/w/foto/$w YTM_SCRIPT="20:s:home;21:k:Slash;23:t:夜に駆ける;25:s:ketik;26:k:Enter;36:s:hasil;38:q" \
+              YTM_DATA_DIR=/tmp/data-$w YTM_SCRIPT_DIR=/w/foto/$w YTM_SCRIPT="20:s:home;21:c:600,36;23:t:夜に駆ける;25:s:ketik;26:k:Enter;36:s:hasil;38:q" \
                 timeout 90 dbus-run-session -- /tmp/target/release/ytm-rs > /w/foto/$w/aeri.log 2>&1 || true
               cat /tmp/data-$w/*.log >> /w/foto/$w/aeri.log || true
             done'
