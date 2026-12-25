@@ -1,0 +1,1777 @@
+From 41e3cd379a41aab564f197611e1173bc9cff8fe8 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:16:10 +0700
+Subject: [PATCH 1/8] On a phone the menu of a video is as short as in
+ YouTube's app
+
+Twelve lines filled the whole screen. What is left is what a finger has a use
+for: no tabs, no other player, no copy of the title, no browser. The sheet has
+YouTube's sizes, a handle on top, and round corners only at its two ends: on a
+GPU this old they cost more than the rest of it.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/player/view.rs |  4 ++--
+ src/ui/app.rs      |  4 ++--
+ src/ui/cards.rs    |  7 ++++++-
+ src/ui/widgets.rs  | 20 +++++++++++++++++---
+ 4 files changed, 27 insertions(+), 8 deletions(-)
+
+diff --git a/src/player/view.rs b/src/player/view.rs
+index d6d8c2d..b7abc4d 100644
+--- a/src/player/view.rs
++++ b/src/player/view.rs
+@@ -3021,7 +3021,7 @@ impl PlayerView {
+             }));
+         if phone {
+             let tall = cx.global::<UiState>().viewport.height > px(450.);
+-            panel = panel.max_h(px(if tall { 480. } else { 310. })).bg(hsla(0., 0., 0.13, 1.));
++            panel = panel.max_h(px(if tall { 480. } else { 310. }));
+             // the other way round: quality, speed and captions first
+             if tall && matches!(menu, Menu::Main) {
+                 panel = panel.flex().flex_col_reverse();
+@@ -3618,7 +3618,7 @@ impl PlayerView {
+             }
+         }
+         if phone {
+-            return crate::ui::widgets::bottom_sheet(panel.relative().right_0().bottom_0(), cx);
++            return crate::ui::widgets::bottom_sheet(panel.relative().right_0().bottom_0(), hsla(0., 0., 0.13, 1.), cx);
+         }
+         div()
+             .id("player-menu-wrap")
+diff --git a/src/ui/app.rs b/src/ui/app.rs
+index 2ffb267..2d14684 100644
+--- a/src/ui/app.rs
++++ b/src/ui/app.rs
+@@ -5572,9 +5572,9 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+                         .gap_4()
+                         .px_4()
+                         .h_9()
+-                        .when(phone, |d| d.h_12())
+                         .cursor_pointer()
+                         .text_sm()
++                        .when(phone, |d| d.h_11().gap_3().text_size(px(15.)))
+                         .text_color(p.text)
+                         .hover(move |s| s.bg(p.hover))
+                         .child(icon(it.icon).size_5().text_color(p.text))
+@@ -5609,7 +5609,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
+                     })
+                     .child(body);
+     if phone {
+-        return Some(super::widgets::bottom_sheet(menu, cx));
++        return Some(super::widgets::bottom_sheet(menu, p.surface, cx));
+     }
+     Some(deferred(anchored().position(pos).snap_to_window_with_margin(px(8.)).child(menu)).with_priority(3).into_any_element())
+ }
+diff --git a/src/ui/cards.rs b/src/ui/cards.rs
+index 459e06d..38fd412 100644
+--- a/src/ui/cards.rs
++++ b/src/ui/cards.rs
+@@ -502,7 +502,12 @@ fn menu_button(id: SharedString, menu: impl Fn() -> Vec<MenuItem> + 'static, cx:
+         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+         .on_click(move |ev, window, cx| {
+             cx.stop_propagation();
+-            open_menu(ev.position(), menu(), window, cx);
++            let mut items = menu();
++            if phone(cx) {
++                // what a finger has a use for, as in YouTube's app
++                items.retain(|i| !["app-window", "external-link", "copy", "globe"].contains(&i.icon));
++            }
++            open_menu(ev.position(), items, window, cx);
+         })
+ }
+ 
+diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
+index 5f45b41..fd5ee20 100644
+--- a/src/ui/widgets.rs
++++ b/src/ui/widgets.rs
+@@ -469,10 +469,24 @@ pub fn phone(cx: &App) -> bool {
+     v.width.min(v.height) < px(480.)
+ }
+ 
+-/// A menu at the bottom of a phone's screen, over a darker page
+-pub fn bottom_sheet(menu: impl Styled + IntoElement, cx: &App) -> AnyElement {
++/// A menu at the bottom of a phone's screen, over a darker page, as in YouTube's app
++pub fn bottom_sheet(menu: impl Styled + IntoElement, color: Hsla, cx: &App) -> AnyElement {
+     let screen = cx.global::<crate::ui::app::UiState>().viewport;
+-    let sheet = div().occlude().w(screen.width).h(screen.height).p_2().flex().flex_col().justify_end().bg(black().opacity(0.6)).child(menu.w_full());
++    // (round corners are slow on an old GPU: only the two ends have them)
++    let end = || div().flex_none().flex().justify_center().bg(color);
++    let handle = div().w_9().h_1().rounded_full().bg(pal(cx).text3);
++    let sheet = div()
++        .occlude()
++        .w(screen.width)
++        .h(screen.height)
++        .p_2()
++        .flex()
++        .flex_col()
++        .justify_end()
++        .bg(black().opacity(0.6))
++        .child(end().h_5().pt_2().rounded_t_xl().child(handle))
++        .child(menu.w_full().py_0().rounded_none().border_0().bg(color))
++        .child(end().h_3().rounded_b_xl());
+     deferred(anchored().position(point(px(0.), px(0.))).child(sheet)).with_priority(4).into_any_element()
+ }
+ 
+-- 
+2.43.0
+
+
+From 3cebe92981c31b7d5b1e15367d107685504cdef8 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:16:10 +0700
+Subject: [PATCH 2/8] The sound card goes to the app that plays
+
+On a phone without a sound server it is for one app at a time. While a music
+app had it a video stayed silent for good, and a paused video kept it from the
+music app. Told to pause over MPRIS, as Cheip OS does when another app starts
+to play, the player lets go of it now. While it plays and the card is not free
+yet, the sound goes nowhere and the card is asked for twice a second.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/media_session.rs     |  2 +-
+ src/player/controller.rs | 13 +++++++++++++
+ src/player/mpv.rs        | 27 ++++++++++++++++++++++-----
+ 3 files changed, 36 insertions(+), 6 deletions(-)
+
+diff --git a/src/media_session.rs b/src/media_session.rs
+index 2aceb6a..f5d4a59 100644
+--- a/src/media_session.rs
++++ b/src/media_session.rs
+@@ -170,7 +170,7 @@ pub(crate) fn apply(command: Command, cx: &mut App) {
+     player(cx).update(cx, |p, cx| {
+         match command {
+             Command::Play if p.eof || p.paused => p.toggle_pause(cx),
+-            Command::Pause | Command::Stop if !p.paused => p.set_paused(true, cx),
++            Command::Pause | Command::Stop => p.give_way(cx),
+             Command::Toggle => p.toggle_pause(cx),
+             Command::Seek(t) => p.seek_to(t),
+             Command::SeekBy(by) => {
+diff --git a/src/player/controller.rs b/src/player/controller.rs
+index c90af77..bcc40f9 100644
+--- a/src/player/controller.rs
++++ b/src/player/controller.rs
+@@ -660,6 +660,8 @@ impl Player {
+             // What a phone's sound card takes. With anything else alsa-lib converts, and its
+             // plugin ends the program when the stream changes: "Assertion failed:
+             // status->appl_ptr == *pcm->appl.ptr (pcm_plugin.c: snd_pcm_plugin_status)"
++            ("audio-fallback-to-null", "yes"),
++            ("gapless-audio", "no"),
+             ("audio-samplerate", "48000"),
+             ("audio-format", "s16"),
+             ("audio-channels", "stereo"),
+@@ -902,6 +904,9 @@ impl Player {
+                     }
+                     ("duration", PropValue::Double(d)) => self.duration = d,
+                     ("pause", PropValue::Flag(b)) => {
++                        if let Some(m) = self.mpv.as_ref().filter(|_| !b) {
++                            m.set("ao", "");
++                        }
+                         self.update_paused(b);
+                         self.frame_progress = None;
+                     }
+@@ -2141,6 +2146,14 @@ impl Player {
+         self.sync_idle(cx);
+     }
+ 
++    /// Pauses for another app, and lets go of the sound card: on a phone it's for one at a time.
++    pub fn give_way(&mut self, cx: &mut App) {
++        self.set_paused(true, cx);
++        if let Some(m) = &self.mpv {
++            m.set("ao", "null");
++        }
++    }
++
+     fn updated_position_while_paused(&self) -> Option<f64> {
+         if crate::incognito::active()
+             || !store::settings_snapshot().history_enabled
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 3216f73..5989474 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -463,6 +463,7 @@ const OBSERVED: &[(&str, c_int)] = &[
+     ("container-fps", MPV_FORMAT_DOUBLE),
+     ("core-idle", MPV_FORMAT_FLAG),
+     ("audio-device-list", MPV_FORMAT_STRING),
++    ("current-ao", MPV_FORMAT_STRING),
+ ];
+ 
+ #[cfg(windows)]
+@@ -632,8 +633,21 @@ impl Mpv {
+                 // throw the sound away for good, and the picture runs after it: silent, at 2x
+                 (f.request_log_messages)(ev_handle.0, c"warn".as_ptr());
+                 let mut opened = std::time::Instant::now();
++                let mut reopen = || {
++                    if opened.elapsed().as_millis() > 500 {
++                        opened = std::time::Instant::now();
++                        let mut reload = [c"ao-reload".as_ptr(), std::ptr::null()];
++                        (f.command_async)(ev_handle.0, 0, reload.as_mut_ptr());
++                    }
++                };
++                // And it is for one app at a time: while another one has it the sound goes nowhere
++                // (audio-fallback-to-null), and mpv asks again until the card is ours
++                let (mut paused, mut silent) = (false, false);
+                 loop {
+-                    let e = (f.wait_event)(ev_handle.0, -1.0);
++                    let e = (f.wait_event)(ev_handle.0, if silent && !paused { 0.1 } else { -1.0 });
++                    if silent && !paused {
++                        reopen();
++                    }
+                     if e.is_null() {
+                         continue;
+                     }
+@@ -646,10 +660,8 @@ impl Mpv {
+                         }
+                         EV_LOG_MESSAGE => {
+                             let text = CStr::from_ptr((*(e.data as *const mpv_event_log_message)).text);
+-                            if text.to_bytes().starts_with(b"Audio device underrun") && opened.elapsed().as_secs() > 0 {
+-                                opened = std::time::Instant::now();
+-                                let mut reload = [c"ao-reload".as_ptr(), std::ptr::null()];
+-                                (f.command_async)(ev_handle.0, 0, reload.as_mut_ptr());
++                            if text.to_bytes().starts_with(b"Audio device underrun") {
++                                reopen();
+                             }
+                         }
+                         EV_FILE_LOADED => ev_cb(MpvEvent::FileLoaded),
+@@ -685,6 +697,11 @@ impl Mpv {
+                                 if name == "core-idle" {
+                                     set_playback_awake(matches!(val.as_ref(), Some(PropValue::Flag(false))));
+                                 }
++                                match (name, &val) {
++                                    ("pause", Some(PropValue::Flag(on))) => paused = *on,
++                                    ("current-ao", ao) => silent = matches!(ao, Some(PropValue::Str(ao)) if ao == "null"),
++                                    _ => {}
++                                }
+                                 if let Some(v) = val {
+                                     ev_cb(MpvEvent::Prop(name, v));
+                                 }
+-- 
+2.43.0
+
+
+From 572a91925e6a69dc9c3f366b4c819b066d0d0bc1 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:16:11 +0700
+Subject: [PATCH 3/8] The chips of a search are one row on a phone, and scroll
+ sideways
+
+They took three rows, with the filters on their own.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/ui/pages/search.rs | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/ui/pages/search.rs b/src/ui/pages/search.rs
+index ab3b6fa..11a0781 100644
+--- a/src/ui/pages/search.rs
++++ b/src/ui/pages/search.rs
+@@ -267,14 +267,15 @@ impl Render for SearchPage {
+         }
+         let f = self.filter;
+         let header = div()
++            .id("search-chips")
+             .flex()
+-            .flex_wrap()
++            .map(|d| if phone { d.overflow_x_scroll() } else { d.flex_wrap() })
+             .gap_2()
+             .items_center()
+             .justify_between()
+             .pb_2()
+             .child(
+-                div().flex().flex_wrap().gap_2().children(
++                div().flex().map(|d| if phone { d.flex_none() } else { d.flex_wrap() }).gap_2().children(
+                     [("All", 0u8), ("Videos", 1), ("Channels", 2), ("Playlists", 3), ("Movies", 4)].into_iter().map(|(l, k)| {
+                         chip(SharedString::from(format!("t-{l}")), t(l), f.kind == k, cx).on_click(cx.listener(move |this, _, _, cx| {
+                             this.filter.kind = k;
+-- 
+2.43.0
+
+
+From a61eb6fae848b0f254b4c10922977f5321296d99 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:16:11 +0700
+Subject: [PATCH 4/8] On a phone a scroll moves the page instead of laying it
+ out again
+
+Each step of a scroll built every card and comment of the page once more, 45 ms
+of an old CPU, so under a playing video it went at 7 to 10 steps a second. Now
+a phone's page is painted 400 points past the screen on either side, and up to
+there the next frames only move what was painted. It is laid out again past
+that, and before a press, which has to find everything where it is seen.
+
+Up next was laid out whole, 20 to 100 cards of it, and so were the comments of
+a Short. They and the comments of a video are one kind of column now, which
+lays out what is near the screen and knows how high the rest is.
+
+Three more things had the page laid out over and over, and don't on a phone:
+pictures, which come up together when they come in together; the wheel that
+turned while more was loading, which is a word; and a GIF in a comment, which
+stands still.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/ui/image_cache.rs               |   5 ++
+ src/ui/pages/shorts.rs              |  20 +++--
+ src/ui/pages/watch.rs               | 128 ++++------------------------
+ src/ui/widgets.rs                   |  99 +++++++++++++++++++--
+ vendor/gpui-pre/src/elements/div.rs |  36 +++++++-
+ vendor/gpui-pre/src/scene.rs        | 109 +++++++++++++++++++++--
+ vendor/gpui-pre/src/window.rs       |  34 ++++++++
+ 7 files changed, 300 insertions(+), 131 deletions(-)
+
+diff --git a/src/ui/image_cache.rs b/src/ui/image_cache.rs
+index bae27ea..1013ca4 100644
+--- a/src/ui/image_cache.rs
++++ b/src/ui/image_cache.rs
+@@ -79,6 +79,11 @@ impl Slot {
+                             cache.schedule_trim(cx);
+                         });
+                     }
++                });
++                // Showing one lays the page out again, so those that come in together are shown together
++                let late = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.subsec_millis() % 200);
++                cx.background_executor().timer(std::time::Duration::from_millis(200 - late as u64)).await;
++                cx.update(|cx| {
+                     for v in views {
+                         cx.notify(v);
+                     }
+diff --git a/src/ui/pages/shorts.rs b/src/ui/pages/shorts.rs
+index 67a1857..d569711 100644
+--- a/src/ui/pages/shorts.rs
++++ b/src/ui/pages/shorts.rs
+@@ -8,7 +8,7 @@ use crate::store;
+ use crate::ui::app::{Route, UiState, navigate};
+ use crate::ui::*;
+ use crate::ui::pages::watch::{CommentDraft, comment_look, reply_count_label, reply_parents, thread_branch};
+-use crate::ui::widgets::{Load, comment_body, comments_sheet, has_text_selection, phone, selectable_text};
++use crate::ui::widgets::{Load, comment_body, comments_sheet, has_text_selection, long_column, phone, scroll_ahead, selectable_text};
+ use gpui_kit::component::input::{Input, InputState};
+ use std::collections::{HashMap, HashSet};
+ use std::time::{Duration, Instant};
+@@ -69,6 +69,8 @@ pub struct ShortsPage {
+     sending_reactions: HashSet<String>,
+     /// where the comments panel was drawn: the wheel scrolls comments there, not Shorts
+     comments_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
++    comments_scroll: ScrollHandle,
++    comment_heights: std::rc::Rc<std::cell::RefCell<Vec<Pixels>>>,
+     _sub: Subscription,
+ }
+ 
+@@ -123,6 +125,8 @@ impl ShortsPage {
+             comment_draft: None,
+             sending_reactions: HashSet::new(),
+             comments_bounds: Default::default(),
++            comments_scroll: ScrollHandle::new(),
++            comment_heights: Default::default(),
+             _sub: sub,
+         };
+         let from_channel = cx.has_global::<ChannelShorts>().then(|| cx.remove_global::<ChannelShorts>());
+@@ -868,6 +872,8 @@ impl ShortsPage {
+             .size_full()
+             .min_h_0()
+             .overflow_y_scroll()
++            .track_scroll(&self.comments_scroll)
++            .scroll_ahead(scroll_ahead(cx))
+             .px_4()
+             .py_3()
+             .flex()
+@@ -879,13 +885,15 @@ impl ShortsPage {
+             None | Some(Load::Loading) => body = body.child(div().py_8().flex().justify_center().child(spinner(cx))),
+             Some(Load::Error(e)) => body = body.child(div().text_sm().text_color(p.text2).child(t(e).to_string())),
+             Some(Load::Ready(page)) => {
+-                let (list, more) = (page.comments.clone(), page.continuation.clone());
+-                if list.is_empty() {
++                let (count, more) = (page.comments.len(), page.continuation.clone());
++                if count == 0 {
+                     body = body.child(div().text_sm().text_color(p.text2).child(t("No comments yet.")));
+                 }
+-                for c in &list {
+-                    body = body.child(self.comment_row(c, false, false, cx));
+-                }
++                let part = cx.processor(|t: &mut Self, i: usize, _, cx| {
++                    let c = t.comments.as_ref().and_then(|c| c.ready()).and_then(|page| page.comments.get(i)).cloned();
++                    div().pb_4().children(c.map(|c| t.comment_row(&c, false, false, cx))).into_any_element()
++                });
++                body = body.child(long_column(&self.comments_scroll, &self.comment_heights, count, part));
+                 if let Some(tok) = more {
+                     body = body.child(
+                         div()
+diff --git a/src/ui/pages/watch.rs b/src/ui/pages/watch.rs
+index 40d6dd2..948e6d4 100644
+--- a/src/ui/pages/watch.rs
++++ b/src/ui/pages/watch.rs
+@@ -55,7 +55,8 @@ pub struct WatchPage {
+     comments: Option<Load<Arc<CommentPage>>>,
+     comments_more_loading: bool,
+     comments_generation: u64,
+-    comment_layout: std::rc::Rc<std::cell::RefCell<CommentLayoutCache>>,
++    comment_heights: std::rc::Rc<std::cell::RefCell<Vec<Pixels>>>,
++    related_heights: std::rc::Rc<std::cell::RefCell<Vec<Pixels>>>,
+     comment_draft: Option<CommentDraft>,
+     sending_reactions: HashSet<String>,
+     comment_sort_new: bool,
+@@ -94,49 +95,6 @@ pub struct WatchPage {
+ 
+ /// The chapters panel beside the player is open (toggled from the player's
+ /// chapter title or the description; closed again for each new video).
+-#[derive(Default)]
+-struct CommentLayoutCache {
+-    generation: u64,
+-    list_top: Option<f32>,
+-    heights: Vec<f32>,
+-}
+-fn comment_window(count: usize, heights: &[f32], list_top: Option<f32>, vp_top: f32, vp_bottom: f32) -> (usize, usize, f32, f32) {
+-    const EST_COMMENT_H: f32 = 110.0;
+-    const COMMENT_OVERSCAN: f32 = 800.0;
+-    if count == 0 {
+-        return (0, 0, 0.0, 0.0);
+-    }
+-    let Some(top0) = list_top.filter(|_| vp_bottom > vp_top) else {
+-        let end = count.min(24);
+-        let bottom_h: f32 = (end..count).map(|i| heights.get(i).copied().filter(|&h| h > 0.0).unwrap_or(EST_COMMENT_H)).sum();
+-        return (0, end, 0.0, bottom_h);
+-    };
+-    let overscan = COMMENT_OVERSCAN.min(vp_bottom - vp_top);
+-    let min_y = vp_top - overscan;
+-    let max_y = vp_bottom + overscan;
+-    let mut start = 0usize;
+-    let mut end = 0usize;
+-    let mut top_h = 0.0f32;
+-    let mut bottom_h = 0.0f32;
+-    let mut y = top0;
+-    let mut in_view = false;
+-    for i in 0..count {
+-        let h = heights.get(i).copied().filter(|&v| v > 0.0).unwrap_or(EST_COMMENT_H);
+-        let y_end = y + h;
+-        if !in_view && y_end < min_y {
+-            top_h += h;
+-            start = i + 1;
+-            end = start;
+-        } else if y <= max_y {
+-            in_view = true;
+-            end = i + 1;
+-        } else {
+-            bottom_h += h;
+-        }
+-        y = y_end;
+-    }
+-    (start, end, top_h, bottom_h)
+-}
+ static CHAPTERS_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ 
+ pub fn toggle_chapters(cx: &mut App) {
+@@ -255,7 +213,8 @@ impl WatchPage {
+             comments: None,
+             comments_more_loading: false,
+             comments_generation: 0,
+-            comment_layout: Default::default(),
++            comment_heights: Default::default(),
++            related_heights: Default::default(),
+             comment_draft: None,
+             sending_reactions: HashSet::new(),
+             comment_sort_new: false,
+@@ -1675,69 +1634,12 @@ impl WatchPage {
+                 );
+             }
+         } else {
+-            let count = data.comments.len();
+-            let vp = self.scroll.bounds();
+-            let vp_top: f32 = vp.origin.y.into();
+-            let vp_bottom = vp_top + f32::from(vp.size.height);
+-            let (start, end, top_h, bottom_h) = {
+-                let mut cache = self.comment_layout.borrow_mut();
+-                if cache.generation != self.comments_generation || cache.heights.len() > count {
+-                    cache.generation = self.comments_generation;
+-                    cache.list_top = None;
+-                    cache.heights.clear();
+-                }
+-                if cache.heights.len() < count {
+-                    cache.heights.resize(count, 0.0);
+-                }
+-                comment_window(count, &cache.heights, cache.list_top, vp_top, vp_bottom)
+-            };
+-            let list_cache = self.comment_layout.clone();
+-            let generation = self.comments_generation;
+-            let mut list_col = div().flex().flex_col().relative().child(
+-                canvas(
+-                    move |b, _, _| {
+-                        let mut c = list_cache.borrow_mut();
+-                        if c.generation == generation {
+-                            c.list_top = Some(b.origin.y.into());
+-                        }
+-                    },
+-                    |_, _, _, _| {},
+-                )
+-                .absolute()
+-                .size_full(),
+-            );
+-            if top_h > 0.0 {
+-                list_col = list_col.child(div().h(px(top_h)));
+-            }
+-            for i in start..end {
+-                let item_cache = self.comment_layout.clone();
+-                list_col = list_col.child(
+-                    div()
+-                        .relative()
+-                        .pb_6()
+-                        .child(self.render_comment(&data.comments[i], false, cx))
+-                        .child(
+-                            canvas(
+-                                move |b, _, _| {
+-                                    let mut c = item_cache.borrow_mut();
+-                                    if c.generation == generation && i < c.heights.len() {
+-                                        c.heights[i] = b.size.height.into();
+-                                    }
+-                                },
+-                                |_, _, _, _| {},
+-                            )
+-                            .absolute()
+-                            .size_full(),
+-                        ),
+-                );
+-            }
+-            if bottom_h > 0.0 {
+-                list_col = list_col.child(div().h(px(bottom_h)));
+-            }
+-            col = col.child(list_col);
++            let (count, data) = (data.comments.len(), data.clone());
++            let part = cx.processor(move |page: &mut Self, i: usize, _, cx| div().pb_6().child(page.render_comment(&data.comments[i], false, cx)).into_any_element());
++            col = col.child(long_column(&self.scroll, &self.comment_heights, count, part));
+         }
+         if data.continuation.is_some() && self.comments_more_loading {
+-            col = col.child(spinner(cx));
++            col = col.child(loading_more(cx));
+         }
+         col.into_any_element()
+     }
+@@ -2246,15 +2148,12 @@ impl WatchPage {
+                         }),
+                 ),
+         );
+-        let mut shorts = Vec::new();
++        let (mut shorts, mut cards) = (Vec::new(), Vec::new());
+         for it in &w.related {
+             match it {
+                 Item::Video(v) if store::is_filtered(v, &s) => {}
+                 Item::Video(v) if v.is_short => shorts.push(v.clone()),
+-                Item::Video(v) if phone(cx) => {
+-                    let width = content_width(cx);
+-                    col = col.child(div().pb_4().child(video_card(v, width, true, cx)));
+-                }
++                Item::Video(_) | Item::Playlist(_) if phone(cx) => cards.push(it.clone()),
+                 Item::Video(v) => col = col.child(compact_row(v, thumb_size, false, None, Vec::new(), cx)),
+                 Item::Playlist(pl) => {
+                     let id = pl.id.clone();
+@@ -2281,6 +2180,11 @@ impl WatchPage {
+                 Item::Channel(_) => {}
+             }
+         }
++        if !cards.is_empty() {
++            let (count, width) = (cards.len(), content_width(cx));
++            let card = move |i: usize, _: &mut Window, cx: &mut App| div().pb_6().child(grid_item(&cards[i], width, true, cx)).into_any_element();
++            col = col.child(long_column(&self.scroll, &self.related_heights, count, card));
++        }
+         if !shorts.is_empty() && !s.hide_shorts {
+             col = col.child(
+                 div()
+@@ -2293,7 +2197,7 @@ impl WatchPage {
+             );
+         }
+         if self.related_more_loading {
+-            col = col.child(spinner(cx));
++            col = col.child(loading_more(cx));
+         }
+         col.into_any_element()
+     }
+diff --git a/src/ui/widgets.rs b/src/ui/widgets.rs
+index fd5ee20..6dd89cc 100644
+--- a/src/ui/widgets.rs
++++ b/src/ui/widgets.rs
+@@ -3,7 +3,7 @@ use super::*;
+ use crate::api::types::DescriptionLink;
+ use crate::i18n::{t, tf};
+ use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle, ScrollbarMode};
+-use std::cell::Cell;
++use std::cell::{Cell, RefCell};
+ use std::rc::Rc;
+ use std::time::Instant;
+ 
+@@ -62,7 +62,85 @@ impl ParentElement for PageScroll {
+ 
+ impl RenderOnce for PageScroll {
+     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+-        scroll_viewport(self.id, &self.handle, self.inner, window, cx)
++        let ahead = scroll_ahead(cx);
++        scroll_viewport(self.id, &self.handle, self.inner.scroll_ahead(ahead), window, cx)
++    }
++}
++
++/// How far past the screen a phone's page is painted. Up to there a scroll only moves it, which
++/// is a tenth of the work of laying the page out again
++pub fn scroll_ahead(cx: &App) -> Pixels {
++    px(if phone(cx) { 400. } else { 0. })
++}
++
++/// A long column in a page that scrolls. Only its parts near the screen are laid out
++pub struct LongColumn {
++    scroll: ScrollHandle,
++    heights: Rc<RefCell<Vec<Pixels>>>,
++    part: Box<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>,
++}
++
++/// `heights`, of its parts as last seen, belong to the page
++pub fn long_column(scroll: &ScrollHandle, heights: &Rc<RefCell<Vec<Pixels>>>, count: usize, part: impl Fn(usize, &mut Window, &mut App) -> AnyElement + 'static) -> LongColumn {
++    heights.borrow_mut().resize(count, px(200.));
++    LongColumn { scroll: scroll.clone(), heights: heights.clone(), part: Box::new(part) }
++}
++
++impl IntoElement for LongColumn {
++    type Element = Self;
++    fn into_element(self) -> Self {
++        self
++    }
++}
++
++impl Element for LongColumn {
++    type RequestLayoutState = ();
++    type PrepaintState = Vec<AnyElement>;
++
++    fn id(&self) -> Option<ElementId> {
++        None
++    }
++
++    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
++        None
++    }
++
++    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
++        let height = self.heights.borrow().iter().fold(px(0.), |sum, height| sum + *height);
++        let mut style = Style::default();
++        style.size = size(relative(1.).into(), height.into());
++        style.flex_shrink = 0.;
++        (window.request_layout(style, [], cx), ())
++    }
++
++    fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
++        let view = self.scroll.bounds();
++        let ahead = scroll_ahead(cx).max(view.size.height / 2.);
++        let (top, bottom) = (view.top() - ahead, view.bottom() + ahead);
++        let (mut at, mut parts) = (bounds.origin, Vec::new());
++        let count = self.heights.borrow().len();
++        for i in 0..count {
++            let mut height = self.heights.borrow()[i];
++            if at.y + height >= top && at.y <= bottom {
++                let mut part = (self.part)(i, window, cx);
++                height = part.layout_as_root(size(AvailableSpace::Definite(bounds.size.width), AvailableSpace::MinContent), window, cx).height;
++                part.prepaint_at(at, window, cx);
++                self.heights.borrow_mut()[i] = height;
++                parts.push(part);
++            }
++            at.y += height;
++        }
++        // near its end, the page has to know how long it really is
++        if (at.y - bounds.bottom()).abs() > px(1.) && at.y.min(bounds.bottom()) <= bottom {
++            window.request_animation_frame();
++        }
++        parts
++    }
++
++    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), parts: &mut Vec<AnyElement>, window: &mut Window, cx: &mut App) {
++        for part in parts {
++            part.paint(window, cx);
++        }
+     }
+ }
+ 
+@@ -95,7 +173,7 @@ pub fn scroll_viewport<H: PageScrollHandle + Clone + 'static, E: IntoElement>(
+         })
+         .child(content)
+         // Keep the scrollbar overlay in viewport coordinates as the content moves underneath it.
+-        .when(!window.is_inspector_picking(cx), |page| {
++        .when(!window.is_inspector_picking(cx) && !phone(cx), |page| {
+             page.child(div().absolute().inset_0().child(
+                 Scrollbar::vertical(handle).id("page-scrollbar").mode(mode).viewport_from_layout(),
+             ))
+@@ -529,6 +607,15 @@ pub fn comments_sheet(top: Pixels, count: &str, list: impl IntoElement, write: O
+     deferred(anchored().position(point(px(0.), top)).child(sheet)).with_priority(1).into_any_element()
+ }
+ 
++/// The rest of a page is on its way. On a phone these are words: for a wheel that turns, all of
++/// the page is laid out 20 times a second
++pub fn loading_more(cx: &App) -> AnyElement {
++    if !phone(cx) {
++        return spinner(cx).into_any_element();
++    }
++    div().py_4().text_center().text_sm().text_color(pal(cx).text2).child(t("Loading…").to_string()).into_any_element()
++}
++
+ /// The room a page leaves on either side
+ pub fn gutter(cx: &App) -> Pixels {
+     px(if phone(cx) { 12. } else { 24. })
+@@ -878,8 +965,10 @@ pub fn comment_body(id: impl Into<SharedString>, c: &crate::api::types::Comment,
+             let h = (240.0 / ratio).min(200.0);
+             let w = h * ratio;
+             // the id gives the image the per-element state gpui keeps the
+-            // animation frame in; without one a GIF only ever shows its first frame
+-            d.child(img(SharedUri::from(url)).id(SharedString::from(format!("{id}-img"))).w(px(w)).h(px(h)).rounded_lg().object_fit(ObjectFit::Contain))
++            // animation frame in; without one a GIF only ever shows its first frame,
++            // as on a phone: for each of the others the page is laid out again
++            let image = img(SharedUri::from(url)).w(px(w)).h(px(h)).rounded_lg().object_fit(ObjectFit::Contain);
++            d.child(if phone(cx) { image.into_any_element() } else { image.id(SharedString::from(format!("{id}-img"))).into_any_element() })
+         })
+         .into_any_element()
+ }
+diff --git a/vendor/gpui-pre/src/elements/div.rs b/vendor/gpui-pre/src/elements/div.rs
+index 59554cc..6413e16 100644
+--- a/vendor/gpui-pre/src/elements/div.rs
++++ b/vendor/gpui-pre/src/elements/div.rs
+@@ -1598,6 +1598,14 @@ pub trait StatefulInteractiveElement: InteractiveElement {
+         self
+     }
+ 
++    /// Paint this element's content for `reach` past its edges, so that scrolling up to there
++    /// moves what was painted in place of drawing it again. It takes `track_scroll`, and nothing
++    /// inside of it can do the same.
++    fn scroll_ahead(mut self, reach: Pixels) -> Self {
++        self.interactivity().scroll_ahead = reach;
++        self
++    }
++
+     /// Track the scroll state of this element with the given handle.
+     fn anchor_scroll(mut self, scroll_anchor: Option<ScrollAnchor>) -> Self {
+         self.interactivity().scroll_anchor = scroll_anchor;
+@@ -2197,6 +2205,7 @@ pub struct Interactivity {
+     pub(crate) scroll_anchor: Option<ScrollAnchor>,
+     pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
+     pub(crate) ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
++    pub(crate) scroll_ahead: Pixels,
+     pub(crate) group: Option<SharedString>,
+     /// The base style of the element, before any modifications are applied
+     /// by focus, active, etc.
+@@ -2666,7 +2675,15 @@ impl Interactivity {
+                                             }
+                                         }
+ 
+-                                        f(&style, window, cx);
++                                        match self.scroll_offset.clone() {
++                                            Some(offset) if !self.scroll_ahead.is_zero() => window
++                                                .paint_scrolled(
++                                                    offset,
++                                                    self.scroll_ahead,
++                                                    |window| f(&style, window, cx),
++                                                ),
++                                            _ => f(&style, window, cx),
++                                        }
+ 
+                                         if let Some(_hitbox) = hitbox {
+                                             #[cfg(any(feature = "inspector", debug_assertions))]
+@@ -3397,6 +3414,12 @@ impl Interactivity {
+             let line_height = window.line_height();
+             let hitbox = hitbox.clone();
+             let current_view = window.current_view();
++            let scroll_ahead = self.scroll_ahead;
++            let drawn = self
++                .tracked_scroll_handle
++                .as_ref()
++                .filter(|_| !scroll_ahead.is_zero())
++                .map(|handle| (handle.max_offset(), scroll_offset.borrow().y));
+             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+                     let mut scroll_offset = scroll_offset.borrow_mut();
+@@ -3439,8 +3462,17 @@ impl Interactivity {
+                     }
+                     scroll_offset.y += delta_y;
+                     scroll_offset.x += delta_x;
++                    let moved = drawn.map(|(max_offset, drawn_at)| {
++                        *scroll_offset = scroll_offset.clamp(&-max_offset, &Point::default());
++                        (scroll_offset.y - drawn_at).abs()
++                    });
+                     if *scroll_offset != old_scroll_offset {
+-                        cx.notify(current_view);
++                        if moved.is_some_and(|moved| moved < scroll_ahead) {
++                            // the next frame moves what was painted
++                            window.invalidator.set_dirty(true);
++                        } else {
++                            cx.notify(current_view);
++                        }
+                     }
+                 }
+             });
+diff --git a/vendor/gpui-pre/src/scene.rs b/vendor/gpui-pre/src/scene.rs
+index a4116aa..5555b5c 100644
+--- a/vendor/gpui-pre/src/scene.rs
++++ b/vendor/gpui-pre/src/scene.rs
+@@ -5,13 +5,15 @@ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ 
+ use crate::{
+-    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, Hsla, Pixels,
+-    Point, Radians, ScaledPixels, Size, bounds_tree::BoundsTree, point,
++    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, EntityId, Hsla,
++    Pixels, Point, Radians, ScaledPixels, Size, bounds_tree::BoundsTree, point,
+ };
+ use std::{
++    cell::RefCell,
+     fmt::Debug,
+     iter::Peekable,
+     ops::{Add, Range, Sub},
++    rc::Rc,
+     slice,
+ };
+ 
+@@ -42,6 +44,11 @@ pub struct Scene {
+     pub(crate) paint_operations: Vec<PaintOperation>,
+     primitive_bounds: BoundsTree<ScaledPixels>,
+     layer_stack: Vec<DrawOrder>,
++    /// While something that scrolls is painted: how far it has moved since it was drawn, and the
++    /// part of it that is shown
++    scrolled: Option<(Point<ScaledPixels>, Bounds<ScaledPixels>)>,
++    /// The view with something in it that has moved since it was drawn
++    pub(crate) moved: Option<EntityId>,
+     pub shadows: Vec<Shadow>,
+     pub quads: Vec<Quad>,
+     pub paths: Vec<Path<ScaledPixels>>,
+@@ -58,6 +65,8 @@ impl Scene {
+         self.paint_operations.clear();
+         self.primitive_bounds.clear();
+         self.layer_stack.clear();
++        self.scrolled = None;
++        self.moved = None;
+         self.paths.clear();
+         self.shadows.clear();
+         self.quads.clear();
+@@ -73,7 +82,10 @@ impl Scene {
+     }
+ 
+     pub fn push_layer(&mut self, bounds: Bounds<ScaledPixels>) {
+-        let order = self.primitive_bounds.insert(bounds);
++        let seen = self
++            .scrolled
++            .map_or(bounds, |(by, shown)| (bounds + by).intersect(&shown));
++        let order = self.primitive_bounds.insert(seen);
+         self.layer_stack.push(order);
+         self.paint_operations
+             .push(PaintOperation::StartLayer(bounds));
+@@ -84,15 +96,41 @@ impl Scene {
+         self.paint_operations.push(PaintOperation::EndLayer);
+     }
+ 
++    /// What is painted from here to `pop_scrolled` moves with its scroll offset when it is replayed
++    pub(crate) fn push_scrolled(&mut self, scrolled: Scrolled) {
++        let by = *scrolled.offset.borrow() - scrolled.drawn_at;
++        let by = by.map(|by| ScaledPixels((by.0 * scrolled.scale).round()));
++        if by != Point::default() {
++            self.moved = Some(scrolled.view);
++        }
++        self.scrolled = Some((by, scrolled.shown));
++        self.paint_operations
++            .push(PaintOperation::StartScrolled(scrolled));
++    }
++
++    pub(crate) fn pop_scrolled(&mut self) {
++        self.scrolled = None;
++        self.paint_operations.push(PaintOperation::EndScrolled);
++    }
++
+     pub fn insert_primitive(&mut self, primitive: impl Into<Primitive>) {
+         let mut primitive = primitive.into();
+-        let clipped_bounds = primitive
++        let mut clipped_bounds = primitive
+             .bounds()
+             .intersect(&primitive.content_mask().bounds);
+ 
+         if clipped_bounds.is_empty() {
+             return;
+         }
++        if let Some((by, shown)) = self.scrolled {
++            // kept where it was drawn, which is where the next frame moves it from
++            self.paint_operations
++                .push(PaintOperation::Primitive(primitive.clone()));
++            clipped_bounds = primitive.move_by(by, shown);
++            if clipped_bounds.is_empty() {
++                return;
++            }
++        }
+ 
+         let order = self
+             .layer_stack
+@@ -134,8 +172,10 @@ impl Scene {
+                 self.surfaces.push(surface.clone());
+             }
+         }
+-        self.paint_operations
+-            .push(PaintOperation::Primitive(primitive));
++        if self.scrolled.is_none() {
++            self.paint_operations
++                .push(PaintOperation::Primitive(primitive));
++        }
+     }
+ 
+     pub fn replay(&mut self, range: Range<usize>, prev_scene: &Scene) {
+@@ -144,6 +184,8 @@ impl Scene {
+                 PaintOperation::Primitive(primitive) => self.insert_primitive(primitive.clone()),
+                 PaintOperation::StartLayer(bounds) => self.push_layer(*bounds),
+                 PaintOperation::EndLayer => self.pop_layer(),
++                PaintOperation::StartScrolled(scrolled) => self.push_scrolled(scrolled.clone()),
++                PaintOperation::EndScrolled => self.pop_scrolled(),
+             }
+         }
+     }
+@@ -215,6 +257,19 @@ pub(crate) enum PaintOperation {
+     Primitive(Primitive),
+     StartLayer(Bounds<ScaledPixels>),
+     EndLayer,
++    StartScrolled(Scrolled),
++    EndScrolled,
++}
++
++/// Something that scrolls, painted past the edges of the part that is shown
++#[derive(Clone)]
++pub(crate) struct Scrolled {
++    pub view: EntityId,
++    pub offset: Rc<RefCell<Point<Pixels>>>,
++    /// the offset it was drawn at
++    pub drawn_at: Point<Pixels>,
++    pub shown: Bounds<ScaledPixels>,
++    pub scale: f32,
+ }
+ 
+ #[derive(Clone)]
+@@ -257,6 +312,41 @@ impl Primitive {
+             Primitive::Surface(surface) => &surface.content_mask,
+         }
+     }
++
++    /// Returns the part of it that is seen, all of which is in `shown`
++    fn move_by(
++        &mut self,
++        by: Point<ScaledPixels>,
++        shown: Bounds<ScaledPixels>,
++    ) -> Bounds<ScaledPixels> {
++        let (bounds, mask) = match self {
++            Primitive::Shadow(shadow) => {
++                shadow.element_bounds.origin += by;
++                (&mut shadow.bounds, &mut shadow.content_mask)
++            }
++            Primitive::Quad(quad) => (&mut quad.bounds, &mut quad.content_mask),
++            Primitive::Path(path) => {
++                for vertex in &mut path.vertices {
++                    vertex.xy_position += by;
++                }
++                (&mut path.bounds, &mut path.content_mask)
++            }
++            Primitive::Underline(underline) => (&mut underline.bounds, &mut underline.content_mask),
++            Primitive::MonochromeSprite(sprite) => {
++                sprite.transformation.move_by(by);
++                (&mut sprite.bounds, &mut sprite.content_mask)
++            }
++            Primitive::SubpixelSprite(sprite) => {
++                sprite.transformation.move_by(by);
++                (&mut sprite.bounds, &mut sprite.content_mask)
++            }
++            Primitive::PolychromeSprite(sprite) => (&mut sprite.bounds, &mut sprite.content_mask),
++            Primitive::Surface(surface) => (&mut surface.bounds, &mut surface.content_mask),
++        };
++        bounds.origin += by;
++        mask.bounds = (mask.bounds + by).intersect(&shown);
++        bounds.intersect(&mask.bounds)
++    }
+ }
+ 
+ #[cfg_attr(
+@@ -686,6 +776,13 @@ impl TransformationMatrix {
+         }
+     }
+ 
++    /// For something that is moved: it still turns and grows around the same point of it
++    fn move_by(&mut self, by: Point<ScaledPixels>) {
++        let [[a, b], [c, d]] = self.rotation_scale;
++        self.translation[0] += by.x.0 - a * by.x.0 - b * by.y.0;
++        self.translation[1] += by.y.0 - c * by.x.0 - d * by.y.0;
++    }
++
+     /// Apply transformation to a point, mainly useful for debugging
+     pub fn apply(&self, point: Point<Pixels>) -> Point<Pixels> {
+         let input = [point.x.0, point.y.0];
+diff --git a/vendor/gpui-pre/src/window.rs b/vendor/gpui-pre/src/window.rs
+index abc92de..5bd192b 100644
+--- a/vendor/gpui-pre/src/window.rs
++++ b/vendor/gpui-pre/src/window.rs
+@@ -4800,6 +4800,33 @@ impl Window {
+         result
+     }
+ 
++    /// Paints something that scrolls with `offset`, and the `reach` of it past the part that is
++    /// shown: the frames that follow move it, in place of drawing it again
++    pub(crate) fn paint_scrolled<R>(
++        &mut self,
++        offset: Rc<RefCell<Point<Pixels>>>,
++        reach: Pixels,
++        f: impl FnOnce(&mut Self) -> R,
++    ) -> R {
++        let mut mask = self.content_mask();
++        let drawn_at = *offset.borrow();
++        let scrolled = crate::scene::Scrolled {
++            view: self.current_view(),
++            offset,
++            drawn_at,
++            shown: self.cover_bounds(mask.bounds),
++            scale: self.scale_factor(),
++        };
++        self.next_frame.scene.push_scrolled(scrolled);
++        mask.bounds.origin.y -= reach;
++        mask.bounds.size.height += reach * 2.;
++        self.content_mask_stack.push(mask);
++        let result = f(self);
++        self.content_mask_stack.pop();
++        self.next_frame.scene.pop_scrolled();
++        result
++    }
++
+     /// Paint the drop (non-inset) shadows from `shadows` into the scene at the current
+     /// z-index. Inset shadows are skipped; paint those with [`Self::paint_inset_shadows`]
+     /// after the element's background so they layer on top of the fill.
+@@ -6211,6 +6238,13 @@ impl Window {
+     }
+ 
+     fn dispatch_mouse_event(&mut self, event: &dyn Any, cx: &mut App) {
++        // A press is for what is seen under it, so what was only moved there is drawn there first
++        if let Some(view) = self.rendered_frame.scene.moved
++            && !event.is::<crate::ScrollEvent>()
++        {
++            cx.notify(view);
++            self.draw(cx).clear(cx);
++        }
+         self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position());
+ 
+         #[cfg(any(feature = "inspector", debug_assertions))]
+-- 
+2.43.0
+
+
+From dd674c44c4fb13aa79e069bc095de51772e51add Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:16:11 +0700
+Subject: [PATCH 5/8] Home, search and the subscriptions move too, instead of
+ being laid out again
+
+They are lists, which lay out only the rows that are seen, but did that at each
+step of a scroll. They paint 400 points of rows past the screen now, as the
+other pages do, and the next frames move those.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/ui/pages/home.rs                 |  3 +-
+ src/ui/pages/search.rs               |  3 +-
+ src/ui/pages/subscriptions.rs        |  2 +-
+ vendor/gpui-pre/src/elements/list.rs | 94 +++++++++++++++++++++-------
+ 4 files changed, 78 insertions(+), 24 deletions(-)
+
+diff --git a/src/ui/pages/home.rs b/src/ui/pages/home.rs
+index ca73fd3..4fe86a1 100644
+--- a/src/ui/pages/home.rs
++++ b/src/ui/pages/home.rs
+@@ -265,7 +265,7 @@ fn render_feed_row(row: &FeedRow, items: &[Item], card_width: Pixels, cx: &mut A
+                 ))
+                 .into_any_element()
+         }
+-        FeedRow::Loading { gap } => div().pb(*gap).child(spinner(cx)).into_any_element(),
++        FeedRow::Loading { gap } => div().pb(*gap).child(loading_more(cx)).into_any_element(),
+     }
+ }
+ 
+@@ -624,6 +624,7 @@ impl Render for HomePage {
+                     }
+                     let rows = self.rows.clone();
+                     list(self.scroll.clone(), move |index, _, cx| render_feed_row(&rows[index], &items, card_width, cx))
++                        .scroll_ahead(scroll_ahead(cx))
+                         .absolute().inset_0().px(side).pt_2().into_any_element()
+                 }
+             }
+diff --git a/src/ui/pages/search.rs b/src/ui/pages/search.rs
+index 11a0781..dda89d5 100644
+--- a/src/ui/pages/search.rs
++++ b/src/ui/pages/search.rs
+@@ -359,7 +359,7 @@ impl Render for SearchPage {
+                             ))
+                             .into_any_element(),
+                         SearchRow::Empty => empty_state("search-x", "No results found", t("Try different keywords or remove filters"), cx).into_any_element(),
+-                        SearchRow::More if loading_more => spinner(cx).into_any_element(),
++                        SearchRow::More if loading_more => widgets::loading_more(cx),
+                         SearchRow::More => {
+                             let page = page.clone();
+                             let label = if more_failed { "Retry" } else { "Show more" };
+@@ -376,6 +376,7 @@ impl Render for SearchPage {
+                     // full width, so the results column sits in the middle on wide windows
+                     div().w_full().flex().justify_center().child(div().w(width).pb_4().child(element)).into_any_element()
+                 })
++                .scroll_ahead(scroll_ahead(cx))
+                 .absolute()
+                 .inset_0()
+                 .px(side)
+diff --git a/src/ui/pages/subscriptions.rs b/src/ui/pages/subscriptions.rs
+index 22ed443..2d1d6a1 100644
+--- a/src/ui/pages/subscriptions.rs
++++ b/src/ui/pages/subscriptions.rs
+@@ -377,7 +377,7 @@ impl Render for FeedPage {
+                         grid(cards, width).flex_nowrap().pb(grid_row_gap()).into_any_element()
+                     }
+                 }
+-            }).absolute().inset_0().px(gutter(cx)).into_any_element()
++            }).scroll_ahead(scroll_ahead(cx)).absolute().inset_0().px(gutter(cx)).into_any_element()
+         };
+         let can_load_older = self.profile.is_none()
+             && self.account_feed.as_ref().is_some_and(|feed| feed.continuation.is_some());
+diff --git a/vendor/gpui-pre/src/elements/list.rs b/vendor/gpui-pre/src/elements/list.rs
+index 4268774..ccb86ec 100644
+--- a/vendor/gpui-pre/src/elements/list.rs
++++ b/vendor/gpui-pre/src/elements/list.rs
+@@ -10,8 +10,8 @@
+ use crate::{
+     Along as _, AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Edges,
+     Element, EntityId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
+-    IntoElement, Overflow, Pixels, Point, ScrollDelta, ScrollEvent, Size, Style, StyleRefinement,
+-    Styled, Window, point, px, size,
++    IntoElement, Overflow, Pixels, Point, ScrollEvent, Size, Style, StyleRefinement, Styled,
++    Window, point, px, size,
+ };
+ use collections::VecDeque;
+ use refineable::Refineable as _;
+@@ -30,6 +30,7 @@ pub fn list(
+         render_item: Box::new(render_item),
+         style: StyleRefinement::default(),
+         sizing_behavior: ListSizingBehavior::default(),
++        scroll_ahead: px(0.),
+     }
+ }
+ 
+@@ -39,6 +40,7 @@ pub struct List {
+     render_item: Box<RenderItemFn>,
+     style: StyleRefinement,
+     sizing_behavior: ListSizingBehavior,
++    scroll_ahead: Pixels,
+ }
+ 
+ impl List {
+@@ -47,6 +49,13 @@ impl List {
+         self.sizing_behavior = behavior;
+         self
+     }
++
++    /// Paint the rows for `reach` past the edges too, so that scrolling up to there moves what was
++    /// painted in place of drawing it again. Nothing in the rows can do the same.
++    pub fn scroll_ahead(mut self, reach: Pixels) -> Self {
++        self.scroll_ahead = reach;
++        self
++    }
+ }
+ 
+ /// The list state that views must hold on behalf of the list element.
+@@ -73,6 +82,9 @@ struct StateInner {
+     measuring_behavior: ListMeasuringBehavior,
+     item_measurement_ready: Option<Box<dyn Fn(usize, &App) -> bool>>,
+     follow_state: FollowState,
++    scroll_ahead: Pixels,
++    /// How far it has scrolled in all, which is what the painted rows move with
++    scrolled: Rc<RefCell<Point<Pixels>>>,
+ }
+ 
+ #[derive(Clone, Copy)]
+@@ -325,6 +337,8 @@ impl ListState {
+             measuring_behavior: ListMeasuringBehavior::default(),
+             item_measurement_ready: None,
+             follow_state: FollowState::default(),
++            scroll_ahead: px(0.),
++            scrolled: Rc::default(),
+         })));
+         state.splice(0..0, item_count);
+         state
+@@ -870,6 +884,7 @@ impl StateInner {
+         scroll_top: &ListOffset,
+         height: Pixels,
+         delta: Point<Pixels>,
++        painted_at: Pixels,
+         current_view: EntityId,
+         window: &mut Window,
+         cx: &mut App,
+@@ -883,9 +898,8 @@ impl StateInner {
+         let padding = self.last_padding.unwrap_or_default();
+         let scroll_max =
+             (self.items.summary().height + padding.top + padding.bottom - height).max(px(0.));
+-        let new_scroll_top = (self.scroll_top(scroll_top) - delta.y)
+-            .max(px(0.))
+-            .min(scroll_max);
++        let old_scroll_top = self.scroll_top(scroll_top);
++        let new_scroll_top = (old_scroll_top - delta.y).max(px(0.)).min(scroll_max);
+ 
+         if self.alignment == ListAlignment::Bottom && new_scroll_top == scroll_max {
+             self.set_scroll_anchor(None);
+@@ -921,7 +935,14 @@ impl StateInner {
+             );
+         }
+ 
+-        cx.notify(current_view);
++        let mut scrolled = self.scrolled.borrow_mut();
++        scrolled.y += old_scroll_top - new_scroll_top;
++        if (scrolled.y - painted_at).abs() < self.scroll_ahead {
++            // the next frame moves what was painted
++            window.invalidator.set_dirty(true);
++        } else {
++            cx.notify(current_view);
++        }
+     }
+ 
+     fn logical_scroll_top(&self) -> ListOffset {
+@@ -1049,6 +1070,8 @@ impl StateInner {
+         let mut rendered_height = padding.top;
+         let mut max_item_width = px(0.);
+         let mut scroll_top = self.logical_scroll_top();
++        let ahead = self.scroll_ahead;
++        let overdraw = self.overdraw.max(ahead);
+ 
+         if self.follow_state.is_following()
+             || self.scroll_anchor.is_some_and(|anchor| anchor.pending_end)
+@@ -1080,12 +1103,12 @@ impl StateInner {
+         cursor.seek(&Count(scroll_top.item_ix), Bias::Right);
+         for (ix, item) in cursor.by_ref().enumerate() {
+             let visible_height = rendered_height - scroll_top.offset_in_item;
+-            if visible_height >= available_height + self.overdraw {
++            if visible_height >= available_height + overdraw {
+                 break;
+             }
+ 
+             let item_index = scroll_top.item_ix + ix;
+-            let (size, ready) = if visible_height >= available_height
++            let (size, ready) = if visible_height >= available_height + ahead
+                 && let Some(size) = item.size()
+             {
+                 (size, self.is_item_ready(item_index, cx))
+@@ -1105,7 +1128,7 @@ impl StateInner {
+                     anchor.position = scroll_top;
+                 }
+ 
+-                if visible_height < available_height {
++                if visible_height < available_height + ahead {
+                     item_layouts.push_back(ItemLayout {
+                         index: item_index,
+                         element,
+@@ -1195,14 +1218,26 @@ impl StateInner {
+         // Measure items in the leading overdraw
+         if !provisional {
+             let mut leading_overdraw = scroll_top.offset_in_item;
+-            while leading_overdraw < self.overdraw {
++            while leading_overdraw < overdraw {
+                 cursor.prev();
+                 if let Some(item) = cursor.item() {
+-                    let size = if let ListItem::Measured { size, .. } = item {
++                    let size = if ahead <= px(0.)
++                        && let ListItem::Measured { size, .. } = item
++                    {
+                         *size
+                     } else {
+-                        let mut element = render_item(cursor.start().0, window, cx);
+-                        element.layout_as_root(available_item_space, window, cx)
++                        let index = cursor.start().0;
++                        let mut element = render_item(index, window, cx);
++                        let size = element.layout_as_root(available_item_space, window, cx);
++                        if ahead > px(0.) {
++                            rendered_focused_item |= item.contains_focused(window, cx);
++                            item_layouts.push_front(ItemLayout {
++                                index,
++                                element,
++                                size,
++                            });
++                        }
++                        size
+                     };
+ 
+                     leading_overdraw += size.height;
+@@ -1302,6 +1337,13 @@ impl StateInner {
+             if bounds.size.height > padding.top + padding.bottom {
+                 let mut item_origin = bounds.origin + Point::new(padding.left, padding.top);
+                 item_origin.y -= layout_response.scroll_top.offset_in_item;
++                let first = layout_response.scroll_top.item_ix;
++                for item in &layout_response.item_layouts {
++                    if item.index >= first {
++                        break;
++                    }
++                    item_origin.y -= item.size.height;
++                }
+                 for item in &mut layout_response.item_layouts {
+                     window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                         item.element.prepaint_at(item_origin, window, cx);
+@@ -1551,6 +1593,7 @@ impl Element for List {
+     ) -> ListPrepaintState {
+         let state = &mut *self.state.0.borrow_mut();
+         state.reset = false;
++        state.scroll_ahead = self.scroll_ahead;
+ 
+         let mut style = Style::default();
+         style.refine(&self.style);
+@@ -1625,17 +1668,19 @@ impl Element for List {
+         // div-based scroll containers.
+         let list_state = self.state.clone();
+         let height = bounds.size.height;
+-        let scroll_top = prepaint.layout.scroll_top;
+         let hitbox_id = prepaint.hitbox.id;
+-        let mut accumulated_scroll_delta = ScrollDelta::default();
++        let scrolled = list_state.0.borrow().scrolled.clone();
++        let painted_at = scrolled.borrow().y;
+         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
+-                accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
+-                let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
+-                list_state.0.borrow_mut().scroll(
++                let state = &mut *list_state.0.borrow_mut();
++                // (from where the list is by now, not from where it was painted)
++                let scroll_top = state.logical_scroll_top();
++                state.scroll(
+                     &scroll_top,
+                     height,
+-                    pixel_delta,
++                    event.delta.pixel_delta(px(20.)),
++                    painted_at,
+                     current_view,
+                     window,
+                     cx,
+@@ -1644,8 +1689,15 @@ impl Element for List {
+         });
+ 
+         window.with_content_mask(Some(ContentMask { bounds }), |window| {
+-            for item in &mut prepaint.layout.item_layouts {
+-                item.element.paint(window, cx);
++            let mut paint = |window: &mut Window| {
++                for item in &mut prepaint.layout.item_layouts {
++                    item.element.paint(window, cx);
++                }
++            };
++            if self.scroll_ahead > px(0.) {
++                window.paint_scrolled(scrolled, self.scroll_ahead, paint);
++            } else {
++                paint(window);
+             }
+         });
+     }
+-- 
+2.43.0
+
+
+From da82d5ef2632d535ce0e23da471375c9f57c6448 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:42:27 +0700
+Subject: [PATCH 6/8] New letters and pictures hold up a frame less
+
+Each new letter was an upload of its own to a texture that the GPU was
+still reading, and the driver answers each of those by ending its work and
+making a copy. Shared textures now have their pixels here too, and send
+what is new once a frame. Pictures of channels no longer share one.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ vendor/gpui-pre-wgpu/src/wgpu_atlas.rs | 127 +++++++++++++++++--------
+ 1 file changed, 86 insertions(+), 41 deletions(-)
+
+diff --git a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+index c0e52ed..18f629f 100644
+--- a/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
++++ b/vendor/gpui-pre-wgpu/src/wgpu_atlas.rs
+@@ -169,8 +169,10 @@ impl AtlasBackend for WgpuAtlasTextures {
+ 
+ /// Each frame of a video is a picture of its own. In a texture that is shared, and
+ /// still being read for the last one, the upload has to wait or to go through a copy.
+-fn has_own_texture(size: Size<DevicePixels>) -> bool {
+-    size.width.0 * size.height.0 >= 256 * 256
++/// So pictures share one only when they are as small as an emoji.
++fn has_own_texture(size: Size<DevicePixels>, kind: AtlasTextureKind) -> bool {
++    let side = if kind == AtlasTextureKind::Polychrome { 64 } else { 256 };
++    size.width.0 * size.height.0 >= side * side
+ }
+ 
+ impl WgpuAtlasTextures {
+@@ -179,7 +181,7 @@ impl WgpuAtlasTextures {
+         size: Size<DevicePixels>,
+         texture_kind: AtlasTextureKind,
+     ) -> Option<AtlasTile> {
+-        if !has_own_texture(size) {
++        if !has_own_texture(size, texture_kind) {
+             let textures = &mut self.storage[texture_kind];
+ 
+             if let Some(tile) = textures
+@@ -214,7 +216,7 @@ impl WgpuAtlasTextures {
+ 
+         // Exactly as big as the picture: wgpu clears a texture that the first upload
+         // does not fill, and that takes as long again. The allocator rounds up.
+-        let own = gl.is_some() || has_own_texture(min_size);
++        let own = gl.is_some() || has_own_texture(min_size, kind);
+         let size = if own { min_size.min(&max_atlas_size) } else { min_size.min(&max_atlas_size).max(&DEFAULT_ATLAS_SIZE) };
+         let room = if own { size.map(|side| DevicePixels((side.0 as u32).next_multiple_of(64) as i32)) } else { size };
+         let format = match kind {
+@@ -247,7 +249,7 @@ impl WgpuAtlasTextures {
+         let generation = self.next_texture_generation;
+         self.next_texture_generation = self.next_texture_generation.wrapping_add(1);
+ 
+-        let atlas_texture = WgpuAtlasTexture {
++        let mut atlas_texture = WgpuAtlasTexture {
+             id: AtlasTextureId {
+                 index: index.unwrap_or(texture_list.textures.len()) as u32,
+                 kind,
+@@ -259,7 +261,14 @@ impl WgpuAtlasTextures {
+             view,
+             live_atlas_keys: 0,
+             own,
++            pixels: Vec::new(),
++            unsent: None,
+         };
++        if !own {
++            let whole = Bounds { origin: Point::default(), size };
++            atlas_texture.pixels = vec![0; atlas_texture.place(whole).1 * size.height.0 as usize];
++            atlas_texture.unsent = Some(whole);
++        }
+ 
+         if let Some(ix) = index {
+             texture_list.textures[ix] = Some(atlas_texture);
+@@ -279,46 +288,42 @@ impl WgpuAtlasTextures {
+     }
+ 
+     fn upload_texture(&mut self, id: AtlasTextureId, bounds: Bounds<DevicePixels>, bytes: &[u8]) {
+-        let data = self
+-            .storage
+-            .get(id)
+-            .map(|texture| swizzle_upload_data(bytes, texture.format))
+-            .unwrap_or_else(|| bytes.to_vec());
+-
+-        self.pending_uploads
+-            .push(PendingUpload { id, bounds, data });
++        let textures = &mut self.storage[id.kind].textures;
++        let Some(texture) = textures.get_mut(id.index as usize).and_then(Option::as_mut) else {
++            return;
++        };
++        let data = swizzle_upload_data(bytes, texture.format);
++        if texture.own {
++            self.pending_uploads
++                .push(PendingUpload { id, bounds, data });
++            return;
++        }
++        let row = data.len() / bounds.size.height.0.max(1) as usize;
++        let (first, stride) = texture.place(bounds);
++        for (from, to) in data.chunks_exact(row.max(1)).zip((first..).step_by(stride)) {
++            texture.pixels[to..to + row].copy_from_slice(from);
++        }
++        texture.unsent = Some(texture.unsent.map_or(bounds, |unsent| unsent.union(&bounds)));
+     }
+ 
+     fn flush_uploads(&mut self) {
+         for upload in self.pending_uploads.drain(..) {
+-            let Some(texture) = self.storage.get(upload.id) else {
+-                continue;
+-            };
+-            let bytes_per_pixel = texture.bytes_per_pixel();
+-
+-            self.queue.write_texture(
+-                wgpu::TexelCopyTextureInfo {
+-                    texture: &texture.texture,
+-                    mip_level: 0,
+-                    origin: wgpu::Origin3d {
+-                        x: upload.bounds.origin.x.0 as u32,
+-                        y: upload.bounds.origin.y.0 as u32,
+-                        z: 0,
+-                    },
+-                    aspect: wgpu::TextureAspect::All,
+-                },
+-                &upload.data,
+-                wgpu::TexelCopyBufferLayout {
+-                    offset: 0,
+-                    bytes_per_row: Some(upload.bounds.size.width.0 as u32 * bytes_per_pixel as u32),
+-                    rows_per_image: None,
+-                },
+-                wgpu::Extent3d {
+-                    width: upload.bounds.size.width.0 as u32,
+-                    height: upload.bounds.size.height.0 as u32,
+-                    depth_or_array_layers: 1,
+-                },
+-            );
++            if let Some(texture) = self.storage.get(upload.id) {
++                let row = upload.bounds.size.width.0 as usize * texture.bytes_per_pixel() as usize;
++                texture.write(&self.queue, upload.bounds, &upload.data, row);
++            }
++        }
++        for kind in [
++            AtlasTextureKind::Monochrome,
++            AtlasTextureKind::Subpixel,
++            AtlasTextureKind::Polychrome,
++        ] {
++            for texture in self.storage[kind].iter_mut() {
++                if let Some(unsent) = texture.unsent.take() {
++                    let (first, stride) = texture.place(unsent);
++                    texture.write(&self.queue, unsent, &texture.pixels[first..], stride);
++                }
++            }
+         }
+     }
+ }
+@@ -394,9 +399,49 @@ struct WgpuAtlasTexture {
+     live_atlas_keys: u32,
+     /// Of one picture: its allocator has room the texture does not have
+     own: bool,
++    /// What a shared one holds, and the part that the GPU does not have yet. That goes in
++    /// one upload a frame, not in one for each letter: while the GPU reads the texture, the
++    /// driver ends its work and makes a copy at every upload. The first is all of it, wgpu
++    /// clears the texture otherwise.
++    pixels: Vec<u8>,
++    unsent: Option<Bounds<DevicePixels>>,
+ }
+ 
+ impl WgpuAtlasTexture {
++    /// Where `bounds` starts in `pixels`, and the bytes from one row to the next
++    fn place(&self, bounds: Bounds<DevicePixels>) -> (usize, usize) {
++        let pixel = self.bytes_per_pixel() as usize;
++        let stride = self.texture.width() as usize * pixel;
++        let Point { x, y } = bounds.origin;
++        (y.0 as usize * stride + x.0 as usize * pixel, stride)
++    }
++
++    fn write(&self, queue: &wgpu::Queue, bounds: Bounds<DevicePixels>, pixels: &[u8], stride: usize) {
++        queue.write_texture(
++            wgpu::TexelCopyTextureInfo {
++                texture: &self.texture,
++                mip_level: 0,
++                origin: wgpu::Origin3d {
++                    x: bounds.origin.x.0 as u32,
++                    y: bounds.origin.y.0 as u32,
++                    z: 0,
++                },
++                aspect: wgpu::TextureAspect::All,
++            },
++            pixels,
++            wgpu::TexelCopyBufferLayout {
++                offset: 0,
++                bytes_per_row: Some(stride as u32),
++                rows_per_image: None,
++            },
++            wgpu::Extent3d {
++                width: bounds.size.width.0 as u32,
++                height: bounds.size.height.0 as u32,
++                depth_or_array_layers: 1,
++            },
++        );
++    }
++
+     fn allocate(&mut self, size: Size<DevicePixels>) -> Option<AtlasTile> {
+         let allocation = self.allocator.allocate(device_size_to_etagere(size))?;
+         let tile = AtlasTile {
+-- 
+2.43.0
+
+
+From 4cc2eecb198d1a03141eedd8032b64e006a23fc1 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:42:27 +0700
+Subject: [PATCH 7/8] Pictures and pages load behind the video
+
+The threads that decode thumbnails, and those that fetch and read a page,
+came before the video's decoder: a fast scroll could take every core from
+it. They now give way to it, and one picture is decoded at a time.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/player/mpv.rs     | 17 ++++++++++-------
+ src/ui/image_cache.rs |  5 ++++-
+ src/ui/mod.rs         | 10 +++++++++-
+ 3 files changed, 23 insertions(+), 9 deletions(-)
+
+diff --git a/src/player/mpv.rs b/src/player/mpv.rs
+index 5989474..633c0d3 100644
+--- a/src/player/mpv.rs
++++ b/src/player/mpv.rs
+@@ -538,9 +538,15 @@ unsafe extern "C" fn on_render_update(ctx: *mut c_void) {
+ #[derive(Clone, Copy)]
+ struct Block([u8; 64]);
+ 
+-#[cfg(target_os = "linux")]
+-unsafe extern "C" {
+-    fn nice(by: c_int) -> c_int;
++/// This thread, and those it starts, give way to the others
++pub fn give_way(by: c_int) {
++    #[cfg(target_os = "linux")]
++    {
++        unsafe extern "C" {
++            fn nice(by: c_int) -> c_int;
++        }
++        unsafe { nice(by) };
++    }
+ }
+ 
+ impl Mpv {
+@@ -550,10 +556,7 @@ impl Mpv {
+         // it. All that mpv starts gives way like the thread that starts mpv
+         std::thread::scope(|scope| {
+             let start = scope.spawn(|| {
+-                #[cfg(target_os = "linux")]
+-                unsafe {
+-                    nice(5);
+-                }
++                give_way(5);
+                 Self::start(options, events)
+             });
+             start.join().expect("starting mpv")
+diff --git a/src/ui/image_cache.rs b/src/ui/image_cache.rs
+index 1013ca4..fcc55ae 100644
+--- a/src/ui/image_cache.rs
++++ b/src/ui/image_cache.rs
+@@ -104,7 +104,7 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
+         let receiver = Arc::new(Mutex::new(receiver));
+         for _ in 0..8 {
+             let receiver = receiver.clone();
+-            std::thread::spawn(move || loop {
++            crate::ui::behind(move || loop {
+                 let job = receiver.lock().unwrap().recv();
+                 let Ok((url, result)) = job else { break };
+                 if !result.is_canceled() {
+@@ -122,6 +122,9 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
+ /// Downloads an image and decodes it (BGRA, like gpui), shrinking oversized ones.
+ fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
+     let bytes = crate::api::http::get_bytes(url, &[])?;
++    // eight can come in together, and the video needs those cores too
++    static DECODING: Mutex<()> = Mutex::new(());
++    let _one = DECODING.lock();
+     if let Some(frames) = animated(&bytes) {
+         return Ok(Arc::new(RenderImage::new(frames)));
+     }
+diff --git a/src/ui/mod.rs b/src/ui/mod.rs
+index d48f1f5..b3e477c 100644
+--- a/src/ui/mod.rs
++++ b/src/ui/mod.rs
+@@ -138,12 +138,20 @@ pub fn icon(name: &str) -> Svg {
+ /// Runs blocking work on a dedicated OS thread and returns a future for its result.
+ pub fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl std::future::Future<Output = T> {
+     let (tx, rx) = futures::channel::oneshot::channel();
+-    std::thread::spawn(move || {
++    behind(move || {
+         let _ = tx.send(f());
+     });
+     async move { rx.await.expect("worker thread panicked") }
+ }
+ 
++/// A thread for what can wait: it gives way to the page, and to the video
++pub fn behind(f: impl FnOnce() + Send + 'static) {
++    std::thread::spawn(move || {
++        crate::player::mpv::give_way(10);
++        f()
++    });
++}
++
+ // ───────────────────────── HTTP client for gpui img() ─────────────────────────
+ 
+ pub struct UreqHttp {
+-- 
+2.43.0
+
+
+From 7106fbf3236c1154904caa4efe38134e2f3f6af1 Mon Sep 17 00:00:00 2001
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:42:27 +0700
+Subject: [PATCH 8/8] Back closes an open menu, and quality comes first on a
+ phone's side too
+
+Back left the page with the player's menu still open on it. It now closes
+what lies on top first, as Esc does. Sideways, that menu started with audio
+only, and quality had to be scrolled to.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ src/player/view.rs | 13 +++++++------
+ src/ui/app.rs      | 30 +++++++++++++++++-------------
+ 2 files changed, 24 insertions(+), 19 deletions(-)
+
+diff --git a/src/player/view.rs b/src/player/view.rs
+index b7abc4d..d832dfe 100644
+--- a/src/player/view.rs
++++ b/src/player/view.rs
+@@ -3022,10 +3022,6 @@ impl PlayerView {
+         if phone {
+             let tall = cx.global::<UiState>().viewport.height > px(450.);
+             panel = panel.max_h(px(if tall { 480. } else { 310. }));
+-            // the other way round: quality, speed and captions first
+-            if tall && matches!(menu, Menu::Main) {
+-                panel = panel.flex().flex_col_reverse();
+-            }
+         }
+         match menu {
+             Menu::Main => {
+@@ -3052,8 +3048,12 @@ impl PlayerView {
+                 // youtube.com's order, top to bottom: Ambient mode, Annotations, Audio track,
+                 // Subtitles/CC, Playback speed, Quality. The app's own audio options go
+                 // first, where youtube.com has Stable Volume; Loop, Stats for nerds and the
+-                // rest are in the right-click menu, as on youtube.com.
+-                panel = panel
++                // rest are in the right-click menu, as on youtube.com. On a phone the other
++                // way round, as in its app.
++                let rows = div()
++                    .flex()
++                    .flex_col()
++                    .when(phone, |d| d.flex_col_reverse())
+                     .child(
+                         row("m-ao".into(), Some("headphones"), translate("Audio only (background)").into(), Some(translate(if audio_only { "On" } else { "Off" }).into()), false)
+                             .on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::AudioOnly); cx.notify() })),
+@@ -3087,6 +3087,7 @@ impl PlayerView {
+                     .child(row("m-c".into(), Some("captions"), translate("Subtitles/CC").into(), Some(caption), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Captions); cx.notify() })))
+                     .child(row("m-s".into(), Some("gauge"), translate("Playback speed").into(), Some(speed_label(speed)), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Speed); cx.notify() })))
+                     .child(row("m-q".into(), Some("sliders-horizontal"), translate("Quality").into(), Some(q), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Quality); cx.notify() })));
++                panel = panel.child(rows);
+             }
+             Menu::Quality => {
+                 let cur = pl.quality;
+diff --git a/src/ui/app.rs b/src/ui/app.rs
+index 2d14684..6bb98bc 100644
+--- a/src/ui/app.rs
++++ b/src/ui/app.rs
+@@ -2901,7 +2901,23 @@ impl AppView {
+         Some(strip.into_any_element())
+     }
+ 
++    /// Closes the dialog or menu that lies over the page. True: there was one
++    fn close_top(&mut self, cx: &mut Context<Self>) -> bool {
++        let open = self.dialog.take().is_some()
++            || cx.global_mut::<OpenMenu>().0.take().is_some()
++            // the player's gear menu, like youtube.com: Esc closes it and stays on the video
++            || self.main_view.update(cx, |v, cx| v.close_menu(cx))
++            || self.mini_view.update(cx, |v, cx| v.close_menu(cx));
++        if open {
++            cx.notify();
++        }
++        open
++    }
++
+     pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
++        if phone(cx) && self.close_top(cx) {
++            return;
++        }
+         if phone(cx) && cx.global::<UiState>().fullscreen {
+             exit_fullscreen(window, cx);
+             return;
+@@ -3463,19 +3479,7 @@ impl AppView {
+             return;
+         }
+         if k == "escape" {
+-            if self.dialog.is_some() {
+-                self.dialog = None;
+-                cx.notify();
+-                return;
+-            }
+-            if cx.global::<OpenMenu>().0.is_some() {
+-                cx.set_global(OpenMenu(None));
+-                cx.notify();
+-                return;
+-            }
+-            // the player's gear menu, like youtube.com: Esc closes it and stays on the video
+-            if self.main_view.update(cx, |v, cx| v.close_menu(cx)) || self.mini_view.update(cx, |v, cx| v.close_menu(cx)) {
+-                cx.notify();
++            if self.close_top(cx) {
+                 return;
+             }
+             // an open menu drawer closes before Esc goes back a page
+-- 
+2.43.0
+
