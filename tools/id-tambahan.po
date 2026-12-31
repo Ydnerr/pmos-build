@@ -518,3 +518,63 @@ msgstr "Android belum juga dimulai. Buka Setelan > Aplikasi Android lalu coba la
 
 msgid "Installation failed."
 msgstr "Instalasi gagal."
+
+msgid "%1 MB so far"
+msgstr "%1 MB sejauh ini"
+
+msgid "Downloading Android: %1"
+msgstr "Mendownload Android: %1"
+
+msgid "Now"
+msgstr "Sekarang"
+
+msgid "In %1 min"
+msgstr "%1 menit lagi"
+
+msgid "In %1 h"
+msgstr "%1 jam lagi"
+
+msgid "In %1 h %2 min"
+msgstr "%1 jam %2 menit lagi"
+
+msgid "%1, at %2"
+msgstr "%1, pukul %2"
+
+msgid "Time's up"
+msgstr "Waktu habis"
+
+msgid "Opened the built-in copy. %1"
+msgstr "Yang dibuka salinan bawaannya. %1"
+
+msgid "%1: not allowed here"
+msgstr "%1: tidak diizinkan di sini"
+
+msgid "%1: a folder can't go inside itself"
+msgstr "%1: folder tidak dapat dimasukkan ke dalam dirinya sendiri"
+
+msgid "Google refused the password. Gmail needs an app password: myaccount.google.com/apppasswords"
+msgstr "Google menolak sandinya. Gmail memerlukan sandi aplikasi: myaccount.google.com/apppasswords"
+
+msgid "The server refused the email or the password"
+msgstr "Server menolak email atau sandinya"
+
+msgid "No connection to the mail server. Check Wi-Fi or data"
+msgstr "Tidak ada koneksi ke server email. Periksa Wi-Fi atau data"
+
+msgid "The mail server did not answer in time"
+msgstr "Server email tidak menjawab tepat waktu"
+
+msgid "The date of this device looks wrong, so the mail server cannot be trusted. Set date and time in Settings and try again"
+msgstr "Tanggal di perangkat ini sepertinya salah, jadi server email tidak dapat dipercaya. Atur tanggal dan waktu di Setelan, lalu coba lagi"
+
+msgid "That server name is not the one on its certificate. Check the server settings"
+msgstr "Nama server itu tidak sama dengan yang ada di sertifikatnya. Periksa setelan server"
+
+msgid "The server's security certificate is not valid"
+msgstr "Sertifikat keamanan server tidak valid"
+
+msgid "The mail server did not take the connection. Check the server settings"
+msgstr "Server email tidak menerima koneksi. Periksa setelan server"
+
+msgid "Mail error: %1"
+msgstr "Error email: %1"
