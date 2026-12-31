@@ -1,0 +1,82 @@
+Subject: soc: qcom: memshare: give memory to any client that asks
+
+The modem of the Redmi 4A (msm8917) asks for the memory of client 1 besides that
+of its GPS. The driver knows the clients of the device tree only and refuses. The
+kernel the phone was sold with adds a client it does not know and gives it what
+it asks (check_client() and handle_alloc_generic_req() in msm_memshare.c, branch
+riva-n-oss of MiCode/Xiaomi_Kernel_OpenSource), and answers a question about the
+size of one with 0 and success. Do the same.
+
+---
+diff --git a/drivers/soc/qcom/memshare.c b/drivers/soc/qcom/memshare.c
+index e8648fe..ab26e4c 100644
+--- a/drivers/soc/qcom/memshare.c
++++ b/drivers/soc/qcom/memshare.c
+@@ -6,6 +6,7 @@
+ #include <linux/of.h>
+ #include <linux/of_reserved_mem.h>
+ #include <linux/device.h>
++#include <linux/dma-mapping.h>
+ #include <linux/platform_device.h>
+ #include <linux/net.h>
+ #include <linux/soc/qcom/qmi.h>
+@@ -41,6 +42,34 @@ static struct memshare_client *memshare_get_client(struct memshare *share, u32 i
+ 	return NULL;
+ }
+ 
++/*
++ * The vendor kernel gives memory to any client that asks, not only to those in
++ * its device tree. It is never freed: the remote processor may still use it.
++ */
++static struct memshare_client *memshare_add_client(struct memshare *share, u32 id,
++						   u32 proc_id, u32 node, u32 size)
++{
++	struct memshare_client *client;
++	dma_addr_t addr;
++
++	if (share->client_cnt >= MEMSHARE_MAX_CLIENTS || !size || size > SZ_8M)
++		return NULL;
++
++	client = devm_kzalloc(share->dev, sizeof(*client), GFP_KERNEL);
++	if (!client || !dma_alloc_coherent(share->dev, size, &addr, GFP_KERNEL))
++		return NULL;
++
++	client->id = id;
++	client->proc_id = proc_id;
++	client->qrtr_node = node;
++	client->size = size;
++	client->phy_addr = addr;
++	share->clients[share->client_cnt++] = client;
++	dev_info(share->dev, "%u bytes for client %u of processor %u\n", size, id, proc_id);
++
++	return client;
++}
++
+ static void memshare_alloc_req_handler(struct qmi_handle *qmi, struct sockaddr_qrtr *sq,
+ 				       struct qmi_txn *txn, const void *data)
+ {
+@@ -168,7 +197,8 @@ static void memshare_alloc_generic_req_handler(struct qmi_handle *qmi, struct so
+ 		sq->sq_node
+ 	);
+ 
+-	client = memshare_get_client(share, req->client_id, req->proc_id);
++	client = memshare_get_client(share, req->client_id, req->proc_id) ?:
++		 memshare_add_client(share, req->client_id, req->proc_id, sq->sq_node, req->num_bytes);
+ 	if (!client) {
+ 		dev_err(share->dev,
+ 			"Got a request from unknown client (id=%d, proc=%d, size=%d, node=%d)\n",
+@@ -302,10 +332,12 @@ static void memshare_query_size_req_handler(struct qmi_handle *qmi, struct socka
+ 		sq->sq_node
+ 	);
+ 
++	/* no memory yet is not an error: the client asks for its own size next */
+ 	client = memshare_get_client(share, req->client_id, req->proc_id);
+ 	if (!client) {
+-		dev_err(share->dev, "Got a request from unknown client (id=%d, proc=%d)\n",
+-			req->client_id, req->proc_id);
++		resp.resp.result = QMI_RESULT_SUCCESS_V01;
++		resp.resp.error = QMI_ERR_NONE_V01;
++		resp.size_valid = true;
+ 		goto send_response;
+ 	}
+ 
