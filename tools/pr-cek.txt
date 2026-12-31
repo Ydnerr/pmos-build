@@ -1,1 +1,1 @@
-full-screen-apps full
+bluetooth-share files
