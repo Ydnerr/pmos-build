@@ -63,13 +63,15 @@ jobs:
           FOTO: ${{ matrix.foto }}
           FAKETIME_DONT_FAKE_MONOTONIC: 1
         run: |
+          # setelan "NAMA=isi" cuma berlaku di foto sesudah, misalnya CHEIP_LANG=id; "semua" = kumpulan gambar yang lengkap
+          for v in $FOTO; do case $v in *=*) ATUR="$ATUR $v";; esac; done
           foto() {
             cargo build --no-default-features --features screens --bin cheip-screens 2>&1 | tail -n 3
+            [ $1 = sesudah ] || ATUR=
             for f in chrome $FOTO; do
-              [ $f = chrome ] && export CHEIP_CHROME=1 || export CHEIP_ONLY=$f
-              faketime -f '2026-12-24 09:41:00' target/debug/cheip-screens ../$1/tegak/$f > /dev/null
-              CHEIP_W=1280 CHEIP_H=720 faketime -f '2026-12-24 09:41:00' target/debug/cheip-screens ../$1/miring/$f > /dev/null
-              unset CHEIP_CHROME CHEIP_ONLY
+              case $f in *=*) continue;; chrome) o=CHEIP_CHROME=1;; semua) o=SEMUA=1;; *) o=CHEIP_ONLY=$f;; esac
+              env $o $ATUR faketime -f '2026-12-24 09:41:00' target/debug/cheip-screens ../$1/tegak/$f > /dev/null
+              env $o $ATUR CHEIP_W=1280 CHEIP_H=720 faketime -f '2026-12-24 09:41:00' target/debug/cheip-screens ../$1/miring/$f > /dev/null
             done
           }
           foto sesudah
