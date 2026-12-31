@@ -4,7 +4,7 @@ Every frame was the whole screen, for a clock that moved on or a key that was
 pressed too. Slint can keep the rest, it is only off for OpenGL.
 
 diff --git a/shell/vendor/i-slint-backend-linuxkms-1.19.1/fullscreenwindowadapter.rs b/shell/vendor/i-slint-backend-linuxkms-1.19.1/fullscreenwindowadapter.rs
-index 0984d93..cc66847 100644
+index 0984d935..cc668471 100644
 --- a/shell/vendor/i-slint-backend-linuxkms-1.19.1/fullscreenwindowadapter.rs
 +++ b/shell/vendor/i-slint-backend-linuxkms-1.19.1/fullscreenwindowadapter.rs
 @@ -9,8 +9,9 @@ use std::rc::Rc;
@@ -29,7 +29,7 @@ index 0984d93..cc66847 100644
              let outcome = self.renderer.render_and_present(rotation)?;
              if !matches!(outcome, DrawOutcome::Success) {
 diff --git a/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs b/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs
-index 44f29b6..cb43cf5 100644
+index 44f29b6e..cb43cf5b 100644
 --- a/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs
 +++ b/shell/vendor/i-slint-renderer-skia-1.19.1/lib.rs
 @@ -854,6 +854,10 @@ impl SkiaRenderer {
@@ -68,7 +68,7 @@ index 44f29b6..cb43cf5 100644
  }
  
 diff --git a/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs b/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs
-index 75e78f6..24597e5 100644
+index 75e78f6f..24597e53 100644
 --- a/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs
 +++ b/shell/vendor/i-slint-renderer-skia-1.19.1/opengl_surface.rs
 @@ -49,6 +49,9 @@ impl Drop for GlutinContext {

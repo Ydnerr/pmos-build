@@ -1,0 +1,34 @@
+
+# Teks dari PR yang belum masuk main: pindah ke translations/id kalau PR-nya sudah masuk
+msgid "Send with Bluetooth"
+msgstr "Kirim lewat Bluetooth"
+
+msgid "Sent with Bluetooth"
+msgstr "Terkirim lewat Bluetooth"
+
+msgid "Not sent. Is its Bluetooth on, and did it accept?"
+msgstr "Tidak terkirim. Apakah Bluetooth di sana aktif, dan filenya diterima?"
+
+msgid "Only %1 of %2 files sent"
+msgstr "Hanya %1 dari %2 file yang terkirim"
+
+msgid "Select files, not folders"
+msgstr "Pilih file, bukan folder"
+
+msgid "Turn Bluetooth on first"
+msgstr "Aktifkan Bluetooth dulu"
+
+msgid "No paired device yet: Settings, Connected devices"
+msgstr "Belum ada perangkat tersambung: Setelan, Perangkat terhubung"
+
+msgid "Take a file from %1?"
+msgstr "Terima file dari %1?"
+
+msgid "Accept"
+msgstr "Terima"
+
+msgid "%1 is in Downloads"
+msgstr "%1 ada di Download"
+
+msgid "Not received"
+msgstr "Gagal diterima"
