@@ -1,0 +1,21 @@
+name: Modul GPS rolex
+
+# Driver yang ngasih memori ke modem buat GPS (memshare), dibikin kayak di kernel Android-nya. Dites di HP tanpa ganti kernel
+on:
+  push:
+    branches: [modul-gps]
+
+permissions:
+  contents: read
+
+jobs:
+  modul:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh release download kernel-bin -p '*.apk' -O kernel.apk
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/modul-gps.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: modul-gps, path: hasil, if-no-files-found: error}
