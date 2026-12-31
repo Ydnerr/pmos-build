@@ -1,1 +1,1 @@
-indonesian CHEIP_LANG=id CHEIP_SETUP CHEIP_ALLAPPS CHEIP_APPS CHEIP_DETOX CHEIP_SIM settings semua contacts calendar remote code maps novagram mail detoxpick playing share browser camera
+indonesian CHEIP_LANG=id CHEIP_APPS settings semua
