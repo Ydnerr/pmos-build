@@ -8,3 +8,4 @@ bluetooth-volume
 rolex-bluetooth-awake
 indonesian
 popup-texts
+bluetooth-connected
