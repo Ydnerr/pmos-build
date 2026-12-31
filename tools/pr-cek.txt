@@ -1,2 +1,1 @@
-popup-texts CHEIP_LANG=it CHEIP_APK=1 CHEIP_M3 settings
-bluetooth-volume CHEIP_LANG=it CHEIP_APK=1 CHEIP_M3 settings
+popup-texts CHEIP_APK=1 CHEIP_M3 mail
