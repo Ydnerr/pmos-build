@@ -1,29 +1,22 @@
 #!/bin/sh
-# Apa yang kedengeran Bluetooth rolex: WiFi nyambung, WiFi mati, lalu dengan daya pancar yang disetel Android. Kalau
-# TWS-nya ketemu, langsung disambungkan. Hasilnya di /tmp/tws.log, sekitar 3 menit. Tidak ada yang berubah permanen.
-# Jalankan sebagai root
+# Rolex dengar TWS atau tidak: dengan setelan radio Cheip, lalu dengan daya pancar yang disetel Android. Ketemu = langsung
+# disambungkan. WiFi mati selama tes. Hasilnya di /tmp/tws.log, sekitar 2 menit, tidak ada yang permanen. Sebagai root
 exec > /tmp/tws.log 2>&1
 cd "$(dirname "$0")"
+TWS=F4:4E:FC:7B:B8:24
 S=/var/lib/cheip/no-sleep; [ -e $S ] && S=/tmp/tws.dulu; touch $S
-trap 'rm -f $S; nmcli radio wifi on' EXIT
+trap 'rm -f $S; nmcli radio wifi on; echo "== selesai"' EXIT
 b() { bluetoothctl "$@" </dev/null; }
-cari() {
-	echo "== $1, wlan0 $(cat /sys/class/net/wlan0/operstate) $(iw dev wlan0 link | grep -o 'signal.*')"; shift
-	for o; do echo "-- $o"; b mgmt.find -$o | sed -n 's/.*dev_found: //p; /ailed\|nable\|rror\|nvalid/p'; done
+coba() {
+	echo "== setelan $1"; python3 bt-daya.py
+	for o in l b b; do echo "-- $o"; b mgmt.find -$o | sed -n 's/.*dev_found: //p; /ailed\|nable\|rror\|nvalid/p'; done
+	# lewat alamatnya, tanpa perlu ketemu dulu
+	r=$(b --timeout 30 mgmt.pair -c 3 $TWS | grep -a 'aired\|ailed'); echo "-- pair: $r"
+	case $r in *aired*) ;; *) false ;; esac
 }
-b --version; b show | grep -E 'Powered|Discovering'; python3 bt-daya.py
-cari "WiFi nyambung" l b b
-nmcli radio wifi off; sleep 4
-cari "WiFi mati" l b b
-python3 bt-daya.py android; b power off; sleep 1; b power on; sleep 1; python3 bt-daya.py
-cari "WiFi mati, daya Android" l b b b
-nmcli radio wifi on; sleep 15
-cari "WiFi nyambung, daya Android" l b b
-M=$(sed -n 's/^\([0-9A-F:]\{17\}\) type BR.*rose ceramics.*/\1/p' /tmp/tws.log | head -1); echo "== TWS ${M:-nggak ketemu}"
-if [ "$M" ]; then
-	b --timeout 20 scan bredr >/dev/null
-	b --agent NoInputNoOutput --timeout 25 pair $M | grep -a 'uccessful\|ailed\|lready'; b trust $M
-	b --timeout 20 connect $M | grep -a 'uccessful\|ailed'
-fi
-dmesg | grep -iE 'bluetooth|hci0|remoteproc2' | tail -6
-echo "== selesai"
+echo "sebelum tes: saklar $(grep -ho '"t_bt": *"[01]"' /home/*/.local/share/cheip/data.json)" $(b show | grep Powered) $(rfkill list bluetooth | grep Soft)
+/usr/libexec/cheip/cheip-helper bt on; sleep 2
+b show | grep 'Powered: yes' || { echo "== Bluetooth tidak mau nyala"; b power on; dmesg | tail -20; exit; }
+nmcli radio wifi off; sleep 3
+coba Cheip || { python3 bt-daya.py android; b power off; sleep 1; b power on; sleep 2; coba Android; } && {
+	b trust $TWS; b --timeout 30 connect $TWS | grep -a 'uccessful\|ailed'; }
