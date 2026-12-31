@@ -1,1 +1,1 @@
-popup-texts CHEIP_APPS files
+popup-texts CHEIP_APPS files 
