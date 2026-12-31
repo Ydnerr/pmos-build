@@ -18,7 +18,7 @@ grep -q bluealsactl $B/cheip-sleep || sed -i '/grep -qs RUNNING/a\
 for p in $(timeout 5 bluealsactl -q list-pcms 2>/dev/null); do\
 	! timeout 5 bluealsactl -q info "$p" 2>/dev/null | grep -q "Running: true" || no "Bluetooth sound is playing"\
 done' $B/cheip-sleep
-sh -n $B/cheip-helper && sh -n $B/cheip-sleep || { "$0" balik; exit 1; }
+sh -n $B/cheip-helper && sh -n $B/cheip-sleep || { sh "$0" balik; exit 1; }
 # shell-nya menulis ulang berkas ini dalam 15 detik, dan membaca ulang setelannya
 rm -f /etc/asound.conf; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 2; [ -e /etc/asound.conf ] && break; done
 grep slave /etc/asound.conf || echo "belum ditulis ulang"
