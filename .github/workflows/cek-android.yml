@@ -21,8 +21,8 @@ jobs:
       - name: Waydroid
         run: |
           curl -fsSL https://repo.waydro.id | sudo bash > /dev/null
-          sudo apt-get install -y -qq waydroid unzip weston dbus-user-session "linux-modules-extra-$(uname -r)" > /dev/null
-          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get install -y -qq waydroid unzip weston dbus-user-session > /dev/null
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder || { find /lib/modules/$(uname -r) -name "*binder*"; grep -i "ANDROID_BINDER" /boot/config-$(uname -r); sudo mkdir -p /dev/binderfs; sudo mount -t binder binder /dev/binderfs; }
           sudo sh system/cheip-helper android setup
           for i in $(seq 1 140); do sudo grep -q cheip-exit /run/cheip-android-setup.log && break; sleep 5; done
           sudo tail -3 /run/cheip-android-setup.log | cut -c1-200
