@@ -71,9 +71,8 @@ jobs:
             cargo build --config profile.dev.package.zeno.overflow-checks=false --no-default-features --features screens --bin cheip-screens 2>&1 | tail -n 3
             for f in CHEIP_CHROME $FOTO; do
               case $f in *=*) continue;; semua) o=SEMUA=1;; CHEIP_*) o=$f=1;; *) o=CHEIP_ONLY=$f;; esac
-              env $o $ATUR faketime -f '2026-12-24 09:41:00' target/debug/cheip-screens ../$1/tegak/$f > /dev/null
-              env $o $ATUR CHEIP_W=1280 CHEIP_H=720 faketime -f '2026-12-24 09:41:00' target/debug/cheip-screens ../$1/miring/$f > /dev/null
-            done
+              echo "$1/tegak/$f $o $ATUR"; echo "$1/miring/$f $o $ATUR CHEIP_W=1280 CHEIP_H=720"
+            done | xargs -P4 -I{} sh -c 'set -- {}; d=$1; shift; TMPDIR=$(mktemp -d) env "$@" timeout 900 faketime -f "2026-12-24 09:41:00" target/debug/cheip-screens ../$d > /dev/null || { echo "GAGAL $d"; exit 1; }'
           }
           foto sesudah
           [ -z "$ATUR" ] || exit 0
