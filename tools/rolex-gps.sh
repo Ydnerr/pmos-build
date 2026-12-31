@@ -208,6 +208,7 @@ class Hasil:
     def __init__(self):
         self.sv = self.nmea = self.terbanyak = 0
         self.terbaik = 0.0
+        self.kuat = {}
         self.status = {}
         self.pos = self.fix = None
 
@@ -230,6 +231,8 @@ def dengar(loc, h, mulai, batas, sabar, pertama):
                     h.sv += 1
                     sats = [s for s in m.parse_sv(f) if s[2] > 0]
                     h.terbaik = max([h.terbaik] + [s[2] for s in sats])
+                    for s in sats:
+                        h.kuat[s[:2]] = max(h.kuat.get(s[:2], 0), s[2])
                     h.terbanyak = max(h.terbanyak, len(sats))
                 elif msg == m.NMEA:
                     h.nmea += 1
@@ -272,7 +275,7 @@ def tes(menit, rumah):
             print("Radio modem: %s" % e)
         loc = m.Qmi(m.LOC)
         buka_kunci(loc)
-        cukup = dengar(loc, h, mulai, batas, 75, True)
+        cukup = dengar(loc, h, mulai, batas, 20, True)
         if not cukup and dms is not None and mode != 0:
             print("Belum ada daftar satelit. Dicoba dengan radio modem dinyalakan (dimatikan lagi nanti)")
             dinyalakan = True
@@ -286,7 +289,9 @@ def tes(menit, rumah):
     except (m.Fail, OSError) as e:
         print("Berhenti: %s" % e)
     finally:
-        if dinyalakan:
+        if dinyalakan and h.fix is not None:
+            print("Radio modem dibiarkan nyala supaya Maps bisa dicoba. Restart mematikannya")
+        elif dinyalakan:
             try:
                 ganti_radio(dms, 1)
                 print("Radio modem dikembalikan ke hemat daya")
@@ -295,6 +300,7 @@ def tes(menit, rumah):
     print("\n--- HASIL (kirim dari sini) ---")
     print("daftar satelit %d, NMEA %d" % (h.sv, h.nmea))
     print("satelit terbanyak %d, sinyal terkuat %.0f dB-Hz" % (h.terbanyak, h.terbaik))
+    print("lima terkuat: %s" % (", ".join("%s %d = %.0f" % (*k, v) for k, v in sorted(h.kuat.items(), key=lambda x: -x[1])[:5]) or "tidak ada"))
     print("status: %s" % (", ".join("%s %dx" % (STATUS.get(k, k), v) for k, v in sorted(h.status.items(), key=lambda x: -x[1])) or "tidak ada"))
     if h.fix is not None:
         f = os.path.join(rumah, "gps-posisi.txt")
@@ -332,6 +338,7 @@ case "${1:-cek}" in
 		ambil_pembaca
 		{ python3 "$T/rolex-gps.py" tes "${2:-5}" "$H" 2>&1
 		  dmesg 2>/dev/null | grep -i -E 'memshare|4080000.*(fatal|crash|watchdog)' | tail -n 4 | cut -c1-110
+		  echo "port: $(ls /dev/wwan* 2>/dev/null | tr '\n' ' '), qmicli: $(command -v qmicli || echo tidak ada)"
 		} | tee -i "$H/gps-log.txt"
 		chown 10000 "$H/gps-log.txt" 2>/dev/null
 		;;
