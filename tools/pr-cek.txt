@@ -1,1 +1,1 @@
-indonesian CHEIP_LANG=id CHEIP_ALLAPPS CHEIP_APPS CHEIP_DETOX
+popup-texts CHEIP_APPS files
