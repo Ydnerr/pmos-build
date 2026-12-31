@@ -1,7 +1,8 @@
-# Percobaan 3: paket modem pmOS yang menghentikan install dibetulkan di folder rolex
-# Sekali pakai: job "Port images" Cheip apa adanya, untuk xiaomi-rolex, dengan dua branch PR image resmi
-# (port-images-lk2nd, rolex-wifi-kernel), tanpa langkah rilisnya.
+# Job "Port images" Cheip apa adanya (main 0.6.48, 30 Des), untuk xiaomi-rolex, dengan dua branch PR image resmi
+# (port-images-lk2nd, rolex-wifi-kernel). Bedanya cuma: kuncinya sementara, Telegram mati (artifact-nya bisa diunduh
+# siapa pun), dan hasilnya artifact, bukan rilis.
 name: Uji image resmi rolex
+
 on:
   push:
     branches: [uji-image]
@@ -19,7 +20,13 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       list: ${{ steps.m.outputs.list }}
+      arches: ${{ steps.m.outputs.arches }}
     steps:
+      - name: Main Cheip dan dua branch PR
+        run: |
+          git clone -q https://github.com/cheipstudio-cmyk/cheip-os . && git config user.name uji && git config user.email uji@example.org
+          for b in port-images-lk2nd rolex-wifi-kernel; do git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD; done
+          git log --oneline -5
       - id: m
         env:
           DEVS: xiaomi-rolex
@@ -27,46 +34,65 @@ jobs:
           # only plain codenames
           list=$(printf '%s\n' $DEVS | grep -E '^[a-z0-9-]+$' | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
           echo "list=$list" >> "$GITHUB_OUTPUT"
+          # the shells to build: one per arch among the devices (aarch64
+          # when device.json says nothing; a missing device fails in image)
+          arches=$(python3 - "$list" <<'PY'
+          import json, os, sys
+          arches = set()
+          for d in json.loads(sys.argv[1]):
+              f = f"devices/{d}/device.json"
+              arches.add(json.load(open(f)).get("arch", "aarch64") if os.path.isfile(f) else "aarch64")
+          print(json.dumps(sorted(a for a in arches if a in ("aarch64", "x86")) or ["aarch64"]))
+          PY
+          )
+          echo "arches=$arches" >> "$GITHUB_OUTPUT"
 
-  shell-aarch64:
+  shell:
+    needs: matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJson(needs.matrix.outputs.arches) }}
     env:
-      CHEIP_ARCH: aarch64
-      CHEIP_FEATURES: device
+      CHEIP_ARCH: ${{ matrix.arch }}
+      # Skia on 64-bit phones, as in the updates
+      CHEIP_FEATURES: ${{ matrix.arch == 'aarch64' && 'device-skia' || 'device' }}
     steps:
       - name: Main Cheip dan dua branch PR
         run: |
           git clone -q https://github.com/cheipstudio-cmyk/cheip-os . && git config user.name uji && git config user.email uji@example.org
           for b in port-images-lk2nd rolex-wifi-kernel; do git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD; done
+          git log --oneline -5
       - name: Version
         run: |
           VER="$(tr -d ' \n' < RELEASE)"
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
-      - name: Alpine edge aarch64 sysroot
+      - name: Alpine edge sysroot
         run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-unknown-linux-musl
+          targets: ${{ matrix.arch == 'x86' && 'i686-unknown-linux-musl' || 'aarch64-unknown-linux-musl' }}
       - uses: Swatinem/rust-cache@v2
         with:
           # fresh caches after the Ubuntu 26.04 runs left broken ones (10/12)
           prefix-key: v2-u2404
           workspaces: shell
-          shared-key: aarch64-release
+          shared-key: ${{ matrix.arch == 'aarch64' && 'aarch64-skia' || 'x86-release' }}
       - name: Build
         env:
-          TG_API_ID: ${{ secrets.TG_API_ID }}
-          TG_API_HASH: ${{ secrets.TG_API_HASH }}
-        run: sh scripts/cross-shell.sh sysroot cheip-shell-aarch64 strip
+          TG_API_ID: ""
+          TG_API_HASH: ""
+        run: sh scripts/cross-shell.sh sysroot "cheip-shell-$CHEIP_ARCH" strip
       - uses: actions/upload-artifact@v4
         with:
-          name: port-shell-aarch64
-          path: cheip-shell-aarch64
+          name: port-shell-${{ matrix.arch }}
+          path: cheip-shell-${{ matrix.arch }}
           retention-days: 3
 
   image:
-    needs: [matrix, shell-aarch64]
+    needs: [matrix, shell]
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
@@ -80,9 +106,14 @@ jobs:
         run: |
           git clone -q https://github.com/cheipstudio-cmyk/cheip-os . && git config user.name uji && git config user.email uji@example.org
           for b in port-images-lk2nd rolex-wifi-kernel; do git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD; done
+          git log --oneline -5
+      - name: Arch
+        run: |
+          test -f "devices/$DEV/device.json" || { echo "::error::no devices/$DEV"; exit 1; }
+          echo "ARCH=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("arch", "aarch64"))' "devices/$DEV/device.json")" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
-          name: port-shell-aarch64
+          name: port-shell-${{ env.ARCH }}
           path: prebuilt/
       - name: Version and the shell in the source
         env:
@@ -95,8 +126,8 @@ jobs:
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
           sed -i "s/^pkgver=.*/pkgver=$VER/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
           (cd shell && cargo metadata --format-version 1 > /dev/null)
-          chmod 755 prebuilt/cheip-shell-aarch64 && git add -f prebuilt/cheip-shell-aarch64
-          if gh release download shell-dev -p "cheip-calls-aarch64.tar.gz" -p "cheip-calls-aarch64.tar.gz.sha256" -D prebuilt --clobber 2>/dev/null && (cd prebuilt && sha256sum -c cheip-calls-aarch64.tar.gz.sha256); then git add -f prebuilt/cheip-calls-aarch64.tar.gz; else echo "::warning::no call engine for aarch64"; fi
+          chmod 755 "prebuilt/cheip-shell-$ARCH" && git add -f "prebuilt/cheip-shell-$ARCH"
+          if gh release download shell-dev -R cheipstudio-cmyk/cheip-os -p "cheip-calls-$ARCH.tar.gz" -p "cheip-calls-$ARCH.tar.gz.sha256" -D prebuilt --clobber 2>/dev/null && (cd prebuilt && sha256sum -c "cheip-calls-$ARCH.tar.gz.sha256"); then git add -f "prebuilt/cheip-calls-$ARCH.tar.gz"; else echo "::warning::no call engine for $ARCH"; fi
           git -c user.name=ci -c user.email=ci@cheipstudio.org commit -qam "release $VER"
       - name: pmbootstrap
         run: |
@@ -154,7 +185,7 @@ jobs:
             pmbootstrap checksum "$pk" || { echo "::error::checksum $pk"; tail -n 60 "$WORK/log.txt"; exit 1; }
           done
           # a mirror that fails once is tried again
-          pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip $EXTRA || { sleep 60; pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip $EXTRA; } || { tail -n 120 "$WORK/log.txt"; exit 1; }
+          pmbootstrap build --arch "$ARCH" cheip-shell postmarketos-ui-cheip $EXTRA || { sleep 60; pmbootstrap build --arch "$ARCH" cheip-shell postmarketos-ui-cheip $EXTRA; } || { tail -n 120 "$WORK/log.txt"; exit 1; }
       - name: Device kernel and image
         run: |
           set -x
@@ -166,6 +197,12 @@ jobs:
               # built here: the mirror has a kernel of the same version without it
               printf '#!/bin/sh\nif [ "$1" = "-y" ] && [ "$2" = "install" ]; then pmbootstrap -y build --force --arch aarch64 linux-postmarketos-qcom-sm8150 || exit 1; fi\nexec pmbootstrap "$@"\n' > /tmp/pmb && chmod +x /tmp/pmb
               PMB=/tmp/pmb CHEIP_OUT="$PWD/out" sh devices/lg-mh2lm/build.sh || { tail -n 150 "$WORK/log.txt"; exit 1; }
+              ;;
+            samsung-santos10wifi)
+              # flashed with Odin: its build.sh installs, exports and packs
+              # boot.img and system.img into a .tar.md5 for the AP slot
+              CHEIP_INSTALL_PASSWORD="$PMOS_PASSWORD" sh "devices/$DEV/build.sh" "$APORTS" "$PWD" odin || { tail -n 150 "$WORK/log.txt"; exit 1; }
+              mv cheip-santos10wifi.tar.md5 "out/$DEV.tar.md5"
               ;;
             *)
               if [ -f "devices/$DEV/build.sh" ]; then
@@ -186,9 +223,10 @@ jobs:
           ls -la out
       - name: Yang keluar
         run: |
-          file out/boot.img; cmp out/boot.img "$(sudo find "$WORK" -path '*chroot_rootfs*' -name lk2nd.img | head -1)" && echo "OK boot.img = lk2nd.img"
+          cmp out/boot.img "$(sudo find "$WORK" -path '*chroot_rootfs*' -name lk2nd.img | head -1)" && echo "OK boot.img = lk2nd.img"
           sudo find "$WORK/packages" -name 'linux-postmarketos-qcom-msm89x7*' -printf '%f\n'
-          xz -T0 -3 -c "$(readlink -f "out/$DEV.img")" > "$DEV.img.xz"; ls -l "$DEV.img.xz" out
+          xz -T0 -6 -c "$(readlink -f "out/$DEV.img")" > "$DEV.img.xz"; ls -l "$DEV.img.xz" out
+          sha256sum "$DEV.img.xz" out/boot.img
       - uses: actions/upload-artifact@v4
         with:
           name: image-resmi-rolex
@@ -196,4 +234,4 @@ jobs:
             xiaomi-rolex.img.xz
             out/boot.img
           compression-level: 0
-          retention-days: 7
+          retention-days: 14
