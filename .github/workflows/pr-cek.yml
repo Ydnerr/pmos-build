@@ -63,18 +63,20 @@ jobs:
           FOTO: ${{ matrix.foto }}
           FAKETIME_DONT_FAKE_MONOTONIC: 1
         run: |
-          # setelan "NAMA=isi" cuma berlaku di foto sesudah, misalnya CHEIP_LANG=id; "semua" = kumpulan gambar yang lengkap
+          # Kata sesudah nama branch: nama CHEIP_ONLY, saklar CHEIP_xxx, "semua" = kumpulan yang lengkap, atau setelan
+          # NAMA=isi (misalnya CHEIP_LANG=id). Pakai setelan = nggak ada yang dibandingkan, cukup foto sesudah
           for v in $FOTO; do case $v in *=*) ATUR="$ATUR $v";; esac; done
           foto() {
-            cargo build --no-default-features --features screens --bin cheip-screens 2>&1 | tail -n 3
-            [ $1 = sesudah ] || ATUR=
-            for f in chrome $FOTO; do
-              case $f in *=*) continue;; chrome) o=CHEIP_CHROME=1;; semua) o=SEMUA=1;; *) o=CHEIP_ONLY=$f;; esac
+            # zeno (huruf) kelebihan angka di gambar tertentu, CI mereka menutupinya karena pakai --release
+            cargo build --config profile.dev.package.zeno.overflow-checks=false --no-default-features --features screens --bin cheip-screens 2>&1 | tail -n 3
+            for f in CHEIP_CHROME $FOTO; do
+              case $f in *=*) continue;; semua) o=SEMUA=1;; CHEIP_*) o=$f=1;; *) o=CHEIP_ONLY=$f;; esac
               env $o $ATUR faketime -f '2026-12-24 09:41:00' target/debug/cheip-screens ../$1/tegak/$f > /dev/null
               env $o $ATUR CHEIP_W=1280 CHEIP_H=720 faketime -f '2026-12-24 09:41:00' target/debug/cheip-screens ../$1/miring/$f > /dev/null
             done
           }
           foto sesudah
+          [ -z "$ATUR" ] || exit 0
           git fetch -q --deepen=300 origin
           git fetch -q --depth=300 https://github.com/cheipstudio-cmyk/cheip-os main
           git checkout -qf "$(git merge-base HEAD FETCH_HEAD)"
@@ -84,6 +86,7 @@ jobs:
             cmp -s "sesudah/$f" "sebelum/$f" && rm "sesudah/$f" "sebelum/$f" || echo "BEDA $f"
           done
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: foto-${{ matrix.cabang }}
           path: |
