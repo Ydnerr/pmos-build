@@ -9,3 +9,4 @@ rolex-bluetooth-awake
 indonesian
 popup-texts
 bluetooth-connected
+android-language
