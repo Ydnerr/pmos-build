@@ -1,0 +1,35 @@
+Date: 2026-12-31 UTC
+[12:52:24.791] weston 13.0.0
+               https://wayland.freedesktop.org
+               Bug reports to: https://gitlab.freedesktop.org/wayland/weston/issues/
+               Build: 13.0.0
+[12:52:24.791] Command line: weston --backend=headless --width=720 --height=1280 --socket=wl
+[12:52:24.791] OS: Linux, 7.0.0-1020-azure, #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026, aarch64
+[12:52:24.791] Flight recorder: enabled
+[12:52:24.791] Starting with no config file.
+[12:52:24.792] Output repaint window is 7 ms maximum.
+[12:52:24.792] Loading module '/usr/lib/aarch64-linux-gnu/libweston-13/headless-backend.so'
+[12:52:24.795] Registered plugin API 'weston_windowed_output_api_v2' of size 16
+[12:52:24.795] Color manager: no-op
+[12:52:24.803] Output 'headless' attempts EOTF mode: SDR
+[12:52:24.803] Output 'headless' using color profile: stock sRGB color profile
+[12:52:24.803] Output 'headless' enabled with head(s) headless
+[12:52:24.803] Compositor capabilities:
+               arbitrary surface rotation: no
+               screen capture uses y-flip: no
+               cursor planes: no
+               arbitrary resolutions: no
+               view mask clipping: no
+               explicit sync: no
+               color operations: no
+               presentation clock: CLOCK_MONOTONIC_RAW, id 4
+               presentation clock resolution: 0.000000001 s
+[12:52:24.803] Loading module '/usr/lib/aarch64-linux-gnu/weston/desktop-shell.so'
+[12:52:24.803] launching '/usr/libexec/weston-keyboard'
+[12:52:24.804] launching '/usr/libexec/weston-desktop-shell'
+could not load cursor 'dnd-move'
+could not load cursor 'dnd-move'
+could not load cursor 'dnd-copy'
+could not load cursor 'dnd-copy'
+could not load cursor 'dnd-none'
+could not load cursor 'dnd-none'
