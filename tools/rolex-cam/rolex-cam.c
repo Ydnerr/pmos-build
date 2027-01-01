@@ -15,7 +15,9 @@
 
 #define PIN(n)	(tlmm + ((n) - 26) * 0x1000)	/* its setup, and 4 bytes further what it puts out */
 
-static struct regulator_bulk_data rails[] = { { "l22" }, { "l6" }, { "l23" }, { "l17" } };
+/* l17, for the motor of the focus, is on already: our device package keeps it on for the fuel gauge, and nobody may
+ * switch a supply that is always on */
+static struct regulator_bulk_data rails[] = { { "l22" }, { "l6" }, { "l23" } };
 
 /* Two bytes of a register. Without one: only whether somebody answers */
 static int ask(struct i2c_adapter *bus, u8 at, int reg)
@@ -42,7 +44,6 @@ static int __init rolex_cam(void)
 		pr_info("bus %d, clock %d: cannot ask\n", !!bus, PTR_ERR_OR_ZERO(mclk));
 		return -ENODEV;
 	}
-	regulator_set_voltage(rails[3].consumer, 2850000, 2850000);
 	i = regulator_bulk_enable(ARRAY_SIZE(rails), rails);
 	if (i) {
 		pr_info("no power: %d\n", i);
