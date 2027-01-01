@@ -1,0 +1,17 @@
+name: Cek wolfSSL
+
+# Fungsi apa yang crash di app Android Cheip Bridge: alamatnya dari catatan HP, namanya dari build sendiri dengan info debug
+on:
+  push:
+    branches: [cek-wolfssl]
+
+permissions:
+  contents: read
+
+jobs:
+  cek:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/cek-wolfssl.sh
