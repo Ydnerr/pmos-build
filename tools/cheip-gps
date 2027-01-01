@@ -86,11 +86,11 @@ def give_orbits(loc):
     except (OSError, KeyError):
         pass
     f, urls, at = loc.ask(0x36), [], 1
-    for _ in range(f[0x11][0]):
+    for _ in range(f.get(0x11, b"\0")[0]):
         size = f[0x11][at]
         urls.append(f[0x11][at + 1:at + 1 + size].decode())
         at += 1 + size
-    most = struct.unpack_from("<II", f[0x10])[1]
+    most = min(struct.unpack_from("<II", f.get(0x10, bytes(8)))[1] or 1024, 1024)
     for url in urls + [ORBITS]:
         try:
             with urllib.request.urlopen(url, timeout=15) as r:
