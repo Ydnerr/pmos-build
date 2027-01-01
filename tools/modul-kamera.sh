@@ -33,4 +33,5 @@ d=max(d,key=len); print('kernel',len(d)>>20,'MB'); nm=lambda *a: subprocess.run(
 ada=set(re.findall(r'__ksymtab_(\w+)',nm(*glob.glob('/tmp/ada/*.ko'),*glob.glob('/w/hasil/*.ko')))); print(len(ada),'fungsi dari modul')
 k=[(f.split('/')[-1],x) for f in glob.glob('/w/hasil/*.ko') for x in nm('-u',f).split()[1::2] if x not in ada and b'\0'+x.encode()+b'\0' not in d]; print('yang nggak ada:',k); sys.exit(bool(k))
 PY
+apk add -q dtc; python3 /w/tools/cek-rear-dts.py > /tmp/rear.dts; dtc -I dts -O dtb -o /tmp/rear.dtbo /tmp/rear.dts; dtc -q -I dtb -O dts /tmp/rear.dtbo | grep -A12 'fixups__'
 cp /w/tools/rolex-rear.py .; ls -l
