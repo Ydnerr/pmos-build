@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# The rear camera of the Redmi 4A (OmniVision OV13850) for libcamera's software ISP.
+# Black is 64 at 10 bits. Left alone libcamera guesses it from the picture, one step too
+# low in the dark: black came out grey, and the white balance stayed green.
+# The colour matrices are Rockchip's for this sensor (camera_engine_rkisp, Apache-2.0,
+# ov13850_CMK-CT0116_Largan-50013A1.xml), for the lights A, TL84, D50, D65 and D75. "ct"
+# is what libcamera takes each of these lights for.
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4096
+  - Awb:
+  - Ccm:
+      ccms:
+        - ct: 3400
+          ccm: [  1.7161, -0.4509, -0.2652,
+                 -0.5227,  1.8630, -0.3403,
+                 -0.1475, -1.2617,  2.4092 ]
+        - ct: 4320
+          ccm: [  1.8759, -0.6844, -0.1915,
+                 -0.3600,  1.5908, -0.2309,
+                 -0.0541, -0.7710,  1.8251 ]
+        - ct: 5190
+          ccm: [  1.8228, -0.6224, -0.2003,
+                 -0.3000,  1.6193, -0.3193,
+                 -0.0554, -0.7134,  1.7688 ]
+        - ct: 6520
+          ccm: [  1.7854, -0.7089, -0.0765,
+                 -0.2612,  1.5180, -0.2568,
+                 -0.0428, -0.6736,  1.7164 ]
+        - ct: 7410
+          ccm: [  1.8563, -0.6141, -0.2423,
+                 -0.2506,  1.6829, -0.4322,
+                 -0.0356, -0.5830,  1.6186 ]
+  - Adjust:
+  - Agc:
+...
