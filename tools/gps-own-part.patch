@@ -1,0 +1,18 @@
+diff --git a/system/cheip-helper b/system/cheip-helper
+index 19878cf..0b45783 100755
+--- a/system/cheip-helper
++++ b/system/cheip-helper
+@@ -773,6 +773,13 @@ case "${1:-}" in
+ 				mkdir -p "$D"; chmod 755 "$D"
+ 				touch "$D/wanted"
+ 				if [ -f "$D/pid" ] && kill -0 "$(cat "$D/pid")" 2>/dev/null; then exit 0; fi
++				# a receiver that wants more than this before it hears a
++				# satellite: its device ships its own part, for the same files
++				if [ -x /usr/libexec/cheip/cheip-gps ]; then
++					/usr/libexec/cheip/cheip-gps </dev/null >/dev/null 2>&1 &
++					echo $! > "$D/pid"
++					exit 0
++				fi
+ 				Q=$(ls /dev/wwan0qmi* 2>/dev/null | head -1)
+ 				[ -n "$Q" ] && command -v qmicli >/dev/null || { echo "no modem or qmicli" >&2; exit 1; }
+ 				(
