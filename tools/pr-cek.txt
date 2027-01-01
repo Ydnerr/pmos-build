@@ -1,2 +1,2 @@
 paused-sound-card music
-video-jumps settings
+camera-focus-measure camera
