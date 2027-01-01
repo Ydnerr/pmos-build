@@ -1,6 +1,5 @@
-# Job "Port images" Cheip apa adanya (main 0.6.48, 30 Des), untuk xiaomi-rolex, dengan dua branch PR image resmi
-# (port-images-lk2nd, rolex-wifi-kernel). Bedanya cuma: kuncinya sementara, Telegram mati (artifact-nya bisa diunduh
-# siapa pun), dan hasilnya artifact, bukan rilis.
+# Job "Port images" Cheip apa adanya, di atas calon rilisnya (round-0650), untuk xiaomi-rolex, dengan branch PR di CABANG.
+# Bedanya cuma: kuncinya sementara, Telegram mati (artifact-nya bisa diunduh siapa pun), dan hasilnya artifact, bukan rilis.
 name: Uji image resmi rolex
 
 on:
@@ -12,6 +11,7 @@ permissions:
 
 env:
   CHEIP_APK_KEY: ""
+  CABANG: rolex-rear-camera camera-photo-memory camera-photo-colours camera-lens-motor bluetooth-not-a-speaker paused-sound-card
   # the same first password as the Lumia image: the phone asks to change it
   PMOS_PASSWORD: "147147"
 
@@ -22,10 +22,10 @@ jobs:
       list: ${{ steps.m.outputs.list }}
       arches: ${{ steps.m.outputs.arches }}
     steps:
-      - name: Main Cheip dan dua branch PR
+      - name: Calon rilis Cheip dan branch PR
         run: |
-          git clone -q https://github.com/cheipstudio-cmyk/cheip-os . && git config user.name uji && git config user.email uji@example.org
-          for b in port-images-lk2nd rolex-wifi-kernel; do git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD; done
+          git clone -q -b round-0650 https://github.com/cheipstudio-cmyk/cheip-os . && git config user.name uji && git config user.email uji@example.org
+          for b in $CABANG; do git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD; done
           git log --oneline -5
       - id: m
         env:
@@ -60,10 +60,10 @@ jobs:
       # Skia on 64-bit phones, as in the updates
       CHEIP_FEATURES: ${{ matrix.arch == 'aarch64' && 'device-skia' || 'device' }}
     steps:
-      - name: Main Cheip dan dua branch PR
+      - name: Calon rilis Cheip dan branch PR
         run: |
-          git clone -q https://github.com/cheipstudio-cmyk/cheip-os . && git config user.name uji && git config user.email uji@example.org
-          for b in port-images-lk2nd rolex-wifi-kernel; do git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD; done
+          git clone -q -b round-0650 https://github.com/cheipstudio-cmyk/cheip-os . && git config user.name uji && git config user.email uji@example.org
+          for b in $CABANG; do git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD; done
           git log --oneline -5
       - name: Version
         run: |
@@ -102,10 +102,10 @@ jobs:
     env:
       DEV: ${{ matrix.device }}
     steps:
-      - name: Main Cheip dan dua branch PR
+      - name: Calon rilis Cheip dan branch PR
         run: |
-          git clone -q https://github.com/cheipstudio-cmyk/cheip-os . && git config user.name uji && git config user.email uji@example.org
-          for b in port-images-lk2nd rolex-wifi-kernel; do git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD; done
+          git clone -q -b round-0650 https://github.com/cheipstudio-cmyk/cheip-os . && git config user.name uji && git config user.email uji@example.org
+          for b in $CABANG; do git fetch -q https://github.com/Ydnerr/cheip-os "$b" && git merge -q --no-edit FETCH_HEAD; done
           git log --oneline -5
       - name: Arch
         run: |
@@ -225,6 +225,10 @@ jobs:
         run: |
           cmp out/boot.img "$(sudo find "$WORK" -path '*chroot_rootfs*' -name lk2nd.img | head -1)" && echo "OK boot.img = lk2nd.img"
           sudo find "$WORK/packages" -name 'linux-postmarketos-qcom-msm89x7*' -printf '%f\n'
+          # kamera belakang: drivernya, motor fokusnya, dan kabelnya di device tree
+          k=$(sudo find "$WORK/packages" -name 'linux-postmarketos-qcom-msm89x7-[0-9]*.apk' | head -1); mkdir -p /tmp/k && sudo tar -xzf "$k" --ignore-zeros -C /tmp/k 2>/dev/null || true
+          sudo find /tmp/k \( -name 'ov13850.ko*' -o -name 'dw9714.ko*' -o -name 'v4l2-cci.ko*' -o -name 'ov5675.ko*' \) -printf '%P\n'
+          sudo grep -ac 'ovti,ov13850' "$(sudo find /tmp/k -name msm8917-xiaomi-rolex.dtb)"
           xz -T0 -6 -c "$(readlink -f "out/$DEV.img")" > "$DEV.img.xz"; ls -l "$DEV.img.xz" out
           sha256sum "$DEV.img.xz" out/boot.img
       - uses: actions/upload-artifact@v4
