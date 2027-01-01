@@ -1,0 +1,25 @@
+name: Mesin app Android ke branch
+
+# Paket art_standalone dari run yang ditulis di tools/mesin-run.txt, ditaruh di branch sendiri, biar HP-nya bisa ngambil
+# langsung (artifact cuma bisa diunduh browser yang login). Isinya open source, nggak ada kunci
+on:
+  push:
+    branches: [bridge-coba]
+    paths: [tools/mesin-run.txt]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  salin:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          R=$(cat tools/mesin-run.txt)
+          gh run download "$R" -n mesin-android -D /tmp/isi && cd /tmp/isi && mv art_standalone-[0-9]*.apk art.apk && rm -f ./*-dbg-*.apk ./*-dev-*.apk; ls -l
+          sha256sum art.apk > SHA256 && git init -q -b mesin-android-hasil && git add art.apk SHA256
+          git -c user.name=ci -c user.email=ci@example.org commit -qm "run $R"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" mesin-android-hasil
+        env: {GH_TOKEN: "${{ github.token }}"}
