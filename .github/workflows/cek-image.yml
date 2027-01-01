@@ -1,0 +1,46 @@
+name: Cek image rolex
+
+# Bongkar image-nya sebelum ada yang ngapus datanya: image resmi kalau udah ada di rilis `ports` Cheip, kalau belum image percobaan kita
+on:
+  push:
+    branches: [cek-image]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  cek:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PORTS: https://github.com/cheipstudio-cmyk/cheip-os/releases/download/ports
+    steps:
+      - run: |
+          sudo apt-get install -y -qq device-tree-compiler android-sdk-libsparse-utils > /dev/null
+          if curl -fsSLO $PORTS/xiaomi-rolex.img.xz; then
+            curl -fsSLO $PORTS/xiaomi-rolex.sha256; curl -fsSLO $PORTS/xiaomi-rolex-boot.img; echo "RESMI, versi $(curl -fsSL $PORTS/xiaomi-rolex.version)"; sha256sum -c xiaomi-rolex.sha256
+          else
+            echo "PERCOBAAN (yang resmi belum ada)"; gh run download 53164033956 -R "$GITHUB_REPOSITORY" -n image-resmi-rolex; sha256sum xiaomi-rolex.img.xz
+          fi
+          xz -d xiaomi-rolex.img.xz; I=xiaomi-rolex.img; file -b $I | cut -c1-120
+          case "$(file -b $I)" in *sparse*) simg2img $I r.img; I=r.img ;; esac
+          L=$(sudo losetup -fP --show $I); sleep 2; lsblk -o NAME,SIZE,FSTYPE,LABEL "$L"
+          R=/mnt/r; B=/mnt/b; sudo mkdir -p $R $B
+          for p in "$L"p*; do sudo mount -o ro "$p" $R 2>/dev/null && [ -d $R/etc ] && break; sudo umount $R 2>/dev/null || true; done
+          for p in "$L"p*; do sudo mount -o ro "$p" $B 2>/dev/null && [ ! -d $B/etc ] && break; sudo umount $B 2>/dev/null || true; done
+          sudo df -h $R $B; D=$(sudo find $R/lib/apk $R/usr/lib/apk -name installed 2>/dev/null | head -1)
+          echo "== paket"; for p in cheip-shell postmarketos-ui-cheip cheip-device-xiaomi-rolex device-xiaomi-rolex linux-postmarketos-qcom-msm89x7 openrc systemd openssh-server dropbear networkmanager libcamera gst-plugins-good; do sudo awk -v p="$p" '$0=="P:"p{f=1} f&&/^V:/{print p, substr($0,3); exit} /^$/{f=0}' "$D"; done
+          echo "== nyala otomatis"; sudo ls $R/etc/runlevels/boot $R/etc/runlevels/default | xargs
+          echo "== ssh"; sudo grep -rhsi '^ *\(Port\|PasswordAuth\|PermitRoot\)' $R/etc/ssh/ || true; sudo grep -hs . $R/etc/conf.d/dropbear || true
+          echo "== user"; awk -F: '$3>=1000&&$3<60000{print $1,$3,$6,$7}' $R/etc/passwd
+          echo "== update"; sudo cat $R/etc/apk/repositories; sudo ls $R/etc/apk/keys | xargs; sudo cat $R/etc/apk/world | xargs; sudo sha256sum $R/etc/apk/keys/cheip* || true
+          echo "== kamera"; sudo find $R -path '*/modules/*' \( -name 'ov13850.ko*' -o -name 'dw9714.ko*' -o -name 'ov5675.ko*' -o -name 'v4l2-cci.ko*' -o -name 'wcn36xx.ko*' \) -printf '%f '; echo
+          sudo find $R $B -name '*xiaomi-rolex*.dtb' -printf '%p %s\n'; sudo sh -c "cat \$(find $B $R -name '*xiaomi-rolex*.dtb' | head -1)" > a.dtb
+          C=/soc@0/cci@1b0c000/i2c-bus@0; for s in 10 36; do echo "sensor@$s $(fdtget a.dtb $C/camera-sensor@$s compatible) rotasi $(fdtget a.dtb $C/camera-sensor@$s rotation) status $(fdtget -d okay a.dtb $C/camera-sensor@$s status)"; done
+          echo "== partisi boot"; sudo find $B -maxdepth 3 -printf '%P %s\n' | head -30; sudo cat $B/extlinux/extlinux.conf 2>/dev/null | sed 's/pmos_[a-z_]*uuid=[^ ]*/uuid/g' || true
+          echo "== shell.env"; sudo find $R/usr/share/cheip $R/var/lib/cheip $R/etc/cheip -maxdepth 2 -type f 2>/dev/null | head -40; sudo cat $R/etc/fstab
+          [ ! -e xiaomi-rolex-boot.img ] || { ls -l xiaomi-rolex-boot.img; strings xiaomi-rolex-boot.img | grep -m3 -i lk2nd; }
+          echo "SELESAI"
