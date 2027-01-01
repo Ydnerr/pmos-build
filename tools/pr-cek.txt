@@ -1,4 +1,2 @@
 paused-sound-card music
-camera-photo-colours camera
-camera-lens-motor camera
-bluetooth-not-a-speaker settings
+video-jumps settings
