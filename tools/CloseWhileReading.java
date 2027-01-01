@@ -10,7 +10,9 @@ import javax.net.ssl.*;
 
 /** Closes a TLS connection while another thread reads from it, as OkHttp does */
 public class CloseWhileReading {
-    static int port(final boolean talks) throws Exception {
+    /** what the server does after the first block: "talks" without end, "listens", or is "deaf" */
+    static int port(final String server) throws Exception {
+        final boolean talks = server.equals("talks");
         KeyStore ks = KeyStore.getInstance("JKS");
         ks.load(new FileInputStream("k.jks"), "secret".toCharArray());
         KeyManagerFactory kmf = KeyManagerFactory.getInstance("SunX509");
@@ -27,7 +29,7 @@ public class CloseWhileReading {
                             byte[] b = new byte[16384];
                             s.getOutputStream().write(b);
                             while (talks) s.getOutputStream().write(b);
-                            while (s.getInputStream().read() >= 0) { }
+                            while (server.equals("listens") && s.getInputStream().read() >= 0) { }
                         } catch (IOException e) { }
                         try { if (talks) s.close(); else Thread.sleep(100000); } catch (Exception e) { }
                     } });
@@ -41,7 +43,7 @@ public class CloseWhileReading {
 
     static Object field(Object o, String name) throws Exception { Field f = o.getClass().getDeclaredField(name); f.setAccessible(true); return f.get(o); }
 
-    /** kind: "over" a socket, by "itself", "keep" the socket under it open, "interrupted" closer */
+    /** kind: "over" a socket, by "itself", "keep" the socket under it open, "interrupted" closer, "writer" instead of a reader */
     static void run(SSLContext c, int port, int times, String kind) throws Exception {
         Random rnd = new Random(1);
         long worst = 0;
@@ -55,10 +57,23 @@ public class CloseWhileReading {
             final byte[] buf = new byte[16384];
             for (int n = 0; n < buf.length; n += in.read(buf)) { }
             Object session = field(s, "ssl");
-            Thread r = daemon(new Runnable() { public void run() { try { while (in.read(buf) > 0) { } noError[0]++; } catch (IOException e) { } } });
-            Thread.sleep(rnd.nextInt(6));
+            final OutputStream out = s.getOutputStream();
+            final boolean writes = kind.equals("writer");
+            final long[] last = { System.nanoTime() };
+            final boolean[] closed = { false };
+            Thread r = daemon(new Runnable() { public void run() {
+                try {
+                    if (writes) while (true) { out.write(buf); if (closed[0]) { noError[0]++; return; } last[0] = System.nanoTime(); }
+                    while (in.read(buf) > 0) { }
+                    noError[0]++;
+                } catch (IOException e) { }
+            } });
+            // a writer is stuck when nothing went out for a while
+            if (writes) while (System.nanoTime() - last[0] < 100000000L) Thread.sleep(10);
+            else Thread.sleep(rnd.nextInt(6));
             if (kind.equals("interrupted")) Thread.currentThread().interrupt();
             long t = System.nanoTime();
+            closed[0] = true;
             s.close();
             worst = Math.max(worst, System.nanoTime() - t);
             if (kind.equals("interrupted") && !Thread.interrupted()) throw new Exception("the interruption is lost");
@@ -73,7 +88,7 @@ public class CloseWhileReading {
     static boolean bad;
 
     public static void main(String[] a) throws Exception {
-        int talks = port(true), silent = port(false);
+        int talks = port("talks"), silent = port("listens"), deaf = port("deaf");
         Security.addProvider(new WolfSSLProvider());
         SSLContext c = SSLContext.getInstance("TLS", "wolfJSSE");
         c.init(null, new TrustManager[] { new X509TrustManager() {
@@ -88,6 +103,7 @@ public class CloseWhileReading {
         run(c, silent, 200, "itself");
         run(c, silent, 200, "interrupted");
         run(c, silent, 3, "keep");
+        run(c, deaf, 40, "writer");
         System.out.println(bad ? "GAGAL" : "LOLOS");
         System.exit(bad ? 1 : 0);
     }

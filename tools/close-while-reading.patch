@@ -164,7 +164,7 @@ index a0d38a7..b989c6f 100644
              throw new IllegalStateException("Object has been freed");
  
 diff --git a/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLSocket.java b/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLSocket.java
-index aecd248..fbbe945 100644
+index aecd248..dca974b 100644
 --- a/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLSocket.java
 +++ b/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLSocket.java
 @@ -1532,7 +1532,25 @@ public class WolfSSLSocket extends SSLSocket {
@@ -202,6 +202,20 @@ index aecd248..fbbe945 100644
 +                     * data, and not an empty read */
 +                    synchronized (socket.handshakeLock) {
 +                        if (socket.connectionClosed == true) {
++                            throw new SocketException("Socket closed");
++                        }
++                    }
+                     err = ssl.getError(ret);
+ 
+                     WolfSSLDebug.log(getClass(), WolfSSLDebug.INFO,
+@@ -1969,6 +1995,13 @@ public class WolfSSLSocket extends SSLSocket {
+                         socket.getSoTimeout());
+ 
+                     ret = ssl.write(data, len, socket.getSoTimeout());
++
++                    /* closed by another thread meanwhile: nothing was sent */
++                    synchronized (socket.handshakeLock) {
++                        if (ret <= 0 && socket.connectionClosed == true) {
 +                            throw new SocketException("Socket closed");
 +                        }
 +                    }
