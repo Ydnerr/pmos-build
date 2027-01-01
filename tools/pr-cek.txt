@@ -1,3 +1,4 @@
-bluetooth-not-a-speaker settings
-camera-photo-memory camera
+paused-sound-card music
 camera-photo-colours camera
+camera-lens-motor camera
+bluetooth-not-a-speaker settings
