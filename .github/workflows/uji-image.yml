@@ -244,13 +244,13 @@ jobs:
       - name: Pengaman kamera
         run: |
           sudo apt-get install -y -qq device-tree-compiler > /dev/null
-          sudo cat "$(sudo find /tmp/k -name msm8917-xiaomi-rolex.dtb)" > /tmp/a.dtb; C=/soc@0/cci@1b0c000/i2c-bus@0; P=/soc@0/camss@1b34000/ports
-          skrip() { sudo sh devices/xiaomi-rolex/pkg/rolex-camera-dtb /tmp/a.dtb; }
-          lihat() { echo "port: $(fdtget -l /tmp/a.dtb $P | xargs) | belakang: $(fdtget -d okay /tmp/a.dtb $C/camera-sensor@10 status) | depan: $(fdtget /tmp/a.dtb $C/camera-sensor@36 rotation)"; }
-          skrip; lihat; fdtget -l /tmp/a.dtb $P | grep -qx port@0
+          mkdir uji; A=uji/a.dtb; sudo cat "$(sudo find /tmp/k -name msm8917-xiaomi-rolex.dtb)" > $A; C=/soc@0/cci@1b0c000/i2c-bus@0; P=/soc@0/camss@1b34000/ports
+          skrip() { sh devices/xiaomi-rolex/pkg/rolex-camera-dtb $A; }
+          lihat() { echo "port: $(fdtget -l $A $P | xargs) | belakang: $(fdtget -d okay $A $C/camera-sensor@10 status) | depan: $(fdtget $A $C/camera-sensor@36 rotation)"; }
+          skrip; lihat; fdtget -l $A $P | grep -qx port@0
           sudo mkdir -p /var/lib/cheip && sudo touch /var/lib/cheip/rolex-no-rear-camera
-          skrip; lihat; if fdtget -l /tmp/a.dtb $P | grep -qx port@0; then exit 1; fi; [ "$(fdtget /tmp/a.dtb $C/camera-sensor@10 status)" = disabled ]
-          skrip | grep 'nothing to do'; dtc -q -I dtb -O dts /tmp/a.dtb > /dev/null && echo "OK pengaman"
+          skrip; lihat; if fdtget -l $A $P | grep -qx port@0; then exit 1; fi; [ "$(fdtget $A $C/camera-sensor@10 status)" = disabled ]
+          skrip | grep 'nothing to do'; dtc -q -I dtb -O dts $A > /dev/null && echo "OK pengaman"
       - uses: actions/upload-artifact@v4
         with:
           name: image-resmi-rolex
