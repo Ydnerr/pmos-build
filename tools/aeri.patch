@@ -116,7 +116,7 @@ index 59639cc..8b76bae 100644
      Curated { pkg: "gnome-sound-recorder", name: "Sound Recorder", summary: "Record from the microphone", category: "Music", desktop: "org.gnome.SoundRecorder", about: "Records audio from the phone's microphone to an Ogg Opus file in your Music folder.", hidden: false },
  ];
 diff --git a/shell/src/wl.rs b/shell/src/wl.rs
-index ea06b20..97d4296 100644
+index ea06b20..602776a 100644
 --- a/shell/src/wl.rs
 +++ b/shell/src/wl.rs
 @@ -108,6 +108,8 @@ pub enum ToUi {
@@ -404,6 +404,465 @@ index ea06b20..97d4296 100644
                  let _ = dh3.flush_clients();
              }
          })
+@@ -1777,3 +1859,7 @@ mod tests {
+         assert_eq!(&dst[4..16], &[9u8; 12]);
+     }
+ }
++
++#[cfg(test)]
++#[path = "wl_linux_test.rs"]
++mod linux_test;
+diff --git a/shell/src/wl_linux_test.rs b/shell/src/wl_linux_test.rs
+new file mode 100644
+index 0000000..fa06c93
+--- /dev/null
++++ b/shell/src/wl_linux_test.rs
+@@ -0,0 +1,445 @@
++//! A Linux app with a second window in the compositor: Aeri and its sign-in
++//! page, which is a program of its own. The programs here are stand-ins that
++//! speak just enough Wayland, but every connection is made by a process of its
++//! own, in the process group the shell or the app would start it in
++use super::*;
++use std::io::{Read, Write};
++use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
++use std::os::unix::ffi::OsStrExt;
++use std::os::unix::net::UnixStream;
++use std::os::unix::process::CommandExt;
++use std::process::{Child, Command};
++use std::sync::mpsc::{channel, Receiver};
++
++type Colour = [u8; 4];
++const RED: Colour = [255, 0, 0, 255];
++const GREEN: Colour = [0, 255, 0, 255];
++const BLUE: Colour = [0, 0, 255, 255];
++/// Side of every picture, in pixels
++const SIDE: u32 = 8;
++
++struct Window {
++    surface: u32,
++    xdg: u32,
++    top: u32,
++}
++
++struct Program {
++    process: Child,
++    socket: UnixStream,
++    last_id: u32,
++    out: Vec<u32>,
++    input: Vec<u8>,
++    /// everything received: object, event, arguments
++    events: Vec<(u32, u32, Vec<u32>)>,
++    compositor: u32,
++    wm: u32,
++    keyboard: u32,
++    touch: u32,
++    pictures: Vec<(Colour, u32)>,
++}
++
++impl Drop for Program {
++    fn drop(&mut self) {
++        let _ = self.process.kill();
++        let _ = self.process.wait();
++    }
++}
++
++impl Program {
++    /// A process in the group `group` (0: it leads one) that has connected to
++    /// the compositor. The socket is made here and connected there: who
++    /// connected is what the kernel tells the compositor
++    fn start(name: &str, group: i32) -> Self {
++        let path = std::path::Path::new(&std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join(name);
++        let mut to: libc::sockaddr_un = unsafe { std::mem::zeroed() };
++        to.sun_family = libc::AF_UNIX as _;
++        for (a, b) in to.sun_path.iter_mut().zip(path.as_os_str().as_bytes()) {
++            *a = *b as _;
++        }
++        let socket = unsafe { OwnedFd::from_raw_fd(libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0)) };
++        let fd = socket.as_raw_fd();
++        let mut c = Command::new("sleep");
++        c.arg("60").process_group(group);
++        unsafe {
++            c.pre_exec(move || {
++                let len = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
++                match libc::connect(fd, &to as *const libc::sockaddr_un as *const libc::sockaddr, len) {
++                    0 => Ok(()),
++                    _ => Err(std::io::Error::last_os_error()),
++                }
++            });
++        }
++        let process = c.spawn().unwrap();
++        let socket = UnixStream::from(socket);
++        socket.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
++        let mut p = Program {
++            process,
++            socket,
++            last_id: 1,
++            out: Vec::new(),
++            input: Vec::new(),
++            events: Vec::new(),
++            compositor: 0,
++            wm: 0,
++            keyboard: 0,
++            touch: 0,
++            pictures: Vec::new(),
++        };
++        let registry = p.id();
++        p.ask(1, 1, &[registry]);
++        p.round_trip();
++        p.compositor = p.bind(registry, "wl_compositor", 4);
++        p.wm = p.bind(registry, "xdg_wm_base", 1);
++        let seat = p.bind(registry, "wl_seat", 5);
++        p.keyboard = p.id();
++        p.ask(seat, 1, &[p.keyboard]);
++        p.touch = p.id();
++        p.ask(seat, 2, &[p.touch]);
++        let shm = p.bind(registry, "wl_shm", 1);
++        p.send(None);
++        // the pictures, one after the other in one file (ARGB8888: B G R A)
++        let colours = [RED, GREEN, BLUE];
++        let one = SIDE * SIDE * 4;
++        let file = unsafe { OwnedFd::from_raw_fd(libc::memfd_create(c"pictures".as_ptr(), 0)) };
++        let bytes: Vec<u8> = colours.iter().flat_map(|c| [c[2], c[1], c[0], c[3]].repeat((SIDE * SIDE) as usize)).collect();
++        std::fs::File::from(file.try_clone().unwrap()).write_all(&bytes).unwrap();
++        let pool = p.id();
++        p.ask(shm, 0, &[pool, bytes.len() as u32]);
++        p.send(Some(&file));
++        for (n, c) in colours.iter().enumerate() {
++            let b = p.id();
++            p.ask(pool, 0, &[b, n as u32 * one, SIDE, SIDE, SIDE * 4, 0]);
++            p.pictures.push((*c, b));
++        }
++        p.round_trip();
++        p
++    }
++
++    fn id(&mut self) -> u32 {
++        self.last_id += 1;
++        self.last_id
++    }
++
++    fn ask(&mut self, object: u32, request: u32, args: &[u32]) {
++        self.out.extend([object, ((args.len() as u32 + 2) * 4) << 16 | request]);
++        self.out.extend(args);
++    }
++
++    fn bind(&mut self, registry: u32, interface: &str, version: u32) -> u32 {
++        // a string: its length with the final zero, padded to whole words
++        let mut b = interface.as_bytes().to_vec();
++        b.resize((b.len() / 4 + 1) * 4, 0);
++        let mut words = vec![interface.len() as u32 + 1];
++        words.extend(b.chunks(4).map(|c| u32::from_ne_bytes(c.try_into().unwrap())));
++        let offer = self.events.iter().find(|(o, e, a)| *o == registry && *e == 0 && a[1..].starts_with(&words));
++        let mut args = vec![offer.unwrap_or_else(|| panic!("no {interface}")).2[0]];
++        let id = self.id();
++        args.extend(words);
++        args.extend([version, id]);
++        self.ask(registry, 0, &args);
++        id
++    }
++
++    /// All that was asked, in one go; a file goes along with it
++    fn send(&mut self, file: Option<&OwnedFd>) {
++        let bytes: Vec<u8> = self.out.drain(..).flat_map(|w| w.to_ne_bytes()).collect();
++        let mut iov = libc::iovec { iov_base: bytes.as_ptr() as *mut _, iov_len: bytes.len() };
++        let mut control = [0u64; 8];
++        let sent = unsafe {
++            let mut m: libc::msghdr = std::mem::zeroed();
++            m.msg_iov = &mut iov;
++            m.msg_iovlen = 1;
++            if let Some(f) = file {
++                m.msg_control = control.as_mut_ptr() as *mut _;
++                m.msg_controllen = libc::CMSG_SPACE(4) as _;
++                let c = libc::CMSG_FIRSTHDR(&m);
++                (*c).cmsg_level = libc::SOL_SOCKET;
++                (*c).cmsg_type = libc::SCM_RIGHTS;
++                (*c).cmsg_len = libc::CMSG_LEN(4) as _;
++                (libc::CMSG_DATA(c) as *mut i32).write_unaligned(f.as_raw_fd());
++            }
++            libc::sendmsg(self.socket.as_raw_fd(), &m, 0)
++        };
++        assert_eq!(sent, bytes.len() as isize);
++    }
++
++    /// Wait until the compositor has done all that was asked
++    fn round_trip(&mut self) {
++        let done = self.id();
++        self.ask(1, 0, &[done]);
++        self.send(None);
++        let start = Instant::now();
++        while !self.events.iter().any(|(o, _, _)| *o == done) {
++            assert!(start.elapsed() < Duration::from_secs(10), "no answer from the compositor");
++            self.listen();
++        }
++    }
++
++    /// Take in what the compositor has sent, waiting a moment for it
++    fn listen(&mut self) {
++        let mut b = [0u8; 4096];
++        if let Ok(n) = self.socket.read(&mut b) {
++            assert!(n > 0, "the compositor closed the connection");
++            self.input.extend(&b[..n]);
++        }
++        while self.input.len() >= 8 {
++            let word = |i: usize| u32::from_ne_bytes(self.input[i * 4..i * 4 + 4].try_into().unwrap());
++            let (object, size) = (word(0), (word(1) >> 16) as usize);
++            if self.input.len() < size {
++                break;
++            }
++            let event = (object, word(1) & 0xffff, (2..size / 4).map(word).collect::<Vec<u32>>());
++            assert!(!(object == 1 && event.1 == 0), "protocol error: {:?}", event.2);
++            self.events.push(event);
++            self.input.drain(..size);
++        }
++    }
++
++    /// Hands over a frame and asks when the next one may come: how long until
++    /// the answer. It only listens meanwhile, so nothing else wakes the
++    /// compositor
++    fn next_frame(&mut self, w: &Window, limit: Duration) -> Option<Duration> {
++        let answer = self.id();
++        self.ask(w.surface, 3, &[answer]);
++        self.ask(w.surface, 6, &[]);
++        self.send(None);
++        let start = Instant::now();
++        while start.elapsed() < limit {
++            self.listen();
++            if self.events.iter().any(|(o, _, _)| *o == answer) {
++                return Some(start.elapsed());
++            }
++        }
++        None
++    }
++
++    /// A new window that says nothing about itself, filled with one colour
++    fn window(&mut self, colour: Colour) -> Window {
++        let [surface, xdg, top] = [self.id(), self.id(), self.id()];
++        self.ask(self.compositor, 0, &[surface]);
++        self.ask(self.wm, 2, &[xdg, surface]);
++        self.ask(xdg, 1, &[top]);
++        self.ask(surface, 6, &[]);
++        self.round_trip();
++        let serial = self.events.iter().rfind(|(o, e, _)| *o == xdg && *e == 0).expect("no configure").2[0];
++        self.ask(xdg, 4, &[serial]);
++        let picture = self.pictures.iter().find(|(c, _)| *c == colour).unwrap().1;
++        self.ask(surface, 1, &[picture, 0, 0]);
++        self.ask(surface, 2, &[0, 0, SIDE, SIDE]);
++        self.ask(surface, 6, &[]);
++        self.round_trip();
++        Window { surface, xdg, top }
++    }
++
++    fn close(&mut self, w: Window) {
++        for object in [w.top, w.xdg, w.surface] {
++            self.ask(object, 0, &[]);
++        }
++        self.round_trip();
++    }
++
++    /// The window of this program the keys go to
++    fn focus(&mut self) -> Option<u32> {
++        self.round_trip();
++        let last = self.events.iter().rfind(|(o, e, _)| *o == self.keyboard && (*e == 1 || *e == 2))?;
++        (last.1 == 1).then(|| last.2[1])
++    }
++
++    /// The windows of this program touched since the last time
++    fn touched(&mut self) -> Vec<u32> {
++        self.round_trip();
++        let touch = self.touch;
++        let (downs, rest) = std::mem::take(&mut self.events).into_iter().partition(|(o, e, _)| *o == touch && *e == 0);
++        self.events = rest;
++        Vec::into_iter(downs).map(|(_, _, a)| a[2]).collect()
++    }
++}
++
++/// The shell's side: it draws every frame at once
++struct Screen {
++    wl: Handle,
++    from: Receiver<ToUi>,
++    opened: Vec<(u32, String)>,
++    closed: Vec<u32>,
++    away: Vec<u32>,
++    /// the last frame: its window and the colour on top in the corner
++    seen: Option<(u32, Colour)>,
++}
++
++impl Screen {
++    fn new(gpu: bool) -> Self {
++        if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
++            std::env::set_var("XDG_RUNTIME_DIR", std::env::temp_dir());
++        }
++        let (tx, from) = channel();
++        let wl = start(move |ev| {
++            let _ = tx.send(ev);
++        })
++        .expect("no compositor");
++        wl.tx.send(ToWl::Gpu(gpu)).unwrap();
++        Screen { wl, from, opened: Vec::new(), closed: Vec::new(), away: Vec::new(), seen: None }
++    }
++
++    /// What is on screen once the compositor has been quiet for a while
++    fn sees(&mut self) -> Option<(u32, Colour)> {
++        while let Ok(ev) = self.from.recv_timeout(Duration::from_millis(250)) {
++            self.seen = match ev {
++                ToUi::Opened { id, app_id, .. } => {
++                    self.opened.push((id, app_id));
++                    continue;
++                }
++                ToUi::Closed { id } => {
++                    self.closed.push(id);
++                    continue;
++                }
++                ToUi::Away { id } => {
++                    self.away.push(id);
++                    continue;
++                }
++                ToUi::Frame { id, buf } => {
++                    let p = buf.as_slice()[(4 * buf.width() + 4) as usize];
++                    Some((id, [p.r, p.g, p.b, p.a]))
++                }
++                ToUi::Scene { id, layers } => layers.last().map(|l| {
++                    let LayerContent::Shm { pixels, bgra, .. } = &l.content else { panic!("not in memory") };
++                    let p = pixels.lock().unwrap();
++                    (id, if *bgra { [p[2], p[1], p[0], p[3]] } else { [p[0], p[1], p[2], p[3]] })
++                }),
++                _ => continue,
++            };
++            let _ = self.wl.tx.send(ToWl::Presented);
++        }
++        self.seen
++    }
++
++    fn tap(&mut self, id: u32) {
++        for kind in [0, 2] {
++            self.wl.tx.send(ToWl::Touch { id, kind, slot: 0, x: 2.0, y: 2.0, time: now_ms() }).unwrap();
++            self.wl.tx.send(ToWl::TouchFrame).unwrap();
++        }
++        self.sees();
++    }
++}
++
++fn sign_in(gpu: bool) {
++    let mut screen = Screen::new(gpu);
++    let socket = screen.wl.socket.clone();
++    // the app, as spawn_app leaves it: the leader of its process group. Its
++    // window comes with the app's name, though it has said nothing yet
++    let mut app = Program::start(&socket, 0);
++    let group = app.process.id();
++    crate::ctl_wl::PIDS.lock().unwrap().push(("linux.test".into(), group));
++    let main = app.window(RED);
++    screen.sees();
++    assert_eq!(screen.opened.len(), 1);
++    let (id, name) = screen.opened[0].clone();
++    assert_eq!(name, "linux.test");
++    screen.wl.tx.send(ToWl::Show(Some(id))).unwrap();
++    assert_eq!(screen.sees(), Some((id, RED)));
++    assert_eq!(app.focus(), Some(main.surface));
++
++    // a window of something else (Android's have no name at first either) is
++    // announced without one and stays off the app
++    let mut other = Program::start(&socket, 0);
++    let stranger = other.window(GREEN);
++    assert_eq!(screen.sees(), Some((id, RED)));
++    assert_eq!(screen.opened.len(), 2);
++    assert_eq!(screen.opened[1].1, "");
++    screen.tap(id);
++    assert_eq!(app.touched(), vec![main.surface]);
++    assert_eq!(app.focus(), Some(main.surface));
++
++    // the page to sign in, from a second program the app has started: over the
++    // app, and the shell hears nothing of it
++    let mut second = Program::start(&socket, group as i32);
++    let page = second.window(BLUE);
++    assert_eq!(screen.sees(), Some((id, BLUE)));
++    assert_eq!(screen.opened.len(), 2);
++    assert_eq!(second.focus(), Some(page.surface));
++    screen.tap(id);
++    assert_eq!(second.touched(), vec![page.surface]);
++    assert_eq!(app.touched(), Vec::<u32>::new());
++
++    // Back on the app's first page: it asks to be put away, whichever of its
++    // windows does it. Out of sight it has nothing to ask
++    second.ask(page.top, 13, &[]);
++    second.round_trip();
++    screen.sees();
++    assert_eq!(screen.away, vec![id]);
++
++    // home and back: both are still there
++    screen.wl.tx.send(ToWl::Show(None)).unwrap();
++    screen.sees();
++    app.ask(main.top, 13, &[]);
++    app.round_trip();
++    screen.sees();
++    assert_eq!(screen.away, vec![id]);
++    screen.seen = None;
++    screen.wl.tx.send(ToWl::Show(Some(id))).unwrap();
++    assert_eq!(screen.sees(), Some((id, BLUE)));
++
++    // signed in: the app again, with the keys and the touch
++    second.close(page);
++    assert_eq!(screen.sees(), Some((id, RED)));
++    assert_eq!(app.focus(), Some(main.surface));
++    screen.tap(id);
++    assert_eq!(app.touched(), vec![main.surface]);
++    assert_eq!(screen.closed, Vec::<u32>::new());
++
++    // the first window goes and the other one stays: still the same app
++    let page = second.window(BLUE);
++    app.close(main);
++    assert_eq!(screen.sees(), Some((id, BLUE)));
++    screen.tap(id);
++    assert_eq!(second.touched(), vec![page.surface]);
++    assert_eq!(screen.closed, Vec::<u32>::new());
++
++    // the last one goes: now the app is closed
++    second.close(page);
++    screen.sees();
++    assert_eq!(screen.closed, vec![id]);
++    other.close(stranger);
++    screen.sees();
++    assert_eq!(screen.closed.len(), 2);
++}
++
++/// An app kept awake (music) goes on out of sight, with the home or another
++/// app on screen: once a second it may draw. A window of a program that the
++/// shell did not start waits until it is on screen, as before
++#[test]
++fn an_app_out_of_sight_goes_on() {
++    let mut screen = Screen::new(false);
++    let socket = screen.wl.socket.clone();
++    let mut app = Program::start(&socket, 0);
++    crate::ctl_wl::PIDS.lock().unwrap().push(("linux.quiet".into(), app.process.id()));
++    let window = app.window(RED);
++    let mut other = Program::start(&socket, 0);
++    let stranger = other.window(GREEN);
++    screen.sees();
++    let (id, other_id) = (screen.opened[0].0, screen.opened[1].0);
++    let limit = Duration::from_secs(5);
++    for front in [None, Some(other_id)] {
++        screen.wl.tx.send(ToWl::Show(front)).unwrap();
++        screen.sees();
++        app.next_frame(&window, limit).expect("it waits for ever");
++        let wait = app.next_frame(&window, limit).expect("it waits for ever");
++        assert!(wait > Duration::from_millis(500), "the next frame after {wait:?}, too soon for an app nobody sees");
++    }
++    // asked for the next song, from the lock screen: it answers now
++    screen.wl.tx.send(ToWl::Hurry).unwrap();
++    for _ in 0..3 {
++        let wait = app.next_frame(&window, limit).expect("it waits for ever");
++        assert!(wait < Duration::from_millis(500), "the next frame after {wait:?}, the button was just pressed");
++    }
++    screen.wl.tx.send(ToWl::Show(Some(id))).unwrap();
++    screen.sees();
++    assert_eq!(other.next_frame(&stranger, Duration::from_millis(1500)), None);
++}
++
++/// Both ways of drawing, one after the other
++#[test]
++fn a_linux_app_is_one_screen() {
++    sign_in(false);
++    sign_in(true);
++}
 diff --git a/shell/ui/components.slint b/shell/ui/components.slint
 index 6dd055f..dbef4f4 100644
 --- a/shell/ui/components.slint
