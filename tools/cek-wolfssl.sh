@@ -16,7 +16,7 @@ coba() { # NAMA
 	echo 'int __android_log_print(int p, const char *t, const char *f, ...) { return 0; }' > $O/log.c
 	gcc -shared -fPIC -w $D -I$JAVA_HOME/include -I$JAVA_HOME/include/linux -Inative native/*.c $O/log.c -lwolfssl -o $O/libwolfssljni.so
 	javac -nowarn -d $O $(find src/java -name '*.java') /w/tools/CloseWhileReading.java 2>&1 | grep -v '^Note' || true
-	(cd $O && timeout 600 java -Djava.library.path=$O -cp $O CloseWhileReading > $O/hasil 2>&1); echo "== $1: keluar $?"; grep -a 'closed,\|LOLOS\|SIG\|Problematic\|^# C\|Exception\|^j ' $O/hasil | head -14; for f in $O/hs_err*; do [ -f "$f" ] && grep -a -A12 '^Native frames\|^Java frames' "$f" | head -30; done; return 0
+	(cd $O && timeout 600 java -Djava.library.path=$O -cp $O CloseWhileReading > $O/hasil 2>&1); echo "== $1: keluar $?"; grep -a ' closed, \|LOLOS\|SIG\|Problematic\|^# C\|Exception\|^j ' $O/hasil | head -14; for f in $O/hs_err*; do [ -f "$f" ] && grep -a -A12 '^Native frames\|^Java frames' "$f" | head -30; done; return 0
 }
 set +e
 coba sebelum
