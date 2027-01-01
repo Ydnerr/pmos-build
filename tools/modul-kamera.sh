@@ -26,7 +26,7 @@ mkdir -p /tmp/ada; find /tmp/k -path '*drivers/media*' -name '*.ko.zst' | while 
 python3 - "$K" <<'PY'
 import glob,re,subprocess,sys,zlib
 b=open(sys.argv[1],'rb').read(); d=[b]
-for m in re.finditer(b'\x1f\x8b\x08|\x28\xb5\x2f\xfd',b):
+for m in re.finditer(b'\x1f\x8b\x08|\\x28\xb5\x2f\xfd',b):
     try: d.append(zlib.decompressobj(31).decompress(b[m.start():]) if m[0][0]==0x1f else subprocess.run(['zstd','-dcqf'],input=b[m.start():],capture_output=True).stdout)
     except zlib.error: pass
 d=max(d,key=len); print('kernel',len(d)>>20,'MB'); nm=lambda *a: subprocess.run(['llvm-nm',*a],capture_output=True,text=True).stdout
