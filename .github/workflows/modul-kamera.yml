@@ -1,6 +1,6 @@
 name: Modul kamera rolex
 
-# Modul kecil yang nanya sensor kamera belakang itu apa. Dijalanin di HP tanpa ganti kernel
+# Driver kamera belakang (OV13850) buat dicoba di HP tanpa ganti kernel
 on:
   push:
     branches: [modul-kamera]
