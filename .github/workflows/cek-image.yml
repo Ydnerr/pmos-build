@@ -49,6 +49,7 @@ jobs:
           O=$(sudo losetup -fP --show lama/qcom-msm89x7.img); sleep 2; sudo mount -o ro "${O}p2" /mnt/o
           isi() { sudo find "$1/lib/apk" "$1/usr/lib/apk" -name installed -exec grep -h '^P:' {} + 2>/dev/null; sudo find "$1/etc/runlevels" -type l -printf 'S:%f\n'; }
           comm -13 <(isi $R | sort -u) <(isi /mnt/o | sort -u) | xargs
+          for x in $R /mnt/o; do echo "$x: $(isi $x | grep -c '^P:') paket, $(isi $x | grep -c '^S:') layanan"; done
           echo "== sebaliknya, cuma di sini"; comm -23 <(isi $R | sort -u) <(isi /mnt/o | sort -u) | xargs
           [ ! -e xiaomi-rolex-boot.img ] || { cmp lama/lk2nd.img xiaomi-rolex-boot.img && echo "lk2nd sama"; }
           echo "SELESAI"
