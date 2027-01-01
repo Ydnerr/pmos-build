@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""GPS Redmi 4A masuk ke Maps-nya Cheip. Di luar rumah, sebagai root, sekitar 8 menit, SESUDAH HP di-restart.
+"""GPS Redmi 4A masuk ke Maps-nya Cheip. Di luar rumah, sebagai root, sekitar 8 menit.
 
-Nyalain radio modemnya sekali, nyari posisi, masang bagian GPS rolex, terus nunggu Maps dibuka. Paling akhir radionya
-dimatiin dan dinyalain lagi, buat mastiin itu yang bikin GPS-nya tuli. Koordinat tidak ditampilkan.
+Dugaan yang dites: data satelit yang ditolak modem di tengah jalan bikin GPS-nya tuli. Datanya dihapus, diisi dari
+server yang filenya diterima, terus dilihat satelitnya kedengeran atau nggak. Kalau iya, file yang ditolak dimasukin
+lagi buat mastiin, dibersihin, lalu bagian GPS rolex dipasang dan Maps ditunggu. Koordinat tidak ditampilkan.
 "balik" di belakang perintahnya = semua dikembalikan."""
 import functools, os, signal, struct, subprocess, sys, time, types, urllib.request
 
 print = functools.partial(print, flush=True)
 signal.signal(signal.SIGHUP, lambda *a: sys.exit())  # SSH putus: radionya tetap dimatikan
-GPS = "https://raw.githubusercontent.com/Ydnerr/pmos-build/9242a7dd33699b9b16875e69814e955e12cdde42/tools/cheip-gps"
+GPS = "https://raw.githubusercontent.com/Ydnerr/pmos-build/e08fbf504abc5462756be859444aaec224be67b7/tools/cheip-gps"
 LIB, DIR = "/usr/libexec/cheip/", "/run/cheip-gnss/"
 HELPER, LAMA, BAGIAN = LIB + "cheip-helper", LIB + "cheip-helper.sebelum-gps", LIB + "cheip-gps"
 PINTU = '''				if [ -f "$D/pid" ] && kill -0 "$(cat "$D/pid")" 2>/dev/null; then exit 0; fi
@@ -48,7 +49,7 @@ class Amati:
 
     def __init__(self, loc):
         self.loc, self.mulai, self.baris = loc, time.monotonic(), 1
-        self.sat, self.meter, self.status, self.pasti = [], None, None, None
+        self.sat, self.meter, self.status, self.pasti, self.banyak = [], None, None, None, 0
 
     def satu(self):
         r = coba(self.loc.read)
@@ -57,6 +58,7 @@ class Amati:
             if pesan == 0x25 and 0x10 in f:
                 d = f[0x10][1:]
                 self.sat = sorted((s[8] for s in struct.iter_unpack("<IIHBIBfff", d[:len(d) // 28 * 28]) if s[0] & 0x80 and s[8] > 0), reverse=True)
+                self.banyak = max(self.banyak, len(self.sat))
             elif pesan == 0x24:
                 self.status = struct.unpack("<I", f[1])[0]
                 self.meter = struct.unpack("<f", f[0x12])[0] if {0x10, 0x11, 0x12} <= f.keys() else None
@@ -77,10 +79,32 @@ def cari(loc, nama, tinggi, batas):
     while a.satu() < (batas if a.pasti is None else a.pasti + 15):
         pass
     coba(loc.ask, 0x23, g.field(1, "B", 1), g.ANSWER)
-    print("  => %s" % ("posisi pasti detik ke-%.0f" % a.pasti if a.pasti else "belum ada posisi pasti"))
+    print("  => paling banyak %d satelit, %s" % (a.banyak, "posisi pasti detik ke-%.0f" % a.pasti if a.pasti else "belum ada posisi pasti"))
     time.sleep(2)
+    return a.banyak
 
 
+def isi_ulang(loc, nomor, bersih=True):
+    """Data satelit dari server `nomor`, sesudah semua data GPS di modem dihapus"""
+    if bersih:
+        loc.ask(0x44, g.field(1, "B", 1))
+        time.sleep(1)
+    jam = coba(g.give_time, loc) or "ok"
+    data = coba(lambda: urllib.request.urlopen("http://xtrapath%d.izatcloud.net/xtra3grc.bin" % nomor, timeout=15).read())
+    if isinstance(data, Exception):
+        return print("  jam %s, server %d: %s" % (jam, nomor, data))
+    parts = [data[i:i + 1024] for i in range(0, len(data), 1024)]
+    for n, part in enumerate(parts, 1):
+        e = coba(loc.ask, 0x35, u32(1, len(data)) + g.field(2, "H", len(parts)) + g.field(3, "H", n)
+                 + g.field(4, "H%ds" % len(part), len(part), part) + u32(0x10, 0))
+        if isinstance(e, Exception):
+            return print("  jam %s, server %d: ditolak di potongan %d dari %d" % (jam, nomor, n, len(parts)))
+    print("  jam %s, server %d: diterima, %d potongan" % (jam, nomor, len(parts)))
+
+
+# Maps yang masih kebuka jangan ikut campur selama tes
+if os.path.exists(BAGIAN):
+    os.unlink(BAGIAN)
 subprocess.run(["pkill", "-f", BAGIAN])
 print("HP-nya nyala %.0f menit" % (float(open("/proc/uptime").read().split()[0]) / 60))
 radio, loc = g.Service(g.DMS), g.Service(g.LOC)
@@ -92,9 +116,14 @@ if mode:
     time.sleep(10)
 loc.ask(0x3A, u32(1, 1))
 loc.ask(0x4A, u32(1, 4))
-print("Jam: %s. Data satelit: %s" % (coba(g.give_time, loc) or "ok", coba(g.give_orbits, loc) or "ok"))
 loc.ask(0x21, g.field(1, "Q", 3), g.ANSWER)
-cari(loc, "1. sesudah restart, radionya baru sekali dinyalakan", True, 100)
+isi_ulang(loc, 2)
+if cari(loc, "1. data GPS dihapus, diisi file yang diterima", True, 100) < 2:
+    sys.exit("Masih tuli, jadi bukan itu sebabnya. Kirim semuanya")
+isi_ulang(loc, 1, bersih=False)
+cari(loc, "2. ditambah file yang ditolak", True, 45)
+isi_ulang(loc, 2)
+cari(loc, "3. dihapus dan diisi yang diterima lagi", True, 60)
 
 s = open(HELPER).read()
 if KAIT not in s:
@@ -125,10 +154,4 @@ while time.time() - mulai < 300 and (dapat is None or time.time() - dapat < 20):
         print("  MAPS DAPAT POSISI sesudah %.0f detik" % (dapat - minta))
 if dapat is None:
     print("  Maps %s" % ("nggak dapat posisi" if minta else "nggak pernah minta posisi"))
-subprocess.run(["pkill", "-f", BAGIAN])
-radio.ask(0x2E, g.field(1, "B", 1), g.ANSWER)
-time.sleep(5)
-radio.ask(0x2E, g.field(1, "B", 0), g.ANSWER)
-time.sleep(10)
-cari(loc, "2. radionya dimatikan lalu dinyalakan lagi", True, 60)
 print("== selesai, kirim semuanya, dan bilang titiknya di peta bener atau nggak")
