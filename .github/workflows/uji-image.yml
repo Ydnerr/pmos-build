@@ -11,7 +11,7 @@ permissions:
 
 env:
   CHEIP_APK_KEY: ""
-  CABANG: rolex-rear-camera camera-photo-memory camera-photo-colours camera-lens-motor bluetooth-not-a-speaker paused-sound-card
+  CABANG: ui-openrc rolex-rear-camera camera-photo-memory camera-photo-colours camera-lens-motor camera-focus-measure bluetooth-not-a-speaker paused-sound-card
   # the same first password as the Lumia image: the phone asks to change it
   PMOS_PASSWORD: "147147"
 
@@ -145,6 +145,10 @@ jobs:
           pmbootstrap config hostname cheip-os
           echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
           echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+      # hasil compile kernel disimpan: yang berikutnya nggak sejam lagi
+      - uses: actions/cache/restore@v4
+        with: {path: ~/.local/var/pmbootstrap/cache_ccache_x86_64, key: ccache-kernel-baru, restore-keys: ccache-kernel-}
+      - run: if [ -d "$WORK/cache_ccache_x86_64" ]; then sudo chown -R 12345:12345 "$WORK/cache_ccache_x86_64"; fi
       - name: Signing key
         run: |
           mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
@@ -221,6 +225,11 @@ jobs:
               ;;
           esac
           ls -la out
+      - if: always()
+        run: ls -d "$WORK"/cache_ccache_*; sudo chown -R "$USER" "$WORK"/cache_ccache_*; du -sh "$WORK"/cache_ccache_*
+      - if: always()
+        uses: actions/cache/save@v4
+        with: {path: ~/.local/var/pmbootstrap/cache_ccache_x86_64, key: "ccache-kernel-${{ github.run_id }}"}
       - name: Yang keluar
         run: |
           cmp out/boot.img "$(sudo find "$WORK" -path '*chroot_rootfs*' -name lk2nd.img | head -1)" && echo "OK boot.img = lk2nd.img"
@@ -231,6 +240,17 @@ jobs:
           sudo grep -ac 'ovti,ov13850' "$(sudo find /tmp/k -name msm8917-xiaomi-rolex.dtb)"
           xz -T0 -6 -c "$(readlink -f "out/$DEV.img")" > "$DEV.img.xz"; ls -l "$DEV.img.xz" out
           sha256sum "$DEV.img.xz" out/boot.img
+      # device tree yang beneran, di HP yang sensor belakangnya lain: kamera belakangnya keluar, sisanya utuh
+      - name: Pengaman kamera
+        run: |
+          sudo apt-get install -y -qq device-tree-compiler > /dev/null
+          sudo cat "$(sudo find /tmp/k -name msm8917-xiaomi-rolex.dtb)" > /tmp/a.dtb; C=/soc@0/cci@1b0c000/i2c-bus@0; P=/soc@0/camss@1b34000/ports
+          skrip() { sudo sh devices/xiaomi-rolex/pkg/rolex-camera-dtb /tmp/a.dtb; }
+          lihat() { echo "port: $(fdtget -l /tmp/a.dtb $P | xargs) | belakang: $(fdtget -d okay /tmp/a.dtb $C/camera-sensor@10 status) | depan: $(fdtget /tmp/a.dtb $C/camera-sensor@36 rotation)"; }
+          skrip; lihat; fdtget -l /tmp/a.dtb $P | grep -qx port@0
+          sudo mkdir -p /var/lib/cheip && sudo touch /var/lib/cheip/rolex-no-rear-camera
+          skrip; lihat; if fdtget -l /tmp/a.dtb $P | grep -qx port@0; then exit 1; fi; [ "$(fdtget /tmp/a.dtb $C/camera-sensor@10 status)" = disabled ]
+          skrip | grep 'nothing to do'; dtc -q -I dtb -O dts /tmp/a.dtb > /dev/null && echo "OK pengaman"
       - uses: actions/upload-artifact@v4
         with:
           name: image-resmi-rolex
