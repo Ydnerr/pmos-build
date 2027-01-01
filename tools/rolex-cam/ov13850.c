@@ -368,10 +368,10 @@ static int ov13850_disable_streams(struct v4l2_subdev *sd,
 				   struct v4l2_subdev_state *state, u32 pad,
 				   u64 streams_mask)
 {
-	int ret = cci_write(to_ov13850(sd)->regmap, OV13850_REG_MODE, 0, NULL);
-
+	/* it loses its power anyway */
+	cci_write(to_ov13850(sd)->regmap, OV13850_REG_MODE, 0, NULL);
 	pm_runtime_put(sd->dev);
-	return ret;
+	return 0;
 }
 
 static int ov13850_enum_mbus_code(struct v4l2_subdev *sd,
@@ -621,12 +621,12 @@ static int ov13850_probe(struct i2c_client *client)
 
 	pm_runtime_set_active(dev);
 	pm_runtime_enable(dev);
-	pm_runtime_idle(dev);
 
 	ret = v4l2_async_register_subdev_sensor(&ov->sd);
 	if (ret)
 		goto pm_off;
 
+	pm_runtime_idle(dev);
 	return 0;
 
 pm_off:
