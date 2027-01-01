@@ -1,0 +1,30 @@
+name: Cek device tree kamera rolex
+
+# Pengaman kamera di paket device (rolex-camera-dtb) lawan device tree rolex yang beneran, tanpa nunggu image-nya jadi
+on:
+  push:
+    branches: [cek-dtb]
+
+permissions:
+  contents: read
+
+jobs:
+  cek:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - run: |
+          sudo apt-get install -y -qq device-tree-compiler flex bison > /dev/null
+          git clone -q --depth 1 -b rolex-rear-camera https://github.com/Ydnerr/cheip-os c; git -C c log -1 --format='%h %s'
+          git clone -q --depth 1 -b v7.1.3-r1 https://github.com/msm89x7-mainline/linux l; cd l
+          git apply ../c/devices/xiaomi-rolex/kernel/0003-*.patch
+          make -s ARCH=arm64 CROSS_COMPILE=x86_64-linux-gnu- defconfig > /dev/null 2>&1 || true
+          make -s ARCH=arm64 CROSS_COMPILE=x86_64-linux-gnu- qcom/msm8917-xiaomi-rolex.dtb 2>&1 | tail -n 5
+          cp arch/arm64/boot/dts/qcom/msm8917-xiaomi-rolex.dtb ../a.dtb; cd ..; A=a.dtb; C=/soc@0/cci@1b0c000/i2c-bus@0; P=/soc@0/camss@1b34000/ports
+          skrip() { sh c/devices/xiaomi-rolex/pkg/rolex-camera-dtb $A; }
+          lihat() { echo "port: $(fdtget -l $A $P | xargs) | belakang: $(fdtget -d okay $A $C/camera-sensor@10 status) | depan: $(fdtget $A $C/camera-sensor@36 rotation)"; }
+          lihat; skrip; lihat; fdtget -l $A $P | grep -qx port@0
+          sudo mkdir -p /var/lib/cheip && sudo touch /var/lib/cheip/rolex-no-rear-camera
+          skrip; lihat; if fdtget -l $A $P | grep -qx port@0; then exit 1; fi; [ "$(fdtget $A $C/camera-sensor@10 status)" = disabled ]
+          skrip | grep 'nothing to do'; dtc -q -I dtb -O dts $A > a.dts && echo "OK pengaman"; grep -c 'camera-sensor@10' a.dts
