@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""GPS Redmi 4A masuk ke Maps-nya Cheip. Di luar rumah, sebagai root, sekitar 8 menit.
+"""GPS Redmi 4A masuk ke Maps-nya Cheip, tes terakhir. Di tempat yang langitnya kebuka, sebagai root, 3 menit.
 
-Dugaan yang dites: data satelit yang ditolak modem di tengah jalan bikin GPS-nya tuli. Datanya dihapus, diisi dari
-server yang filenya diterima, terus dilihat satelitnya kedengeran atau nggak. Kalau iya, file yang ditolak dimasukin
-lagi buat mastiin, dibersihin, lalu bagian GPS rolex dipasang dan Maps ditunggu. Koordinat tidak ditampilkan.
+Dilihat dulu satelitnya kedengeran atau nggak dengan radio seluler mati. Sesudah itu bagian GPS rolex dipasang, dengan
+atau tanpa menyalakan radio, dan Maps ditunggu. Koordinat tidak ditampilkan.
 "balik" di belakang perintahnya = semua dikembalikan."""
 import functools, os, signal, struct, subprocess, sys, time, types, urllib.request
 
 print = functools.partial(print, flush=True)
 signal.signal(signal.SIGHUP, lambda *a: sys.exit())  # SSH putus: radionya tetap dimatikan
-GPS = "https://raw.githubusercontent.com/Ydnerr/pmos-build/e08fbf504abc5462756be859444aaec224be67b7/tools/cheip-gps"
+GPS = "https://raw.githubusercontent.com/Ydnerr/pmos-build/41b2512f58418089bd870deffbb4777b3e203ad8/tools/cheip-gps"
 LIB, DIR = "/usr/libexec/cheip/", "/run/cheip-gnss/"
 HELPER, LAMA, BAGIAN = LIB + "cheip-helper", LIB + "cheip-helper.sebelum-gps", LIB + "cheip-gps"
 PINTU = '''				if [ -f "$D/pid" ] && kill -0 "$(cat "$D/pid")" 2>/dev/null; then exit 0; fi
@@ -84,24 +83,6 @@ def cari(loc, nama, tinggi, batas):
     return a.banyak
 
 
-def isi_ulang(loc, nomor, bersih=True):
-    """Data satelit dari server `nomor`, sesudah semua data GPS di modem dihapus"""
-    if bersih:
-        loc.ask(0x44, g.field(1, "B", 1))
-        time.sleep(1)
-    jam = coba(g.give_time, loc) or "ok"
-    data = coba(lambda: urllib.request.urlopen("http://xtrapath%d.izatcloud.net/xtra3grc.bin" % nomor, timeout=15).read())
-    if isinstance(data, Exception):
-        return print("  jam %s, server %d: %s" % (jam, nomor, data))
-    parts = [data[i:i + 1024] for i in range(0, len(data), 1024)]
-    for n, part in enumerate(parts, 1):
-        e = coba(loc.ask, 0x35, u32(1, len(data)) + g.field(2, "H", len(parts)) + g.field(3, "H", n)
-                 + g.field(4, "H%ds" % len(part), len(part), part) + u32(0x10, 0))
-        if isinstance(e, Exception):
-            return print("  jam %s, server %d: ditolak di potongan %d dari %d" % (jam, nomor, n, len(parts)))
-    print("  jam %s, server %d: diterima, %d potongan" % (jam, nomor, len(parts)))
-
-
 # Maps yang masih kebuka jangan ikut campur selama tes
 if os.path.exists(BAGIAN):
     os.unlink(BAGIAN)
@@ -109,21 +90,18 @@ subprocess.run(["pkill", "-f", BAGIAN])
 print("HP-nya nyala %.0f menit" % (float(open("/proc/uptime").read().split()[0]) / 60))
 radio, loc = g.Service(g.DMS), g.Service(g.LOC)
 loc.s.settimeout(3)
-mode = radio.ask(0x2D, last=g.ANSWER)[1][0]
-print("Radio: %s" % ("sudah nyala" if mode == 0 else "mati (%d), dinyalakan" % mode))
-if mode:
-    radio.ask(0x2E, g.field(1, "B", 0), g.ANSWER)
-    time.sleep(10)
+print("Radio tadinya %d, sekarang dimatikan" % radio.ask(0x2D, last=g.ANSWER)[1][0])
+radio.ask(0x2E, g.field(1, "B", 1), g.ANSWER)
+time.sleep(3)
 loc.ask(0x3A, u32(1, 1))
 loc.ask(0x4A, u32(1, 4))
+print("Jam: %s. Data satelit: %s" % (coba(g.give_time, loc) or "ok", coba(g.give_orbits, loc) or "ok"))
 loc.ask(0x21, g.field(1, "Q", 3), g.ANSWER)
-isi_ulang(loc, 2)
-if cari(loc, "1. data GPS dihapus, diisi file yang diterima", True, 100) < 2:
-    sys.exit("Masih tuli, jadi bukan itu sebabnya. Kirim semuanya")
-isi_ulang(loc, 1, bersih=False)
-cari(loc, "2. ditambah file yang ditolak", True, 45)
-isi_ulang(loc, 2)
-cari(loc, "3. dihapus dan diisi yang diterima lagi", True, 60)
+perlu_radio = cari(loc, "1. radio mati", True, 75) < 2
+if perlu_radio:
+    isi = isi.replace(b"RADIO = False", b"RADIO = True")
+print("Yang dipasang: %s" % ("radionya dinyalakan selama GPS dipakai" if perlu_radio else "tanpa menyalakan radio"))
+radio.ask(0x2E, g.field(1, "B", 1), g.ANSWER)
 
 s = open(HELPER).read()
 if KAIT not in s:
