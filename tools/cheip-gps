@@ -2,9 +2,8 @@
 """The GPS of the Redmi 4A, for "cheip-helper modem gps-on": the modem is asked directly (QMI, its
 LOC service, over QRTR), with the messages of xiaomi-nitrogen's cheip-location.
 
-Only switched on, this receiver hears nothing. It wants the radio on, and for a while already, no
-lock, the time, the orbits of the satellites (about 30 kB, good for a week) and the high accuracy
-Android asks for: the position then comes in about 20 seconds. Each one goes to
+Its antenna is weak, so the modem gets all the help there is: the time, the orbits of the satellites
+(about 30 kB, good for a week) and the high accuracy Android asks for. Each position goes to
 /run/cheip-gnss/nmea, until nobody has asked for 3 minutes."""
 import os
 import socket
@@ -14,9 +13,10 @@ import time
 import urllib.request
 
 DIR = "/run/cheip-gnss/"
-ORBITS = "http://xtrapath1.izatcloud.net/xtra3grc.bin"
+ORBITS = "http://xtrapath2.izatcloud.net/xtra3grc.bin"
 DMS, LOC = 2, 16
 ANSWER, REPORT = 2, 4
+RADIO = False
 
 
 def field(kind, form, *values):
@@ -76,39 +76,29 @@ def give_time(loc):
 
 
 def give_orbits(loc):
-    """From one of the servers the modem names, unless it still has them for a while"""
+    """From the servers the modem names, unless it still has them for a while. Their files are not
+    the same, and it does not take all of them: then the next one"""
     try:
         start, hours = struct.unpack_from("<QH", loc.ask(0x37)[0x10])
-        if start // (1000 if start > 10**11 else 1) + hours * 3600 > time.time() + 3600:
+        if start + hours * 3600 > time.time() + 3600:
             return
     except (OSError, KeyError):
         pass
-    f, urls, at = loc.ask(0x36), [], 1
-    for _ in range(f.get(0x11, b"\0")[0]):
-        size = f[0x11][at]
-        urls.append(f[0x11][at + 1:at + 1 + size].decode())
-        at += 1 + size
+    names, urls, at = loc.ask(0x36).get(0x11, b"\0"), [], 1
+    for _ in range(names[0]):
+        urls.append(names[at + 1:at + 1 + names[at]].decode())
+        at += 1 + names[at]
     for url in urls + [ORBITS]:
         try:
             with urllib.request.urlopen(url, timeout=15) as r:
-                send_orbits(loc, r.read())
+                data = r.read()
+            parts = [data[i:i + 1024] for i in range(0, len(data), 1024)]
+            for n, part in enumerate(parts, 1):
+                loc.ask(0x35, field(1, "I", len(data)) + field(2, "H", len(parts)) + field(3, "H", n)
+                        + field(4, "H%ds" % len(part), len(part), part) + field(0x10, "I", 0))
             return
         except (OSError, ValueError) as e:
             print(url, e, file=sys.stderr)
-
-
-def send_orbits(loc, data):
-    parts = [data[i:i + 1024] for i in range(0, len(data), 1024)]
-    try:
-        for n, part in enumerate(parts, 1):
-            loc.ask(0x35, field(1, "I", len(data)) + field(2, "H", len(parts)) + field(3, "H", n)
-                    + field(4, "H%ds" % len(part), len(part), part) + field(0x10, "I", 0))
-    except OSError:
-        # each server has a file of its own, and one of them is refused at the end. What went in by
-        # then makes the GPS search in the wrong places and hear nothing: forget it all
-        loc.ask(0x44, field(1, "B", 1))
-        give_time(loc)
-        raise
 
 
 def degrees(v, width):
@@ -124,7 +114,7 @@ def listen(loc):
             continue
         if number == 0x24 and {0x10, 0x11, 0x12} <= f.keys():
             lat, lon = (struct.unpack("<d", f[k])[0] for k in (0x10, 0x11))
-            # not the rough ones from before it is sure
+            # not the first guesses, kilometres off
             if struct.unpack("<f", f[0x12])[0] < 200:
                 with open(DIR + "nmea.new", "w") as o:
                     os.fchmod(o.fileno(), 0o644)
@@ -134,17 +124,21 @@ def listen(loc):
 
 def main():
     radio, loc = Service(DMS), Service(LOC)
+    was_on = radio.ask(0x2D, last=ANSWER)[1] == b"\0"
     try:
-        # it stays on, as in Android
-        if radio.ask(0x2D, last=ANSWER)[1] != b"\0":
-            radio.ask(0x2E, field(1, "B", 0), ANSWER)
-            time.sleep(10)
+        if not was_on:
+            # without a SIM ModemManager leaves it "shutting down": the GPS wants low power at least
+            radio.ask(0x2E, field(1, "B", 1), ANSWER)
+            if RADIO:
+                time.sleep(1)
+                radio.ask(0x2E, field(1, "B", 0), ANSWER)
+                time.sleep(8)
         loc.ask(0x3A, field(1, "I", 1))  # no lock
         loc.ask(0x4A, field(1, "I", 4))  # without the servers of an operator
         for give in give_time, give_orbits:
             try:
                 give(loc)
-            except (OSError, KeyError, struct.error) as e:  # without internet: with what it has
+            except (OSError, struct.error) as e:  # without internet: with what it has
                 print(give.__name__, e, file=sys.stderr)
         loc.ask(0x21, field(1, "Q", 1), ANSWER)  # report positions
         # session 1, goes on by itself, high accuracy, also on the way there, every second
@@ -153,6 +147,8 @@ def main():
         listen(loc)
     finally:
         loc.ask(0x23, field(1, "B", 1), ANSWER)
+        if RADIO and not was_on:
+            radio.ask(0x2E, field(1, "B", 1), ANSWER)
         if os.path.exists(DIR + "pid"):
             os.unlink(DIR + "pid")
 
