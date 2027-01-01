@@ -1,0 +1,24 @@
+name: Modul EQ speaker rolex
+
+# Driver chip suara yang bisa ngelewatin lagunya ke filter di chip-nya: satu modul, buat dites di HP tanpa ganti kernel
+on:
+  push:
+    branches: [modul-eq]
+
+permissions:
+  contents: write
+
+jobs:
+  modul:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh release download kernel-bin -p '*.apk' -O kernel.apk
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/modul-eq.sh
+      # di branch sendiri, biar HP-nya bisa ngambil langsung
+      - run: |
+          sudo chown -R "$USER" hasil && cd hasil && git init -q -b modul-eq-hasil && git add -A
+          git -c user.name=ci -c user.email=ci@example.org commit -qm "$GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" modul-eq-hasil

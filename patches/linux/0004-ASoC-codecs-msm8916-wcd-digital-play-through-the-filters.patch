@@ -1,0 +1,46 @@
+From: Ydnerr <161765315+Ydnerr@users.noreply.github.com>
+Subject: [PATCH] ASoC: codecs: msm8916-wcd-digital: play through the filters
+
+The codec has two filters of five bands each, and both can sit in the way of
+the playback: RX1, RX2 and RX3 are choices of "IIR1 INP1 MUX" and "IIR2 INP1
+MUX", and IIR1 and IIR2 are choices of the mixers of the three outputs. But no
+route goes from I2S RX to the filters, so DAPM takes the way for a dead end,
+leaves the clock of the filter off, and nothing is heard.
+
+Add these routes. "RX2 MIX1 INP2" does not get the filters either, its two
+routes were written for "RX2 MIX1 INP1" a second time: correct them, for a
+mono speaker behind RX2 that gets the left and the right channel through one
+filter each.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+--- a/sound/soc/codecs/msm8916-wcd-digital.c
++++ b/sound/soc/codecs/msm8916-wcd-digital.c
+@@ -1021,8 +1021,8 @@
+ 	{"RX2 MIX1 INP2", "RX1", "I2S RX1"},
+ 	{"RX2 MIX1 INP2", "RX2", "I2S RX2"},
+ 	{"RX2 MIX1 INP2", "RX3", "I2S RX3"},
+-	{"RX2 MIX1 INP1", "IIR1", "IIR1"},
+-	{"RX2 MIX1 INP1", "IIR2", "IIR2"},
++	{"RX2 MIX1 INP2", "IIR1", "IIR1"},
++	{"RX2 MIX1 INP2", "IIR2", "IIR2"},
+ 
+ 	{"RX2 MIX1 INP3", "RX1", "I2S RX1"},
+ 	{"RX2 MIX1 INP3", "RX2", "I2S RX2"},
+@@ -1056,10 +1056,16 @@
+ 	{"IIR1", NULL, "IIR1 INP1 MUX"},
+ 	{"IIR1 INP1 MUX", "DEC1", "DEC1 MUX"},
+ 	{"IIR1 INP1 MUX", "DEC2", "DEC2 MUX"},
++	{"IIR1 INP1 MUX", "RX1", "I2S RX1"},
++	{"IIR1 INP1 MUX", "RX2", "I2S RX2"},
++	{"IIR1 INP1 MUX", "RX3", "I2S RX3"},
+ 
+ 	{"IIR2", NULL, "IIR2 INP1 MUX"},
+ 	{"IIR2 INP1 MUX", "DEC1", "DEC1 MUX"},
+ 	{"IIR2 INP1 MUX", "DEC2", "DEC2 MUX"},
++	{"IIR2 INP1 MUX", "RX1", "I2S RX1"},
++	{"IIR2 INP1 MUX", "RX2", "I2S RX2"},
++	{"IIR2 INP1 MUX", "RX3", "I2S RX3"},
+ 
+ 	{"RX3 MIX1 INP3", "RX1", "I2S RX1"},
+ 	{"RX3 MIX1 INP3", "RX2", "I2S RX2"},
