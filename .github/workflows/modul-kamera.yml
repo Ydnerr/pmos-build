@@ -6,7 +6,7 @@ on:
     branches: [modul-kamera]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   modul:
@@ -17,5 +17,8 @@ jobs:
       - run: gh release download kernel-bin -p '*.apk' -O kernel.apk
         env: {GH_TOKEN: "${{ github.token }}"}
       - run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/modul-kamera.sh
-      - uses: actions/upload-artifact@v4
-        with: {name: modul-kamera, path: hasil, if-no-files-found: error}
+      # di branch sendiri, biar HP-nya bisa ngambil langsung
+      - run: |
+          sudo chown -R "$USER" hasil && cd hasil && git init -q -b modul-kamera-hasil && git add -A
+          git -c user.name=ci -c user.email=ci@example.org commit -qm "$GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" modul-kamera-hasil
