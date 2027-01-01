@@ -1,1 +1,3 @@
-maps-new-way CHEIP_LANG=en maps
+bluetooth-not-a-speaker settings
+camera-photo-memory camera
+camera-photo-colours camera
