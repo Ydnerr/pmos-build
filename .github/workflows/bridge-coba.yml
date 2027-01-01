@@ -1,6 +1,6 @@
 name: Mesin app Android, percobaan
 
-# art_standalone dari branch PR di fork cheip-os, buat dites di HP. Isinya open source semua (Apache-2.0), nggak ada kunci
+# art_standalone dari branch PR di fork cheip-os (a223caee), buat dites di HP. Isinya open source semua (Apache-2.0), nggak ada kunci
 on:
   push:
     branches: [bridge-coba]
