@@ -1,6 +1,6 @@
 name: Cek wolfSSL
 
-# Fungsi apa yang crash di app Android Cheip Bridge: alamatnya dari catatan HP, namanya dari build sendiri dengan info debug
+# wolfssljni: koneksi ditutup pas thread lain masih baca, sebelum dan sesudah perbaikan
 on:
   push:
     branches: [cek-wolfssl]
