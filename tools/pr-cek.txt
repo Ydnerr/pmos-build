@@ -1,1 +1,1 @@
-bluetooth-receive CHEIP_LANG=id files
+maps-new-way CHEIP_LANG=en maps
