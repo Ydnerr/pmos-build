@@ -15,7 +15,7 @@ def potong_bawah(f):
 def lonceng(f, db, q):
     a, w = 10 ** (db / 40), 2 * math.pi * f / FS; al = math.sin(w) / (2 * q); n = 1 + al / a; c = -2 * math.cos(w) / n
     return [(1 + al * a) / n, c, (1 - al * a) / n, c, (1 - al / a) / n]
-PILIHAN = {"1": [potong_bawah(250)], "2": [potong_bawah(250), lonceng(6500, -4, 0.9)], "3": [potong_bawah(250), lonceng(6500, -7, 0.8)]}
+PILIHAN = {"1": [potong_bawah(250)], "2": [potong_bawah(250), lonceng(6500, -6, 0.8)], "3": [potong_bawah(250), lonceng(6500, -10, 0.7)]}
 # lima angka per tahap, 30 bit dengan 28 di belakang koma, byte kecil duluan
 byte = lambda t: ",".join(str(b) for c in t for b in (round(c * (1 << 28)) & 0x3fffffff).to_bytes(4, "little"))
 set_ = lambda nama, v: subprocess.run(["amixer", "-q", "-c0", "cset", f"name={nama}", str(v)], check=True)
