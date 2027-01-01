@@ -1,7 +1,7 @@
 #!/bin/sh
 # Dipakai .github/workflows/cek-wolfssl.yml di alpine:edge aarch64
 set -eu
-apk add -q alpine-sdk autoconf automake libtool linux-headers util-linux-misc binutils git bash
+apk add -q alpine-sdk curl autoconf automake libtool linux-headers util-linux-misc binutils git bash
 apk add -q wolfssl-jni; apk list -I 2> /dev/null | grep wolfssl; ls -l /usr/lib/libwolfssl.so*
 L=$(readlink -f /usr/lib/libwolfssl.so.46); A="10e370 10ffec afaf8 b0d0c b6bbc"
 lihat() { for a in $A; do echo "== $1 $a"; objdump -d --no-show-raw-insn --start-address=$((0x$a - 48)) --stop-address=$((0x$a + 12)) "$2" | tail -n +8; done; }
