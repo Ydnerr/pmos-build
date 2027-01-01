@@ -12,11 +12,11 @@ export ARCH=arm64 LLVM=1
 cp /w/hasil/config .config; make -s olddefconfig
 ! diff /w/hasil/config .config | grep '^[<>]' | grep -v '_VERSION\(_TEXT\)\?=\|CC_CAN_LINK\|_ML_\?DSA' || { echo "config-nya beda"; exit 1; }
 make -s -j"$(nproc)" modules_prepare
-cp drivers/media/v4l2-core/v4l2-cci.c /w/tools/rolex-cam/
+cp drivers/media/v4l2-core/v4l2-cci.c drivers/media/i2c/dw9714.c /w/tools/rolex-cam/
 make -j"$(nproc)" M=/w/tools/rolex-cam KBUILD_MODPOST_WARN=1 W=1 modules > /tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log; exit 1; }
 grep -A6 '\(ov13850\|rolex-overlay\).c.*\(warning\|error\)' /tmp/build.log && exit 1
 perl scripts/checkpatch.pl --no-tree --strict -f /w/tools/rolex-cam/ov13850.c | tail -n 40 || true
-cd /w/hasil; for m in ov13850 v4l2-cci rolex-overlay; do llvm-strip -g /w/tools/rolex-cam/$m.ko -o $m.ko; done
+cd /w/hasil; for m in ov13850 v4l2-cci dw9714 rolex-overlay; do llvm-strip -g /w/tools/rolex-cam/$m.ko -o $m.ko; done
 asli="$(find /tmp/k -name '*.ko.zst' | head -n 1)"; zstd -qdc "$asli" > /tmp/asli.ko
 modinfo -F vermagic ov13850.ko; for m in *.ko; do [ "$(modinfo -F vermagic /tmp/asli.ko)" = "$(modinfo -F vermagic $m)" ]; done
 # CFI-nya ikut kalau kernelnya pakai
@@ -34,4 +34,4 @@ ada=set(re.findall(r'__ksymtab_(\w+)',nm(*glob.glob('/tmp/ada/*.ko'),*glob.glob(
 k=[(f.split('/')[-1],x) for f in glob.glob('/w/hasil/*.ko') for x in nm('-u',f).split()[1::2] if x not in ada and b'\0'+x.encode()+b'\0' not in d]; print('yang nggak ada:',k); sys.exit(bool(k))
 PY
 apk add -q dtc; python3 /w/tools/cek-rear-dts.py > /tmp/rear.dts; dtc -I dts -O dtb -o /tmp/rear.dtbo /tmp/rear.dts; dtc -q -I dtb -O dts /tmp/rear.dtbo | grep -A12 'fixups__'
-cp /w/tools/rolex-rear.py .; ls -l
+cp /w/tools/rolex-rear.py /w/tools/rolex-fokus.py .; ls -l
