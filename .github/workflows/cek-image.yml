@@ -44,4 +44,11 @@ jobs:
           echo "== partisi boot"; sudo ls $B | grep -v dtb | xargs; sudo sed 's/pmos_[a-z_]*uuid=[^ ]*/uuid/g' $B/extlinux/extlinux.conf; sudo cat $R/etc/fstab | grep -v '^#'
           echo "== shell.env"; sudo find $R/usr/share/cheip $R/var/lib/cheip -name shell.env -exec grep -H . {} +
           [ ! -e xiaomi-rolex-boot.img ] || { ls -l xiaomi-rolex-boot.img; strings xiaomi-rolex-boot.img | grep -m3 -i lk2nd; }
+          echo "== ada di image 22 Des (kernel dan alat yang sama jalan di HP user), nggak ada di sini"
+          gh run download 51186263745 -R "$GITHUB_REPOSITORY" -n cheip-rolex -D lama; sudo mkdir -p /mnt/o
+          O=$(sudo losetup -fP --show lama/qcom-msm89x7.img); sleep 2; sudo mount -o ro "${O}p2" /mnt/o
+          isi() { sudo find "$1/lib/apk" "$1/usr/lib/apk" -name installed -exec grep -h '^P:' {} + 2>/dev/null; sudo find "$1/etc/runlevels" -type l -printf 'S:%f\n'; }
+          comm -13 <(isi $R | sort -u) <(isi /mnt/o | sort -u) | xargs
+          echo "== sebaliknya, cuma di sini"; comm -23 <(isi $R | sort -u) <(isi /mnt/o | sort -u) | xargs
+          [ ! -e xiaomi-rolex-boot.img ] || { cmp lama/lk2nd.img xiaomi-rolex-boot.img && echo "lk2nd sama"; }
           echo "SELESAI"
