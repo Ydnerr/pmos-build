@@ -38,7 +38,7 @@ jobs:
           sh ytta/tools/gabung.sh && cd src
           VER="$(tr -d ' \n' < RELEASE)"; echo "VER=$VER" >> "$GITHUB_ENV"
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
-          sed -i "s/^pkgver=.*/pkgver=$VER/; s/^pkgrel=.*/pkgrel=111/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
+          sed -i "s/^pkgver=.*/pkgver=$VER/; s/^pkgrel=.*/pkgrel=112/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
       - run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
         working-directory: src
       - uses: dtolnay/rust-toolchain@stable
@@ -83,6 +83,7 @@ jobs:
           for pk in cheip-shell postmarketos-ui-cheip "cheip-device-$DEV"; do pmbootstrap checksum "$pk"; done
           pmbootstrap build --arch aarch64 cheip-shell postmarketos-ui-cheip "cheip-device-$DEV" || { tail -n 120 "$WORK/log.txt"; exit 1; }
           mkdir ../apk && find "$WORK/packages" -name '*.apk' | grep "cheip" | xargs -I{} cp {} ../apk/ && ls -l ../apk
+          grep -a "no video plugin\|libgstvideo4linux2.so\|Applying.*v4l2\|^patching file" "$WORK/log.txt" | sort -u | tail -n 12
       - uses: actions/upload-artifact@v4
         with:
           name: paket-uji
