@@ -1,0 +1,26 @@
+name: Mesin app Android, percobaan
+
+# art_standalone dari branch PR di fork cheip-os, buat dites di HP. Isinya open source semua (Apache-2.0), nggak ada kunci
+on:
+  push:
+    branches: [bridge-coba]
+
+permissions:
+  contents: read
+
+jobs:
+  mesin:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: Ydnerr/cheip-os, ref: bridge-close-reading}
+      - uses: actions/cache@v4
+        with: {path: cache, key: "mesin-${{ github.run_id }}", restore-keys: mesin-}
+      # yang berubah cuma ART, dan ART cuma butuh bionic_translation
+      - run: |
+          mkdir -p out cache
+          sed -i 's/^for p in bionic_translation art_standalone .*; do$/for p in bionic_translation art_standalone; do/' tools/bridge_build.sh
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" -v "$PWD/cache:/cache" alpine:edge sh /src/tools/bridge_build.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: mesin-android, path: out/aarch64/art_standalone-*.apk, retention-days: 14}
