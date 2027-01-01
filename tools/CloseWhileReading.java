@@ -72,6 +72,8 @@ public class CloseWhileReading {
             if (writes) while (System.nanoTime() - last[0] < 100000000L) Thread.sleep(10);
             else Thread.sleep(rnd.nextInt(6));
             if (kind.equals("interrupted")) Thread.currentThread().interrupt();
+            // the goodbye cannot go out either, and close() waits for that as long as the socket says (not part of the correction)
+            if (writes) s.setSoTimeout(200);
             long t = System.nanoTime();
             closed[0] = true;
             s.close();
