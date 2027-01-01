@@ -1,12 +1,2 @@
 app-names-shown
-bluetooth-share
-b3cf81db097986e6c9d483ebf66f32354cdc435b
-one-app-plays
-picture-in-picture
-bluetooth-search
-bluetooth-volume
-rolex-bluetooth-awake
-indonesian
-popup-texts
-bluetooth-connected
-android-language
+indonesian-battery
