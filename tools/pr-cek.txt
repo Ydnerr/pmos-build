@@ -1,1 +1,2 @@
-bluetooth-connected settings
+indonesian-0649 CHEIP_LANG=id CHEIP_APK=1 settings files semua
+bluetooth-receive CHEIP_LANG=en files share
