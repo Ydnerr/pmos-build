@@ -107,6 +107,7 @@ def send_orbits(loc, data):
         # each server has a file of its own, and one of them is refused at the end. What went in by
         # then makes the GPS search in the wrong places and hear nothing: forget it all
         loc.ask(0x44, field(1, "B", 1))
+        give_time(loc)
         raise
 
 
@@ -140,7 +141,7 @@ def main():
             time.sleep(10)
         loc.ask(0x3A, field(1, "I", 1))  # no lock
         loc.ask(0x4A, field(1, "I", 4))  # without the servers of an operator
-        for give in give_orbits, give_time:
+        for give in give_time, give_orbits:
             try:
                 give(loc)
             except (OSError, KeyError, struct.error) as e:  # without internet: with what it has
