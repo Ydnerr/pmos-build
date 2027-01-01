@@ -31,7 +31,7 @@ public class CloseWhileReading {
                             while (talks) s.getOutputStream().write(b);
                             while (s.getInputStream().read(b) >= 0) { }
                         } catch (IOException e) { }
-                        try { s.close(); } catch (Exception e) { }
+                        try { if (talks) s.close(); else Thread.sleep(100000); } catch (Exception e) { }
                     } });
                 }
             } catch (IOException e) { throw new RuntimeException(e); }
@@ -59,10 +59,9 @@ public class CloseWhileReading {
             Object session = field(s, "ssl");
             final OutputStream out = s.getOutputStream();
             final boolean writes = kind.equals("writer");
-            final boolean[] closed = { false };
             Thread r = daemon(new Runnable() { public void run() {
                 try {
-                    if (writes) while (true) { out.write(buf); if (closed[0]) { noError[0]++; return; } }
+                    if (writes) while (true) out.write(buf);
                     while (in.read(buf) > 0) { }
                     noError[0]++;
                 } catch (IOException e) { }
@@ -70,7 +69,6 @@ public class CloseWhileReading {
             Thread.sleep(rnd.nextInt(6));
             if (kind.equals("interrupted")) Thread.currentThread().interrupt();
             long t = System.nanoTime();
-            closed[0] = true;
             s.close();
             worst = Math.max(worst, System.nanoTime() - t);
             if (kind.equals("interrupted") && !Thread.interrupted()) throw new Exception("the interruption is lost");
