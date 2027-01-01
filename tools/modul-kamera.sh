@@ -17,12 +17,13 @@ grep -A6 'rolex-cam.c.*\(warning\|error\)' /tmp/build.log && exit 1
 llvm-strip -g /w/tools/rolex-cam/rolex-cam.ko -o /w/hasil/rolex-cam.ko; cd /w/hasil
 asli="$(find /tmp/k -name '*.ko.zst' | head -n 1)"; zstd -qdc "$asli" > /tmp/asli.ko
 modinfo -F vermagic rolex-cam.ko; [ "$(modinfo -F vermagic /tmp/asli.ko)" = "$(modinfo -F vermagic rolex-cam.ko)" ]
-echo "CFI: $(llvm-nm rolex-cam.ko | grep -c __kcfi_typeid)"
+# CFI-nya ikut kalau kernelnya pakai
+grep -q '^CONFIG_CFI\(_CLANG\)\?=y' config && grep -o 'fsanitize=kcfi' /w/tools/rolex-cam/.rolex-cam.o.cmd | head -n 1
 # tiap fungsi yang dipanggil harus ada di kernel HP
 python3 - "$K" <<'PY'
 import re,subprocess,sys,zlib
 b=open(sys.argv[1],'rb').read(); d=[b]
-for m in re.finditer(b'\x1f\x8b\x08|\x28\xb5\x2f\xfd',b):
+for m in re.finditer(b'\x1f\x8b\x08|\\x28\xb5\x2f\xfd',b):
     try: d.append(zlib.decompressobj(31).decompress(b[m.start():]) if m[0][0]==0x1f else subprocess.run(['zstd','-dcqf'],input=b[m.start():],capture_output=True).stdout)
     except zlib.error: pass
 d=max(d,key=len); print('kernel',len(d)>>20,'MB')
