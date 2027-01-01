@@ -76,7 +76,7 @@ def give_time(loc):
 
 
 def give_orbits(loc):
-    """From the addresses the modem names, unless it still has them for a while"""
+    """From one of the servers the modem names, unless it still has them for a while"""
     try:
         start, hours = struct.unpack_from("<QH", loc.ask(0x37)[0x10])
         if start // (1000 if start > 10**11 else 1) + hours * 3600 > time.time() + 3600:
@@ -88,18 +88,26 @@ def give_orbits(loc):
         size = f[0x11][at]
         urls.append(f[0x11][at + 1:at + 1 + size].decode())
         at += 1 + size
-    most = min(struct.unpack_from("<II", f.get(0x10, bytes(8)))[1] or 1024, 1024)
     for url in urls + [ORBITS]:
         try:
             with urllib.request.urlopen(url, timeout=15) as r:
-                data = r.read()
-            parts = [data[i:i + most] for i in range(0, len(data), most)]
-            for n, part in enumerate(parts, 1):
-                loc.ask(0x35, field(1, "I", len(data)) + field(2, "H", len(parts)) + field(3, "H", n)
-                        + field(4, "H%ds" % len(part), len(part), part) + field(0x10, "I", 0))
+                send_orbits(loc, r.read())
             return
         except (OSError, ValueError) as e:
             print(url, e, file=sys.stderr)
+
+
+def send_orbits(loc, data):
+    parts = [data[i:i + 1024] for i in range(0, len(data), 1024)]
+    try:
+        for n, part in enumerate(parts, 1):
+            loc.ask(0x35, field(1, "I", len(data)) + field(2, "H", len(parts)) + field(3, "H", n)
+                    + field(4, "H%ds" % len(part), len(part), part) + field(0x10, "I", 0))
+    except OSError:
+        # each server has a file of its own, and one of them is refused at the end. What went in by
+        # then makes the GPS search in the wrong places and hear nothing: forget it all
+        loc.ask(0x44, field(1, "B", 1))
+        raise
 
 
 def degrees(v, width):
@@ -126,14 +134,13 @@ def listen(loc):
 def main():
     radio, loc = Service(DMS), Service(LOC)
     try:
-        # on, and it stays on, as in Android: switched off and on again, the GPS hears nothing until
-        # the phone restarts
+        # it stays on, as in Android
         if radio.ask(0x2D, last=ANSWER)[1] != b"\0":
             radio.ask(0x2E, field(1, "B", 0), ANSWER)
             time.sleep(10)
         loc.ask(0x3A, field(1, "I", 1))  # no lock
         loc.ask(0x4A, field(1, "I", 4))  # without the servers of an operator
-        for give in give_time, give_orbits:
+        for give in give_orbits, give_time:
             try:
                 give(loc)
             except (OSError, KeyError, struct.error) as e:  # without internet: with what it has
