@@ -2,7 +2,7 @@
 # wolfssljni di mesin app Android Cheip: tutup koneksi pas thread lain masih baca. Tanpa perbaikan harus crash, dengan
 # perbaikan harus lolos. Dipakai .github/workflows/cek-wolfssl.yml di alpine:edge, repo di /w
 set -eu
-apk add -q git patch gcc musl-dev linux-headers openjdk8 wolfssl-jni-dev
+apk add -q git patch gcc musl-dev linux-headers nss openjdk8 wolfssl-jni-dev
 export JAVA_HOME=/usr/lib/jvm/java-1.8-openjdk; PATH=$JAVA_HOME/bin:$PATH
 C=726860e0026668fefd0fa4fed81e1a2f419fe200
 git init -q /tmp/art; cd /tmp/art; git fetch -q --depth 1 --filter=blob:none https://github.com/nexumia-de/art_standalone $C; git config remote.origin.url https://github.com/nexumia-de/art_standalone; git config remote.origin.promisor true
