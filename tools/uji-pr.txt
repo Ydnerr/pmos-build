@@ -1,2 +1,5 @@
 app-names-shown
-indonesian-battery
+camera-photo-memory
+camera-photo-colours
+camera-lens-motor
+bluetooth-not-a-speaker
