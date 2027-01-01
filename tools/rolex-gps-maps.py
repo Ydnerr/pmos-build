@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""GPS Redmi 4A masuk ke Maps-nya Cheip. Di luar rumah, sebagai root, sekitar 8 menit.
+"""GPS Redmi 4A masuk ke Maps-nya Cheip. Di luar rumah, sebagai root, sekitar 8 menit, SESUDAH HP di-restart.
 
-Nyalain radio modemnya, terus tiga kali nyari posisi sambil nulis tiap 10 detik berapa satelit yang kedengeran dan
-seberapa teliti posisinya. Habis itu masang bagian GPS rolex dan nunggu Maps dibuka. Koordinat tidak ditampilkan.
+Nyalain radio modemnya sekali, nyari posisi, masang bagian GPS rolex, terus nunggu Maps dibuka. Paling akhir radionya
+dimatiin dan dinyalain lagi, buat mastiin itu yang bikin GPS-nya tuli. Koordinat tidak ditampilkan.
 "balik" di belakang perintahnya = semua dikembalikan."""
 import functools, os, signal, struct, subprocess, sys, time, types, urllib.request
 
 print = functools.partial(print, flush=True)
 signal.signal(signal.SIGHUP, lambda *a: sys.exit())  # SSH putus: radionya tetap dimatikan
-GPS = "https://raw.githubusercontent.com/Ydnerr/pmos-build/6735fe40d9ea4112382d6729b1cb89d3dbc067a2/tools/cheip-gps"
+GPS = "https://raw.githubusercontent.com/Ydnerr/pmos-build/9242a7dd33699b9b16875e69814e955e12cdde42/tools/cheip-gps"
 LIB, DIR = "/usr/libexec/cheip/", "/run/cheip-gnss/"
 HELPER, LAMA, BAGIAN = LIB + "cheip-helper", LIB + "cheip-helper.sebelum-gps", LIB + "cheip-gps"
 PINTU = '''				if [ -f "$D/pid" ] && kill -0 "$(cat "$D/pid")" 2>/dev/null; then exit 0; fi
@@ -82,21 +82,19 @@ def cari(loc, nama, tinggi, batas):
 
 
 subprocess.run(["pkill", "-f", BAGIAN])
+print("HP-nya nyala %.0f menit" % (float(open("/proc/uptime").read().split()[0]) / 60))
 radio, loc = g.Service(g.DMS), g.Service(g.LOC)
 loc.s.settimeout(3)
-print("Radio tadinya: %d" % radio.ask(0x2D, last=g.ANSWER)[1][0])
-try:
+mode = radio.ask(0x2D, last=g.ANSWER)[1][0]
+print("Radio: %s" % ("sudah nyala" if mode == 0 else "mati (%d), dinyalakan" % mode))
+if mode:
     radio.ask(0x2E, g.field(1, "B", 0), g.ANSWER)
     time.sleep(10)
-    loc.ask(0x3A, u32(1, 1))
-    loc.ask(0x4A, u32(1, 4))
-    print("Jam: %s. Data satelit: %s" % (coba(g.give_time, loc) or "ok", coba(g.give_orbits, loc) or "ok"))
-    loc.ask(0x21, g.field(1, "Q", 3), g.ANSWER)
-    cari(loc, "1. akurasi tinggi, radio nyala 10 detik duluan", True, 100)
-    cari(loc, "2. akurasi biasa", False, 60)
-    cari(loc, "3. akurasi tinggi lagi", True, 60)
-finally:
-    coba(radio.ask, 0x2E, g.field(1, "B", 1), g.ANSWER)
+loc.ask(0x3A, u32(1, 1))
+loc.ask(0x4A, u32(1, 4))
+print("Jam: %s. Data satelit: %s" % (coba(g.give_time, loc) or "ok", coba(g.give_orbits, loc) or "ok"))
+loc.ask(0x21, g.field(1, "Q", 3), g.ANSWER)
+cari(loc, "1. sesudah restart, radionya baru sekali dinyalakan", True, 100)
 
 s = open(HELPER).read()
 if KAIT not in s:
@@ -127,4 +125,10 @@ while time.time() - mulai < 300 and (dapat is None or time.time() - dapat < 20):
         print("  MAPS DAPAT POSISI sesudah %.0f detik" % (dapat - minta))
 if dapat is None:
     print("  Maps %s" % ("nggak dapat posisi" if minta else "nggak pernah minta posisi"))
+subprocess.run(["pkill", "-f", BAGIAN])
+radio.ask(0x2E, g.field(1, "B", 1), g.ANSWER)
+time.sleep(5)
+radio.ask(0x2E, g.field(1, "B", 0), g.ANSWER)
+time.sleep(10)
+cari(loc, "2. radionya dimatikan lalu dinyalakan lagi", True, 60)
 print("== selesai, kirim semuanya, dan bilang titiknya di peta bener atau nggak")
