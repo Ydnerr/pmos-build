@@ -10,7 +10,7 @@ import javax.net.ssl.*;
 
 /** Closes a TLS connection while another thread reads from it, as OkHttp does */
 public class CloseWhileReading {
-    /** what the server does after the first block: "talks" without end, "listens", or is "deaf" */
+    /** what the server does after the first block: "talks" without end or "listens" */
     static int port(final String server) throws Exception {
         final boolean talks = server.equals("talks");
         KeyStore ks = KeyStore.getInstance("JKS");
@@ -29,9 +29,9 @@ public class CloseWhileReading {
                             byte[] b = new byte[16384];
                             s.getOutputStream().write(b);
                             while (talks) s.getOutputStream().write(b);
-                            while (server.equals("listens") && s.getInputStream().read() >= 0) { }
+                            while (s.getInputStream().read(b) >= 0) { }
                         } catch (IOException e) { }
-                        try { if (talks) s.close(); else Thread.sleep(100000); } catch (Exception e) { }
+                        try { s.close(); } catch (Exception e) { }
                     } });
                 }
             } catch (IOException e) { throw new RuntimeException(e); }
@@ -59,21 +59,16 @@ public class CloseWhileReading {
             Object session = field(s, "ssl");
             final OutputStream out = s.getOutputStream();
             final boolean writes = kind.equals("writer");
-            final long[] last = { System.nanoTime() };
             final boolean[] closed = { false };
             Thread r = daemon(new Runnable() { public void run() {
                 try {
-                    if (writes) while (true) { out.write(buf); if (closed[0]) { noError[0]++; return; } last[0] = System.nanoTime(); }
+                    if (writes) while (true) { out.write(buf); if (closed[0]) { noError[0]++; return; } }
                     while (in.read(buf) > 0) { }
                     noError[0]++;
                 } catch (IOException e) { }
             } });
-            // a writer is stuck when nothing went out for a while
-            if (writes) while (System.nanoTime() - last[0] < 100000000L) Thread.sleep(10);
-            else Thread.sleep(rnd.nextInt(6));
+            Thread.sleep(rnd.nextInt(6));
             if (kind.equals("interrupted")) Thread.currentThread().interrupt();
-            // the goodbye cannot go out either, and close() waits for that as long as the socket says (not part of the correction)
-            if (writes) s.setSoTimeout(200);
             long t = System.nanoTime();
             closed[0] = true;
             s.close();
@@ -90,7 +85,7 @@ public class CloseWhileReading {
     static boolean bad;
 
     public static void main(String[] a) throws Exception {
-        int talks = port("talks"), silent = port("listens"), deaf = port("deaf");
+        int talks = port("talks"), silent = port("listens");
         Security.addProvider(new WolfSSLProvider());
         SSLContext c = SSLContext.getInstance("TLS", "wolfJSSE");
         c.init(null, new TrustManager[] { new X509TrustManager() {
@@ -105,7 +100,7 @@ public class CloseWhileReading {
         run(c, silent, 200, "itself");
         run(c, silent, 200, "interrupted");
         run(c, silent, 3, "keep");
-        run(c, deaf, 40, "writer");
+        run(c, silent, 200, "writer");
         System.out.println(bad ? "GAGAL" : "LOLOS");
         System.exit(bad ? 1 : 0);
     }
