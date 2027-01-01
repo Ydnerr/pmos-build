@@ -15,9 +15,9 @@
 
 #define PIN(n)	(tlmm + ((n) - 26) * 0x1000)	/* its setup, and 4 bytes further what it puts out */
 
-/* l17, for the motor of the focus, is on already: our device package keeps it on for the fuel gauge, and nobody may
- * switch a supply that is always on */
-static struct regulator_bulk_data rails[] = { { "l22" }, { "l6" }, { "l23" } };
+/* The front camera has the same three supplies, so they are asked for in its name. By their own names ("l22") the kernel
+ * answers with the copies of its SPMI driver, which nobody may switch */
+static struct regulator_bulk_data rails[] = { { "avdd" }, { "dovdd" }, { "dvdd" } };
 
 /* Two bytes of a register. Without one: only whether somebody answers */
 static int ask(struct i2c_adapter *bus, u8 at, int reg)
@@ -34,13 +34,14 @@ static int __init rolex_cam(void)
 	struct of_phandle_args gcc = {
 		.np = of_find_compatible_node(NULL, NULL, "qcom,gcc-msm8917"), .args_count = 1, .args = { GCC_CAMSS_MCLK0_CLK }
 	};
-	struct i2c_adapter *bus = of_find_i2c_adapter_by_node(of_find_node_by_path("/soc@0/cci@1b0c000/i2c-bus@0"));
+	struct i2c_client *front = of_find_i2c_device_by_node(of_find_compatible_node(NULL, NULL, "ovti,ov5675"));
+	struct i2c_adapter *bus = front ? front->adapter : NULL;
 	struct clk *mclk = of_clk_get_from_provider(&gcc);
 	void __iomem *tlmm = ioremap(0x1000000 + 26 * 0x1000, 11 * 0x1000);
 	u32 was[] = { readl(PIN(26)), readl(PIN(35)), readl(PIN(36)) };
 	int i, at;
 
-	if (!bus || IS_ERR(mclk) || regulator_bulk_get(NULL, ARRAY_SIZE(rails), rails)) {
+	if (!bus || IS_ERR(mclk) || regulator_bulk_get(&front->dev, ARRAY_SIZE(rails), rails)) {
 		pr_info("bus %d, clock %d: cannot ask\n", !!bus, PTR_ERR_OR_ZERO(mclk));
 		return -ENODEV;
 	}
@@ -80,7 +81,7 @@ static int __init rolex_cam(void)
 out:
 	regulator_bulk_free(ARRAY_SIZE(rails), rails);
 	clk_put(mclk);
-	put_device(&bus->dev);
+	put_device(&front->dev);
 	iounmap(tlmm);
 	return -ENODEV;
 }
