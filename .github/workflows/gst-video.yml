@@ -1,0 +1,23 @@
+name: Plugin video rolex
+
+# Plugin video4linux2 GStreamer dengan dua perbaikan punya Lumia 950 XL (devices/microsoft-cityman/gst-v4l2 di cheip-os):
+# lompat durasi bikin plugin-nya nunggu kuncinya sendiri, dan habis lompat chip videonya nggak ngasih gambar lagi
+on:
+  push:
+    branches: [gst-video]
+
+permissions:
+  contents: write
+
+jobs:
+  plugin:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/w" alpine:edge sh /w/tools/gst-video.sh
+      # di branch sendiri, biar HP-nya bisa ngambil langsung
+      - run: |
+          sudo chown -R "$USER" hasil && cd hasil && git init -q -b gst-video-hasil && git add -A
+          git -c user.name=ci -c user.email=ci@example.org commit -qm "$GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" gst-video-hasil
