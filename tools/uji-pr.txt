@@ -1,7 +1,5 @@
 app-names-shown
-camera-photo-memory
 camera-photo-colours
 camera-lens-motor
 camera-focus-measure
-bluetooth-not-a-speaker
 paused-sound-card

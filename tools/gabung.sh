@@ -2,7 +2,7 @@
 # Calon rilis Cheip (branch round-*) + branch PR di uji-pr.txt + patch Aeri dan Stream Tube (bukan PR, cuma buat build
 # kita), di folder src
 set -eu
-git clone -q --filter=blob:none -b round-0650 https://github.com/cheipstudio-cmyk/cheip-os src && cd src && git reset -q --hard c36fa597
+git clone -q --filter=blob:none -b main https://github.com/cheipstudio-cmyk/cheip-os src && cd src && git reset -q --hard 5ff2b4fd
 git config user.name uji && git config user.email uji@example.org
 echo "Cheip $(cat RELEASE) $(git log -1 --format='%h %ci')"
 for b in $(cat ../ytta/tools/uji-pr.txt); do
