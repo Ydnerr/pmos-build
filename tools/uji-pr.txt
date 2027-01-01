@@ -1,5 +1,6 @@
 app-names-shown
 camera-photo-colours
+camera-dark-photo
 camera-lens-motor
 camera-focus-measure
 paused-sound-card
