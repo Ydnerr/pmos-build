@@ -8,7 +8,7 @@ import functools, os, signal, struct, subprocess, sys, time, types, urllib.reque
 
 print = functools.partial(print, flush=True)
 signal.signal(signal.SIGHUP, lambda *a: sys.exit())  # SSH putus: radionya tetap dimatikan
-GPS = "https://raw.githubusercontent.com/Ydnerr/pmos-build/7ecbfdccf80a671309b85e0a2d2c58105ddc37a8/tools/cheip-gps"
+GPS = "https://raw.githubusercontent.com/Ydnerr/pmos-build/67b2aa13f0df5caa041cd2fe37d4a136ea63a13d/tools/cheip-gps"
 LIB, DIR = "/usr/libexec/cheip/", "/run/cheip-gnss/"
 HELPER, LAMA, BAGIAN = LIB + "cheip-helper", LIB + "cheip-helper.sebelum-gps", LIB + "cheip-gps"
 PINTU = '''				if [ -f "$D/pid" ] && kill -0 "$(cat "$D/pid")" 2>/dev/null; then exit 0; fi
@@ -64,7 +64,7 @@ def dengar(loc, nama, batas, lanjut):
             continue
         _, pesan, f = r
         if pesan == 0x25 and 0x10 in f:
-            ada = [s for s in struct.iter_unpack("<IIHBIBfff", f[0x10][1:1 + f[0x10][0] * 28]) if s[0] & 0x80 and s[8] > 0]
+            ada = [s for s in struct.iter_unpack("<IIHBIBfff", f[0x10][1:][:(len(f[0x10]) - 1) // 28 * 28]) if s[0] & 0x80 and s[8] > 0]
             sat = sat or (ada and t)
         elif pesan == 0x24:
             s = struct.unpack("<I", f[1])[0]
@@ -91,10 +91,11 @@ try:
     loc.ask(0x4A, u32(1, 4))
     print("Jam: %s" % (coba(g.give_time, loc) or "ok"))
     f = loc.ask(0x36)
-    besar, most = struct.unpack_from("<II", f[0x10])
+    besar, most = struct.unpack_from("<II", f.get(0x10, bytes(8)))
+    print("  isi jawabannya: %s" % {hex(k): len(v) for k, v in f.items()})
     print("Berkas satelit, paling besar %d, sepotong %d:" % (besar, most))
-    urls, at = [], 1
-    for _ in range(f[0x11][0]):
+    urls, at, most = [], 1, min(most or 1024, 1024)
+    for _ in range(f.get(0x11, b"\0")[0]):
         urls.append(f[0x11][at + 1:at + 1 + f[0x11][at]].decode())
         at += 1 + f[0x11][at]
     terima = None
