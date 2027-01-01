@@ -39,7 +39,7 @@ static int __init rolex_cam(void)
 	int i, at;
 
 	if (!bus || IS_ERR(mclk) || regulator_bulk_get(NULL, ARRAY_SIZE(rails), rails)) {
-		pr_info("bus %d, clock %ld: cannot ask\n", !!bus, PTR_ERR_OR_ZERO(mclk));
+		pr_info("bus %d, clock %d: cannot ask\n", !!bus, PTR_ERR_OR_ZERO(mclk));
 		return -ENODEV;
 	}
 	regulator_set_voltage(rails[3].consumer, 2850000, 2850000);
