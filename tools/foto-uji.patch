@@ -2,7 +2,7 @@ diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
 index 5557c68b..510bc2a7 100644
 --- a/shell/src/bin/screens.rs
 +++ b/shell/src/bin/screens.rs
-@@ -1257,6 +1257,218 @@ fn main() {
+@@ -1257,6 +1257,220 @@ fn main() {
          ctx.shot("detox-bedside");
          return;
      }
@@ -75,6 +75,7 @@ index 5557c68b..510bc2a7 100644
 +        };
 +        let (w, h) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
 +        sys.invoke_pref("tiles".into(), 1);
++        ui.global::<Style>().invoke_set_palette(0); // no event loop here, the look comes with the colour
 +        shell.set_screen(ScreenId::Home);
 +        ctx.advance(1500);
 +        ctx.shot("home");
@@ -201,6 +202,7 @@ index 5557c68b..510bc2a7 100644
 +        let (x, h) = (w_px() as f32 / 4.0, h_px() as f32 / 2.0);
 +        let sys = ui.global::<Sys>();
 +        sys.invoke_pref("tiles".into(), 1);
++        ui.global::<Style>().invoke_set_palette(0); // no event loop here, the look comes with the colour
 +        shell.set_screen(ScreenId::Home);
 +        for (name, glass) in [("solid", 0), ("see-through", 1)] {
 +            sys.invoke_pref("tiles_glass".into(), glass);
