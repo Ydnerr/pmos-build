@@ -2,7 +2,7 @@ diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
 index 5557c68b..e85a97f2 100644
 --- a/shell/src/bin/screens.rs
 +++ b/shell/src/bin/screens.rs
-@@ -1257,6 +1257,102 @@ fn main() {
+@@ -1257,6 +1257,103 @@ fn main() {
          ctx.shot("detox-bedside");
          return;
      }
@@ -64,6 +64,7 @@ index 5557c68b..e85a97f2 100644
 +        ctx.advance(900);
 +        cheip_shell::controller::on_key(cheip_shell::keys::Key::Power);
 +        ctx.advance(3000);
++        std::thread::sleep(std::time::Duration::from_secs(2)); // two presses close together open the camera
 +        cheip_shell::controller::on_key(cheip_shell::keys::Key::Wake);
 +        ctx.shot("low-wake");
 +        ctx.advance(900);
