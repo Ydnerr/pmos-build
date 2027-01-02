@@ -1,1 +1,1 @@
-tiles-turn CHEIP_TILETURN
+tiles-arrow CHEIP_TILEARROW

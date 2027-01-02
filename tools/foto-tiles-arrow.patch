@@ -1,0 +1,33 @@
+diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
+index 5557c68b..d71a7fc3 100644
+--- a/shell/src/bin/screens.rs
++++ b/shell/src/bin/screens.rs
+@@ -1257,6 +1257,28 @@ fn main() {
+         ctx.shot("detox-bedside");
+         return;
+     }
++    if std::env::var("CHEIP_TILEARROW").is_ok() {
++        let button = slint::platform::PointerEventButton::Left;
++        let (x, h) = (w_px() as f32 / 4.0, h_px() as f32 / 2.0);
++        let sys = ui.global::<Sys>();
++        sys.invoke_pref("tiles".into(), 1);
++        shell.set_screen(ScreenId::Home);
++        for (name, glass) in [("solid", 0), ("see-through", 1)] {
++            sys.invoke_pref("tiles_glass".into(), glass);
++            ctx.advance(1500);
++            for _ in 0..8 {
++                window.dispatch_event(WindowEvent::PointerPressed { position: slint::LogicalPosition::new(x, h * 0.85), button });
++                for k in 1..=10 {
++                    window.dispatch_event(WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, h * (0.85 - 0.07 * k as f32)) });
++                    ctx.advance(16);
++                }
++                window.dispatch_event(WindowEvent::PointerReleased { position: slint::LogicalPosition::new(x, h * 0.15), button });
++                ctx.advance(900);
++            }
++            ctx.shot(name);
++        }
++        return;
++    }
+     // CHEIP_PREVIEW: the screens added lately (Store, new contact with country
+     // code, new message with contacts, keyboard edit bar)
+     if std::env::var("CHEIP_PREVIEW").is_ok() {
