@@ -209,8 +209,10 @@ f.g('''    border-radius: ta.pressed ? 18px : (root.on && root.wide < 0.5 ? 20px
     background: root.on ? Theme.primary : Theme.container-high;
 ''','''    border-radius: Theme.tiles ? 0px : ta.pressed ? 18px : (root.on && root.wide < 0.5 ? 20px : self.height / 2);
     background: root.on ? Theme.primary : Theme.tiles && ta.pressed ? Theme.container-highest : Theme.container-high;
-    if Theme.tiles: Icon { x: 7px; y: 7px; d: root.glyph; size: 22px; tint: root.on ? Theme.on-primary : Theme.on-surface; }
-    if Theme.tiles: Text {
+    // sideways the keys are too low for a name
+    property <bool> low: root.height < 60px;
+    if Theme.tiles: Icon { x: root.low ? (root.width - 22px) / 2 : 7px; y: root.low ? (root.height - 22px) / 2 : 7px; d: root.glyph; size: 22px; tint: root.on ? Theme.on-primary : Theme.on-surface; }
+    if Theme.tiles && !root.low: Text {
         x: 8px; y: parent.height - self.height - 5px; width: parent.width - 10px; wrap: word-wrap;
         text: root.label.to-uppercase(); color: root.on ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 10px; font-weight: 500;
     }
