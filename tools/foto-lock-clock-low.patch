@@ -76,7 +76,7 @@ index 5557c68b..e85a97f2 100644
 +        release(x, y);
 +        ui.global::<DetoxG>().set_active(false);
 +        ctx.advance(900);
-+        for n in [0, 2, 8] {
++        for n in [0, 2, 8, 9] {
 +            ui.global::<Style>().invoke_set_wallpaper(n);
 +            ctx.advance(900);
 +            ctx.shot(&format!("low-wallpaper-{n}"));
