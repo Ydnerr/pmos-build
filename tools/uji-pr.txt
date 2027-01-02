@@ -7,3 +7,5 @@ paused-sound-card
 first-start-city
 rolex-camera-colours
 rolex-microphone
+tiles-keys
+lock-clock-low
