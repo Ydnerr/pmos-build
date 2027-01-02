@@ -1,0 +1,28 @@
+diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
+index 5557c68b..e9b5b223 100644
+--- a/shell/src/bin/screens.rs
++++ b/shell/src/bin/screens.rs
+@@ -1795,6 +1795,8 @@ fn main() {
+     if std::env::var("CHEIP_SETUP").is_ok() {
+         let g = ui.global::<cheip_shell::Setup>();
+         g.set_show(true);
++        ui.global::<cheip_shell::Settings>().set_timezone("Etc/UTC".into());
++        ui.global::<cheip_shell::Clock>().set_local_city("UTC".into());
+         for step in [0, 5, 1, 2] {
+             g.set_step(step);
+             ctx.advance(500);
+@@ -1802,6 +1804,14 @@ fn main() {
+         }
+         g.set_step(5);
+         ctx.advance(300);
++        let p = slint::LogicalPosition::new(w_px() as f32 / 2.0 - 60.0, h_px() as f32 / 2.0 - 68.0);
++        window.dispatch_event(WindowEvent::PointerPressed { position: p, button: slint::platform::PointerEventButton::Left });
++        window.dispatch_event(WindowEvent::PointerReleased { position: p, button: slint::platform::PointerEventButton::Left });
++        ctx.advance(700);
++        ctx.shot("setup-5-next");
++        ui.global::<cheip_shell::Clock>().set_city_picking(false);
++        g.set_step(5);
++        ctx.advance(300);
+         cheip_shell::ctl_clock::open_zone_picker(&ui);
+         ctx.advance(700);
+         ctx.shot("setup-zone-list");

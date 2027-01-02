@@ -1,1 +1,1 @@
-camera-focus-measure camera
+first-start-city CHEIP_SETUP
