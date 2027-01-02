@@ -4,3 +4,6 @@ camera-dark-photo
 camera-lens-motor
 camera-focus-measure
 paused-sound-card
+first-start-city
+rolex-camera-colours
+rolex-microphone
