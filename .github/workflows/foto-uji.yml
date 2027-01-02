@@ -1,0 +1,31 @@
+name: Foto paket uji
+
+# Isi paket uji (tools/gabung.sh, sama persis dengan branch uji-pr) difoto pakai adegan di tools/foto-uji.patch,
+# supaya kelihatan dulu sebelum dipasang di HP
+on:
+  push:
+    branches: [foto-uji]
+
+permissions:
+  contents: read
+
+jobs:
+  foto:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    env: {CARGO_INCREMENTAL: 0, CARGO_PROFILE_DEV_DEBUG: 0, FAKETIME_DONT_FAKE_MONOTONIC: 1}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: ytta, sparse-checkout: tools}
+      - run: |
+          sh ytta/tools/gabung.sh && git -C src apply ../ytta/tools/foto-uji.patch
+          for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg mupdf-tools libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev faketime > /dev/null && break; sleep 20; done
+      - uses: dtolnay/rust-toolchain@stable
+      - working-directory: src/shell
+        run: |
+          cargo build --config profile.dev.package.zeno.overflow-checks=false --no-default-features --features screens --bin cheip-screens 2>&1 | tail -n 3
+          for f in CHEIP_TILELOOK CHEIP_TILETURN CHEIP_TILEARROW; do
+            echo "tegak/$f $f=1"; echo "miring/$f $f=1 CHEIP_W=1280 CHEIP_H=720"
+          done | xargs -P4 -I{} sh -c 'set -- {}; d=$1; shift; TMPDIR=$(mktemp -d) env CHEIP_LANG=id "$@" timeout 900 faketime -f "2026-12-24 09:41:00" target/debug/cheip-screens ../../foto/$d > /dev/null || echo "GAGAL $d"'
+      - uses: actions/upload-artifact@v4
+        with: {name: foto-uji, path: foto, retention-days: 7}
