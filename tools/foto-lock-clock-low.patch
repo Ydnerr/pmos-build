@@ -1,0 +1,62 @@
+diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
+index 5557c68b..e85a97f2 100644
+--- a/shell/src/bin/screens.rs
++++ b/shell/src/bin/screens.rs
+@@ -1257,6 +1257,57 @@ fn main() {
+         ctx.shot("detox-bedside");
+         return;
+     }
++    if std::env::var("CHEIP_LOCKLOW").is_ok() {
++        let sys = ui.global::<Sys>();
++        let (w, h) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
++        let button = slint::platform::PointerEventButton::Left;
++        let press = |x: f32, y: f32| { window.dispatch_event(WindowEvent::PointerPressed { position: slint::LogicalPosition::new(x, y), button }); };
++        let mv = |x: f32, y: f32| { window.dispatch_event(WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, y) }); };
++        let release = |x: f32, y: f32| { window.dispatch_event(WindowEvent::PointerReleased { position: slint::LogicalPosition::new(x, y), button }); };
++        ui.global::<Weather>().set_temp("29°".into());
++        shell.set_screen(ScreenId::Lock);
++        for (name, low) in [("middle", false), ("low", true)] {
++            sys.set_lock_low(low);
++            ctx.advance(600);
++            ctx.shot(name);
++        }
++        press(42.0, h - 42.0);
++        release(42.0, h - 42.0);
++        ctx.advance(500);
++        ctx.shot("low-notification");
++        press(42.0, h - 42.0);
++        release(42.0, h - 42.0);
++        ctx.advance(500);
++        {
++            let au = ui.global::<cheip_shell::Audio>();
++            au.set_active(true); au.set_playing(true); au.set_title("Midnight Synthwave".into()); au.set_sub("Kiasmos".into()); au.set_progress(0.62);
++            ctx.advance(600);
++            ctx.shot("low-music");
++            au.set_active(false);
++        }
++        let (x, y) = (w * 0.45, h * 0.62);
++        for (name, lock) in [("low-drag", 0), ("low-drag-pin", 1)] {
++            shell.set_screen(ScreenId::Lock);
++            sys.set_lock_type(lock);
++            ctx.advance(900);
++            press(x, y);
++            for k in 1..=12 { mv(x, y - k as f32 * 15.0); ctx.advance(16); }
++            ctx.shot(name);
++            release(x, y - 180.0);
++            ctx.advance(64);
++            ctx.shot(&format!("{name}-let-go"));
++            ctx.advance(900);
++            ctx.shot(&format!("{name}-done"));
++        }
++        sys.set_lock_type(0);
++        shell.set_screen(ScreenId::Home);
++        ctx.advance(900);
++        open("settings");
++        ui.global::<cheip_shell::Settings>().invoke_open_page("lockscreen".into());
++        ctx.advance(900);
++        ctx.shot("settings");
++        return;
++    }
+     // CHEIP_PREVIEW: the screens added lately (Store, new contact with country
+     // code, new message with contacts, keyboard edit bar)
+     if std::env::var("CHEIP_PREVIEW").is_ok() {

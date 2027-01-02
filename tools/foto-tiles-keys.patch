@@ -1,0 +1,37 @@
+diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
+index 5557c68b..a223287b 100644
+--- a/shell/src/bin/screens.rs
++++ b/shell/src/bin/screens.rs
+@@ -1257,6 +1257,32 @@ fn main() {
+         ctx.shot("detox-bedside");
+         return;
+     }
++    if std::env::var("CHEIP_TILEKEYS").is_ok() {
++        use cheip_shell::{controller::on_key, keys::Key, Tiles};
++        let t = ui.global::<Tiles>();
++        ui.global::<Sys>().invoke_pref("tiles".into(), 1);
++        shell.set_screen(ScreenId::Home);
++        ctx.advance(1500);
++        ctx.shot("tiles");
++        for (name, key) in [("back", Key::Back), ("home", Key::Home)] {
++            t.invoke_fill_list();
++            t.set_list_open(true);
++            ctx.advance(900);
++            ctx.shot(&format!("list-before-{name}"));
++            on_key(key);
++            ctx.advance(900);
++            ctx.shot(&format!("list-after-{name}"));
++            eprintln!("{name}: list open {}", t.get_list_open());
++            t.set_list_open(false);
++            ctx.advance(900);
++        }
++        shell.set_screen(ScreenId::Switcher);
++        ctx.advance(600);
++        on_key(Key::Home);
++        ctx.advance(900);
++        eprintln!("recent apps and Home: on the home {}", shell.get_screen() == ScreenId::Home);
++        return;
++    }
+     // CHEIP_PREVIEW: the screens added lately (Store, new contact with country
+     // code, new message with contacts, keyboard edit bar)
+     if std::env::var("CHEIP_PREVIEW").is_ok() {

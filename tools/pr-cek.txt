@@ -1,1 +1,2 @@
-first-start-city CHEIP_SETUP
+lock-clock-low CHEIP_LOCKLOW
+tiles-keys CHEIP_TILEKEYS
