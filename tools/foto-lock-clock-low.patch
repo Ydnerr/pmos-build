@@ -2,7 +2,7 @@ diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
 index 5557c68b..e85a97f2 100644
 --- a/shell/src/bin/screens.rs
 +++ b/shell/src/bin/screens.rs
-@@ -1257,6 +1257,57 @@ fn main() {
+@@ -1257,6 +1257,71 @@ fn main() {
          ctx.shot("detox-bedside");
          return;
      }
@@ -14,12 +14,19 @@ index 5557c68b..e85a97f2 100644
 +        let mv = |x: f32, y: f32| { window.dispatch_event(WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, y) }); };
 +        let release = |x: f32, y: f32| { window.dispatch_event(WindowEvent::PointerReleased { position: slint::LogicalPosition::new(x, y), button }); };
 +        ui.global::<Weather>().set_temp("29°".into());
++        sys.invoke_pref("tiles".into(), 1);
 +        shell.set_screen(ScreenId::Lock);
 +        for (name, low) in [("middle", false), ("low", true)] {
 +            ui.global::<cheip_shell::Settings>().invoke_row_toggled("p:lock_low".into(), low);
 +            ctx.advance(600);
 +            ctx.shot(name);
 +        }
++        press(w * 0.45, h * 0.3);
++        release(w * 0.45, h * 0.3);
++        ctx.advance(120);
++        ctx.shot("low-tap");
++        ctx.advance(900);
++        ctx.shot("low-tap-after");
 +        press(42.0, h - 42.0);
 +        release(42.0, h - 42.0);
 +        ctx.advance(500);
@@ -49,6 +56,13 @@ index 5557c68b..e85a97f2 100644
 +            ctx.shot(&format!("{name}-done"));
 +        }
 +        sys.set_lock_type(0);
++        shell.set_screen(ScreenId::Lock);
++        for n in [0, 2, 8] {
++            ui.global::<Style>().invoke_set_wallpaper(n);
++            ctx.advance(900);
++            ctx.shot(&format!("low-wallpaper-{n}"));
++        }
++        ui.global::<Style>().invoke_set_wallpaper(1);
 +        shell.set_screen(ScreenId::Home);
 +        ctx.advance(900);
 +        open("settings");
