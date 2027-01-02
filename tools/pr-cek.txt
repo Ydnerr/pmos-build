@@ -1,1 +1,2 @@
-tiles-arrow CHEIP_TILEARROW
+tiles-turn CHEIP_TILETURN
+tiles-slanted-swipe CHEIP_TILESLANT

@@ -1,0 +1,54 @@
+diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
+index 5557c68b..54a44642 100644
+--- a/shell/src/bin/screens.rs
++++ b/shell/src/bin/screens.rs
+@@ -1257,6 +1257,49 @@ fn main() {
+         ctx.shot("detox-bedside");
+         return;
+     }
++    if std::env::var("CHEIP_TILESLANT").is_ok() {
++        let t = ui.global::<cheip_shell::Tiles>();
++        let button = slint::platform::PointerEventButton::Left;
++        let (w, h) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
++        // dir -1 from the tiles to the list, 1 back; slant: px down for each px aside
++        let swipe = |dir: f32, slant: f32, hook: bool| {
++            let (x0, y0) = (if dir < 0.0 { w * 0.8 } else { w * 0.2 }, h * 0.5);
++            let mut position = slint::LogicalPosition::new(x0, y0);
++            cheip_shell::ctl_tiles::steady(&ui, 0, 0, x0, y0);
++            window.dispatch_event(WindowEvent::PointerPressed { position, button });
++            for k in 1..=20 {
++                let d = w * 0.5 * k as f32 / 20.0;
++                let (x, y) = (x0 + dir * d, y0 + slant * d);
++                let told = cheip_shell::ctl_tiles::steady(&ui, 1, 0, x, y);
++                position = slint::LogicalPosition::new(x, if hook { told } else { y });
++                window.dispatch_event(WindowEvent::PointerMoved { position });
++                ctx.advance(8);
++            }
++            window.dispatch_event(WindowEvent::PointerReleased { position, button });
++            ctx.advance(1200);
++        };
++        ui.global::<Sys>().invoke_pref("tiles".into(), 1);
++        shell.set_screen(ScreenId::Home);
++        ctx.advance(1500);
++        for hook in [false, true] {
++            for slant in [0.0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 1.0] {
++                swipe(-1.0, slant, hook);
++                let to = t.get_list_open();
++                if !to {
++                    swipe(-1.0, 0.0, false);
++                }
++                let ready = t.get_list_open();
++                swipe(1.0, slant, hook);
++                let back = !t.get_list_open();
++                if !back {
++                    swipe(1.0, 0.0, false);
++                }
++                eprintln!("SLANT hook {hook} slant {slant}: to the list {to}, (open {ready}), back {back}, now open {}", t.get_list_open());
++            }
++        }
++        ctx.shot("after");
++        return;
++    }
+     // CHEIP_PREVIEW: the screens added lately (Store, new contact with country
+     // code, new message with contacts, keyboard edit bar)
+     if std::env::var("CHEIP_PREVIEW").is_ok() {

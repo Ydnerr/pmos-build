@@ -1,26 +1,28 @@
 diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
-index 5557c68b..9e0dcc22 100644
+index 5557c68b..2ce712dd 100644
 --- a/shell/src/bin/screens.rs
 +++ b/shell/src/bin/screens.rs
-@@ -1257,6 +1257,66 @@ fn main() {
+@@ -1257,6 +1257,137 @@ fn main() {
          ctx.shot("detox-bedside");
          return;
      }
 +    if std::env::var("CHEIP_TILETURN").is_ok() {
 +        let t = ui.global::<cheip_shell::Tiles>();
++        let sys = ui.global::<Sys>();
 +        let button = slint::platform::PointerEventButton::Left;
++        let at = |x: f32, y: f32| slint::LogicalPosition::new(x, y);
 +        let tap = |x: f32, y: f32| {
-+            let position = slint::LogicalPosition::new(x, y);
-+            window.dispatch_event(WindowEvent::PointerPressed { position, button });
-+            window.dispatch_event(WindowEvent::PointerReleased { position, button });
++            window.dispatch_event(WindowEvent::PointerPressed { position: at(x, y), button });
++            window.dispatch_event(WindowEvent::PointerReleased { position: at(x, y), button });
 +        };
-+        ui.global::<Sys>().invoke_pref("tiles".into(), 1);
++        let (w, h) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
++        sys.invoke_pref("tiles".into(), 1);
 +        shell.set_screen(ScreenId::Home);
 +        ctx.advance(1500);
 +        ctx.shot("home");
 +        for round in ["first", "again"] {
 +            tap(130.0, 90.0);
-+            println!("{round}: turning {}", t.get_turning());
++            eprintln!("TURN {round}: {}", t.get_turning());
 +            for ms in [80, 80, 80, 80, 80, 80] {
 +                ctx.advance(ms);
 +                ctx.shot(&format!("{round}-open"));
@@ -35,11 +37,46 @@ index 5557c68b..9e0dcc22 100644
 +            ctx.advance(900);
 +            ctx.shot(&format!("{round}-closed"));
 +        }
++        // the closing gesture: up from the bottom, and let go
++        tap(130.0, 90.0);
++        ctx.advance(1500);
++        window.dispatch_event(WindowEvent::PointerPressed { position: at(w / 2.0, h - 6.0), button });
++        for k in 1..=9 {
++            window.dispatch_event(WindowEvent::PointerMoved { position: at(w / 2.0, h - 6.0 - 12.0 * k as f32) });
++            ctx.advance(16);
++        }
++        ctx.shot("gesture-held");
++        window.dispatch_event(WindowEvent::PointerReleased { position: at(w / 2.0, h - 6.0 - 108.0), button });
++        eprintln!("TURN gesture: {} open {} screen {:?}", t.get_turning(), shell.get_app_open(), shell.get_screen());
++        for ms in [48, 48, 48, 48, 64, 64, 64, 64] {
++            ctx.advance(ms);
++            ctx.shot("gesture-close");
++        }
++        ctx.advance(900);
++        // the battery tile opens a page of the settings
++        t.invoke_open("tile:battery".into(), 200.0, 300.0, 60.0);
++        eprintln!("TURN battery: {} open {}", t.get_turning(), shell.get_app_open());
++        ctx.advance(160);
++        ctx.shot("battery");
++        ctx.advance(200);
++        ctx.shot("battery");
++        ctx.advance(1200);
++        // another home chosen while the app is open: it closes that home's way
++        sys.invoke_pref("tiles".into(), 0);
++        ctx.advance(300);
++        shell.invoke_close_app();
++        for ms in [120, 120, 120] {
++            ctx.advance(ms);
++            ctx.shot("other-home");
++        }
++        ctx.advance(900);
++        sys.invoke_pref("tiles".into(), 1);
++        ctx.advance(900);
 +        t.invoke_fill_list();
 +        t.set_list_open(true);
 +        ctx.advance(900);
-+        tap(130.0, h_px() as f32 / 4.0);
-+        println!("list: turning {} open {}", t.get_turning(), shell.get_app_open());
++        tap(130.0, h / 2.0);
++        eprintln!("TURN list: {} open {}", t.get_turning(), shell.get_app_open());
 +        for ms in [120, 120, 120, 120] {
 +            ctx.advance(ms);
 +            ctx.shot("list-open");
@@ -47,23 +84,57 @@ index 5557c68b..9e0dcc22 100644
 +        ctx.advance(900);
 +        // into the recent apps: the window shrinks into its card
 +        ui.invoke_hw_recents();
-+        println!("recents: turning {}", t.get_turning());
++        eprintln!("TURN recents: {}", t.get_turning());
 +        for ms in [120, 120, 120] {
 +            ctx.advance(ms);
 +            ctx.shot("into-recents");
 +        }
 +        ctx.advance(900);
++        // and in the middle of the turn
 +        shell.set_screen(ScreenId::Home);
-+        ui.global::<Sys>().invoke_pref("tiles".into(), 0);
++        ctx.advance(900);
++        tap(130.0, 90.0);
++        ctx.advance(400);
++        ctx.shot("half-way");
++        ui.invoke_hw_recents();
++        eprintln!("TURN recents half way: {}", t.get_turning());
++        for ms in [32, 80, 120] {
++            ctx.advance(ms);
++            ctx.shot("half-way-recents");
++        }
++        ctx.advance(900);
++        shell.set_screen(ScreenId::Home);
++        // a light theme over the dark wallpaper: the status bar can be read
++        ui.global::<Style>().invoke_set_theme(1);
++        t.set_list_open(false);
++        ctx.advance(1200);
++        tap(130.0, 90.0);
++        for ms in [120, 120, 120, 120] {
++            ctx.advance(ms);
++            ctx.shot("light-open");
++        }
++        ctx.advance(900);
++        shell.invoke_close_app();
++        for ms in [120, 120, 120] {
++            ctx.advance(ms);
++            ctx.shot("light-close");
++        }
++        ui.global::<Style>().invoke_set_theme(0);
++        ctx.advance(900);
++        sys.invoke_pref("tiles".into(), 0);
 +        ctx.advance(900);
 +        shell.invoke_open_app("notes".into(), 152.0, 300.0, 56.0);
-+        println!("icons: turning {}", t.get_turning());
++        eprintln!("TURN icons: {}", t.get_turning());
 +        for ms in [150, 150, 150] {
 +            ctx.advance(ms);
 +            ctx.shot("icons-open");
 +        }
 +        ctx.advance(900);
-+        println!("icons, at rest: turning {}", t.get_turning());
++        shell.invoke_close_app();
++        for ms in [120, 120, 120] {
++            ctx.advance(ms);
++            ctx.shot("icons-close");
++        }
 +        return;
 +    }
      // CHEIP_PREVIEW: the screens added lately (Store, new contact with country
