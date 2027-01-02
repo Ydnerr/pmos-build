@@ -1,2 +1,1 @@
-tiles-turn CHEIP_TILETURN
-tiles-slanted-swipe CHEIP_TILESLANT
+tiles-arrow CHEIP_TILEARROW FOTOSAJA=1
