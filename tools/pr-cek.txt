@@ -1,1 +1,2 @@
 lock-clock-low CHEIP_TILELOOK CHEIP_LANG=id
+indonesian-tiles settings CHEIP_LANG=id FOTOSAJA=1
