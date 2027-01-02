@@ -2,7 +2,7 @@ diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
 index 5557c68b..e85a97f2 100644
 --- a/shell/src/bin/screens.rs
 +++ b/shell/src/bin/screens.rs
-@@ -1257,6 +1257,71 @@ fn main() {
+@@ -1257,6 +1257,102 @@ fn main() {
          ctx.shot("detox-bedside");
          return;
      }
@@ -42,7 +42,7 @@ index 5557c68b..e85a97f2 100644
 +            au.set_active(false);
 +        }
 +        let (x, y) = (w * 0.45, h * 0.62);
-+        for (name, lock) in [("low-drag", 0), ("low-drag-pin", 1)] {
++        for (name, lock) in [("low-drag", 0)] {
 +            shell.set_screen(ScreenId::Lock);
 +            sys.set_lock_type(lock);
 +            ctx.advance(900);
@@ -57,6 +57,24 @@ index 5557c68b..e85a97f2 100644
 +        }
 +        sys.set_lock_type(0);
 +        shell.set_screen(ScreenId::Lock);
++        ctx.advance(900);
++        press(x, y);
++        mv(x, y - 180.0);
++        release(x, y - 180.0);
++        ctx.advance(900);
++        cheip_shell::controller::on_key(cheip_shell::keys::Key::Power);
++        ctx.advance(3000);
++        cheip_shell::controller::on_key(cheip_shell::keys::Key::Wake);
++        ctx.shot("low-wake");
++        ctx.advance(900);
++        ctx.shot("low-wake-after");
++        ui.global::<DetoxG>().set_active(true);
++        press(x, y);
++        for k in 1..=12 { mv(x, y - k as f32 * 15.0); ctx.advance(16); }
++        ctx.shot("low-drag-detox");
++        release(x, y);
++        ui.global::<DetoxG>().set_active(false);
++        ctx.advance(900);
 +        for n in [0, 2, 8] {
 +            ui.global::<Style>().invoke_set_wallpaper(n);
 +            ctx.advance(900);
@@ -69,6 +87,19 @@ index 5557c68b..e85a97f2 100644
 +        ui.global::<cheip_shell::Settings>().invoke_open_page("lockscreen".into());
 +        ctx.advance(900);
 +        ctx.shot("settings");
++        for (name, lock) in [("low-drag-pin", 1)] {
++            shell.set_screen(ScreenId::Lock);
++            sys.set_lock_type(lock);
++            ctx.advance(900);
++            press(x, y);
++            for k in 1..=12 { mv(x, y - k as f32 * 15.0); ctx.advance(16); }
++            ctx.shot(name);
++            release(x, y - 180.0);
++            ctx.advance(64);
++            ctx.shot(&format!("{name}-let-go"));
++            ctx.advance(900);
++            ctx.shot(&format!("{name}-done"));
++        }
 +        return;
 +    }
      // CHEIP_PREVIEW: the screens added lately (Store, new contact with country
