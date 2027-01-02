@@ -1,108 +1,837 @@
 diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
-index 5557c68b..e85a97f2 100644
+index 5557c68b..9855f926 100644
 --- a/shell/src/bin/screens.rs
 +++ b/shell/src/bin/screens.rs
-@@ -1257,6 +1257,103 @@ fn main() {
+@@ -1257,6 +1257,58 @@ fn main() {
          ctx.shot("detox-bedside");
          return;
      }
-+    if std::env::var("CHEIP_LOCKLOW").is_ok() {
-+        let sys = ui.global::<Sys>();
-+        let (w, h) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
-+        let button = slint::platform::PointerEventButton::Left;
-+        let press = |x: f32, y: f32| { window.dispatch_event(WindowEvent::PointerPressed { position: slint::LogicalPosition::new(x, y), button }); };
-+        let mv = |x: f32, y: f32| { window.dispatch_event(WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, y) }); };
-+        let release = |x: f32, y: f32| { window.dispatch_event(WindowEvent::PointerReleased { position: slint::LogicalPosition::new(x, y), button }); };
-+        ui.global::<Weather>().set_temp("29°".into());
++    if std::env::var("CHEIP_TILELOOK").is_ok() {
++        let (t, sys, style) = (ui.global::<cheip_shell::Tiles>(), ui.global::<Sys>(), ui.global::<Style>());
 +        sys.invoke_pref("tiles".into(), 1);
-+        shell.set_screen(ScreenId::Lock);
-+        for (name, low) in [("middle", false), ("low", true)] {
-+            ui.global::<cheip_shell::Settings>().invoke_row_toggled("p:lock_low".into(), low);
-+            ctx.advance(600);
-+            ctx.shot(name);
++        ui.global::<Weather>().set_temp("29°".into());
++        for p in [1, 10, 0] {
++            style.invoke_set_palette(p);
++            shell.set_screen(ScreenId::Home);
++            ctx.advance(1500);
++            ctx.shot(&format!("start-{p}"));
 +        }
-+        press(w * 0.45, h * 0.3);
-+        release(w * 0.45, h * 0.3);
-+        ctx.advance(120);
-+        ctx.shot("low-tap");
++        t.invoke_fill_list();
++        t.set_list_open(true);
 +        ctx.advance(900);
-+        ctx.shot("low-tap-after");
-+        press(42.0, h - 42.0);
-+        release(42.0, h - 42.0);
-+        ctx.advance(500);
-+        ctx.shot("low-notification");
-+        press(42.0, h - 42.0);
-+        release(42.0, h - 42.0);
-+        ctx.advance(500);
-+        {
-+            let au = ui.global::<cheip_shell::Audio>();
-+            au.set_active(true); au.set_playing(true); au.set_title("Midnight Synthwave".into()); au.set_sub("Kiasmos".into()); au.set_progress(0.62);
-+            ctx.advance(600);
-+            ctx.shot("low-music");
-+            au.set_active(false);
-+        }
-+        let (x, y) = (w * 0.45, h * 0.62);
-+        for (name, lock) in [("low-drag", 0)] {
-+            shell.set_screen(ScreenId::Lock);
-+            sys.set_lock_type(lock);
-+            ctx.advance(900);
-+            press(x, y);
-+            for k in 1..=12 { mv(x, y - k as f32 * 15.0); ctx.advance(16); }
-+            ctx.shot(name);
-+            release(x, y - 180.0);
-+            ctx.advance(64);
-+            ctx.shot(&format!("{name}-let-go"));
-+            ctx.advance(900);
-+            ctx.shot(&format!("{name}-done"));
-+        }
-+        sys.set_lock_type(0);
++        ctx.shot("apps");
++        t.set_letters_open(true);
++        ctx.advance(600);
++        ctx.shot("letters");
++        t.invoke_to_start();
++        ctx.advance(900);
++        sys.invoke_pref("tiles_glass".into(), 1);
++        ctx.advance(900);
++        ctx.shot("start-glass");
++        sys.invoke_pref("tiles_glass".into(), 0);
++        shell.set_controls_open(true);
++        ctx.advance(900);
++        ctx.shot("quick");
++        shell.set_controls_open(false);
++        ctx.advance(900);
++        shell.set_screen(ScreenId::Switcher);
++        ctx.advance(900);
++        ctx.shot("recent");
++        ui.global::<cheip_shell::Settings>().invoke_row_toggled("p:lock_low".into(), true);
 +        shell.set_screen(ScreenId::Lock);
 +        ctx.advance(900);
-+        press(x, y);
-+        mv(x, y - 180.0);
-+        release(x, y - 180.0);
-+        ctx.advance(900);
-+        cheip_shell::controller::on_key(cheip_shell::keys::Key::Power);
-+        ctx.advance(3000);
-+        std::thread::sleep(std::time::Duration::from_secs(2)); // two presses close together open the camera
-+        cheip_shell::controller::on_key(cheip_shell::keys::Key::Wake);
-+        ctx.shot("low-wake");
-+        ctx.advance(900);
-+        ctx.shot("low-wake-after");
-+        ui.global::<DetoxG>().set_active(true);
-+        press(x, y);
-+        for k in 1..=12 { mv(x, y - k as f32 * 15.0); ctx.advance(16); }
-+        ctx.shot("low-drag-detox");
-+        release(x, y);
-+        ui.global::<DetoxG>().set_active(false);
-+        ctx.advance(900);
-+        for n in [0, 2, 8, 9] {
-+            ui.global::<Style>().invoke_set_wallpaper(n);
-+            ctx.advance(900);
-+            ctx.shot(&format!("low-wallpaper-{n}"));
-+        }
-+        ui.global::<Style>().invoke_set_wallpaper(1);
++        ctx.shot("lock");
 +        shell.set_screen(ScreenId::Home);
 +        ctx.advance(900);
 +        open("settings");
-+        ui.global::<cheip_shell::Settings>().invoke_open_page("lockscreen".into());
 +        ctx.advance(900);
 +        ctx.shot("settings");
-+        for (name, lock) in [("low-drag-pin", 1)] {
-+            shell.set_screen(ScreenId::Lock);
-+            sys.set_lock_type(lock);
-+            ctx.advance(900);
-+            press(x, y);
-+            for k in 1..=12 { mv(x, y - k as f32 * 15.0); ctx.advance(16); }
-+            ctx.shot(name);
-+            release(x, y - 180.0);
-+            ctx.advance(64);
-+            ctx.shot(&format!("{name}-let-go"));
-+            ctx.advance(900);
-+            ctx.shot(&format!("{name}-done"));
++        for p in ["network", "wifi", "lockscreen", "style", "sound", "display", "battery", "storage", "notifications", "about"] {
++            ui.global::<cheip_shell::Settings>().invoke_open_page(p.into());
++            ctx.advance(700);
++            ctx.shot(&format!("settings-{p}"));
++        }
++        for a in ["phone", "clock", "store"] {
++            open(a);
++            ctx.advance(1200);
++            ctx.shot(&format!("app-{a}"));
 +        }
 +        return;
 +    }
      // CHEIP_PREVIEW: the screens added lately (Store, new contact with country
      // code, new message with contacts, keyboard edit bar)
      if std::env::var("CHEIP_PREVIEW").is_ok() {
+diff --git a/shell/src/ctl_style.rs b/shell/src/ctl_style.rs
+index b3dbe37f..c7867513 100644
+--- a/shell/src/ctl_style.rs
++++ b/shell/src/ctl_style.rs
+@@ -19,16 +19,23 @@ pub fn apply_from(ui: &AppWindow, st: &State) {
+     let c = &st.store.data.style;
+     let g = ui.global::<Style>();
+     // source() reads the scheme (AMOLED takes the Lumia colours)
+-    g.set_scheme(c.scheme);
+-    crate::style::apply(ui, is_dark(c.theme_mode) || crate::style::is_black(c.scheme), c.wallpaper, c.palette, c.scheme);
++    // the live tiles have colours of their own, none from the wallpaper
++    let tiles = tiles_on(st);
++    ui.global::<Theme>().set_tiles(tiles);
++    let scheme = if tiles { crate::style::AMOLED } else { c.scheme };
++    g.set_scheme(scheme);
++    crate::style::apply(ui, is_dark(c.theme_mode) || crate::style::is_black(scheme), c.wallpaper, c.palette, scheme);
+     g.set_theme_mode(c.theme_mode);
+     g.set_wallpaper(c.wallpaper);
+     g.set_palette(c.palette);
+-    g.set_scheme(c.scheme);
+     g.set_icon_shape(c.icon_shape);
+     g.set_icon_pack(c.icon_pack);
+ }
+ 
++fn tiles_on(st: &State) -> bool {
++    st.store.data.prefs.get("p_tiles").is_some_and(|v| v == "1")
++}
++
+ fn sync_dark_toggle(ui: &AppWindow, st: &mut State) {
+     let dark = is_dark(st.store.data.style.theme_mode) || crate::style::is_black(st.store.data.style.scheme);
+     if let Some(t) = st.toggles.iter_mut().find(|t| t.id == "dark") {
+@@ -48,7 +55,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
+         ($cb:ident, $field:ident, $apps:expr) => {
+             g.$cb(with!(ui, st, |ui, s, v| {
+                 s.store.data.style.$field = v;
+-                if stringify!($field) == "wallpaper" {
++                if stringify!($field) == "wallpaper" && !tiles_on(&s) {
+                     s.store.data.style.palette = 0;
+                 }
+                 s.store.save();
+diff --git a/shell/src/ctl_tiles.rs b/shell/src/ctl_tiles.rs
+index 92355ffe..119f00c1 100644
+--- a/shell/src/ctl_tiles.rs
++++ b/shell/src/ctl_tiles.rs
+@@ -40,7 +40,19 @@ thread_local! {
+ pub fn pref(ui: &AppWindow, k: &str, v: i32) {
+     let g = ui.global::<Tiles>();
+     match k {
+-        "tiles" => g.set_on(v != 0),
++        "tiles" => {
++            g.set_on(v != 0);
++            // the colours and the square look follow, once it is saved
++            if ui.global::<crate::Theme>().get_tiles() != (v != 0) {
++                let w = ui.as_weak();
++                let _ = slint::invoke_from_event_loop(move || {
++                    if let (Some(ui), Some(st)) = (w.upgrade(), crate::controller::shared()) {
++                        crate::ctl_style::apply_from(&ui, &st.borrow());
++                    }
++                });
++            }
++        }
++        "tiles_keep" => ui.global::<crate::Theme>().set_keep(v != 0),
+         "tiles_glass" => g.set_glass(v != 0),
+         "tiles_alpha" => g.set_alpha(v.clamp(0, 100) as f32 / 100.0),
+         "tiles_more" => g.set_more(v != 0),
+diff --git a/shell/src/style.rs b/shell/src/style.rs
+index 41d8e9b3..6f4ea5d3 100644
+--- a/shell/src/style.rs
++++ b/shell/src/style.rs
+@@ -38,22 +38,27 @@ pub const BLACK: i32 = 6;
+ pub fn is_black(kind: i32) -> bool {
+     kind == AMOLED || kind == BLACK
+ }
+-pub const LUMIA: [(&str, u32); 15] = [
+-    ("Lime", 0xa4c400),
+-    ("Green", 0x60a917),
+-    ("Emerald", 0x00c853),
+-    ("Teal", 0x00aba9),
++pub const LUMIA: [(&str, u32); 20] = [
+     ("Cyan", 0x1ba1e2),
+-    ("Cobalt", 0x2d7cff),
++    ("Cobalt", 0x0050ef),
++    ("Indigo", 0x6a00ff),
+     ("Violet", 0xaa00ff),
+     ("Pink", 0xf472d0),
+     ("Magenta", 0xd80073),
+-    ("Crimson", 0xe0103c),
++    ("Crimson", 0xa20025),
+     ("Red", 0xe51400),
+     ("Orange", 0xfa6800),
+     ("Amber", 0xf0a30a),
+     ("Yellow", 0xe3c800),
+-    ("Mauve", 0x9b7fd1),
++    ("Brown", 0x825a2c),
++    ("Olive", 0x6d8764),
++    ("Steel", 0x647687),
++    ("Mauve", 0x76608a),
++    ("Taupe", 0x87794e),
++    ("Lime", 0xa4c400),
++    ("Green", 0x60a917),
++    ("Emerald", 0x008a00),
++    ("Teal", 0x00aba9),
+ ];
+ 
+ fn lumia(palette: i32) -> u32 {
+@@ -364,7 +369,7 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
+     ui.global::<Style>().set_amoled(black);
+     swatches(ui, dark, wp, palette, kind);
+     // Testo e orologio sopra lo sfondo
+-    let light = !black && wallpaper_light(ui, wp);
++    let light = (!black || t.get_tiles()) && wallpaper_light(ui, wp);
+     let on_wp = scheme(src, if amoled { 1 } else { kind }, !light);
+     let g = ui.global::<Style>();
+     g.set_wp_light(light);
+@@ -411,7 +416,7 @@ fn mix(a: u32, b: u32, t: f32) -> Color {
+ /// colour itself as the accent (black or white text on it, whichever reads)
+ fn amoled_overrides(t: &Theme, c: u32) {
+     let lum = 0.2126 * ((c >> 16) & 255) as f32 + 0.7152 * ((c >> 8) & 255) as f32 + 0.0722 * (c & 255) as f32;
+-    let on = if lum > 140.0 { hex(0x000000) } else { hex(0xffffff) };
++    let on = if lum > 140.0 && !t.get_tiles() { hex(0x000000) } else { hex(0xffffff) };
+     t.set_primary(hex(c));
+     t.set_on_primary(on);
+     t.set_primary_container(mix(c, 0x000000, 0.62));
+@@ -424,6 +429,15 @@ fn amoled_overrides(t: &Theme, c: u32) {
+     t.set_on_tertiary_container(mix(c, 0xffffff, 0.6));
+     t.set_inverse_primary(mix(c, 0x000000, 0.4));
+     black_surfaces(t);
++    if t.get_tiles() {
++        t.set_primary_container(hex(c));
++        t.set_on_primary_container(on);
++        t.set_secondary_container(hex(0x333333));
++        t.set_on_secondary_container(on);
++        t.set_container_high(hex(0x1f1f1f));
++        t.set_container_highest(hex(0x333333));
++        t.set_on_surface_variant(hex(0x999999));
++    }
+ }
+ 
+ /// Black backgrounds, grey containers and white text of the black styles
+@@ -452,8 +466,8 @@ fn swatches(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
+                 id: i as i32,
+                 label: (*n).into(),
+                 primary: hex(*c),
+-                secondary: hex(0x000000),
+-                tertiary: mix(*c, 0xffffff, 0.45),
++                secondary: hex(if ui.global::<Theme>().get_tiles() { *c } else { 0 }),
++                tertiary: if ui.global::<Theme>().get_tiles() { hex(*c) } else { mix(*c, 0xffffff, 0.45) },
+                 selected: i as i32 == palette.max(0) % LUMIA.len() as i32,
+             })
+             .collect();
+diff --git a/shell/ui/components.slint b/shell/ui/components.slint
+index a6c4f6d1..3cbc90ca 100644
+--- a/shell/ui/components.slint
++++ b/shell/ui/components.slint
+@@ -79,15 +79,16 @@ export component Battery inherits Rectangle {
+         x: 0; y: 0;
+         width: root.body-w;
+         height: root.height;
+-        border-radius: 4.5px;
++        border-radius: Theme.tiles ? 0px : 4.5px;
+         background: root.fg.with-alpha(0.24);
++        border-width: Theme.tiles ? 1px : 0px; border-color: root.fg;
+         clip: true;
+ 
+         Rectangle {
+             x: 2px; y: 2px;
+             width: root.fill-w;
+             height: parent.height - 4px;
+-            border-radius: 2.5px;
++            border-radius: Theme.tiles ? 0px : 2.5px;
+             background: root.fill;
+             clip: true;
+             animate width { duration: 700ms * Theme.pace; easing: Theme.ease; }
+@@ -147,7 +148,26 @@ export component StatusBar inherits Rectangle {
+     property <bool> note: Audio.active && Audio.playing;
+     property <int> max-icons: (Sys.notch-width > 0px ? 2 : 4) - (root.note ? 1 : 0);
+     height: 28px;
+-    if root.system || !Shell.app-open: HorizontalLayout {
++    // live tiles: the network at the left, the battery and the time at the right
++    if (root.system || !Shell.app-open) && Theme.tiles: HorizontalLayout {
++        width: root.width; height: root.height; padding-left: 12px; padding-right: 12px; spacing: 9px;
++        if Sys.has-cell: Rectangle {
++            width: 15px;
++            for b in 4: Rectangle { x: b * 4px; width: 3px; height: 4px + b * 2.6px; y: 21px - self.height; background: b < Sys.cell-bars ? root.fg : root.fg.with-alpha(0.3); }
++        }
++        if Sys.has-cell && Sys.cell-tech != "": Text { text: Sys.cell-tech; color: root.fg; font-family: Theme.body; font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 0; }
++        if Sys.wifi-on && Sys.has-wifi && Sys.wifi-connected: Icon { d: Sys.wifi-level >= 4 ? Icons.wifi-4 : Sys.wifi-level == 3 ? Icons.wifi-3 : Sys.wifi-level == 2 ? Icons.wifi-2 : Icons.wifi-1; size: 16px; tint: root.fg; y: 6px; }
++        if Sys.bt-connected: Icon { d: Icons.bluetooth-f; size: 15px; tint: root.fg; y: 6.5px; }
++        if Sys.dnd-on: Icon { d: Icons.dnd-f; size: 15px; tint: root.fg; y: 6.5px; }
++        if Sys.ringer > 0: Icon { d: Sys.ringer == 1 ? Icons.vibrate-f : Icons.bell-off-f; size: 15px; tint: root.fg; y: 6.5px; }
++        if root.note && root.notifs: Icon { d: Icons.music-f; size: 14px; tint: root.fg; y: 7px; }
++        if root.notifs: HorizontalLayout { spacing: 6px; horizontal-stretch: 0; for g[i] in Sys.notif-icons: Icon { visible: i < root.max-icons; width: i < root.max-icons ? 14px : 0px; d: g; size: 14px; tint: root.fg; y: 7px; } }
++        Rectangle { horizontal-stretch: 1; }
++        if root.pct-a > 0: Text { text: Sys.battery + "%"; color: root.fg.with-alpha(root.pct-a); font-family: Theme.body; font-size: 14px; vertical-alignment: center; horizontal-stretch: 0; }
++        if Sys.has-battery: Battery { y: 7px; fg: root.fg; }
++        if root.show-time: Text { text: Sys.time; color: root.fg.with-alpha(root.time-a); font-family: Theme.body; font-size: 14px; vertical-alignment: center; horizontal-stretch: 0; }
++    }
++    if (root.system || !Shell.app-open) && !Theme.tiles: HorizontalLayout {
+         width: root.width; height: root.height;
+         padding-left: Sys.notch-width > 0px ? 14px : 20px;
+         padding-right: Sys.notch-width > 0px ? 14px : 18px;
+@@ -228,7 +248,7 @@ export component Badge inherits Rectangle {
+ 
+ // Forma dell'icona scelta in Stile
+ export global IconShape {
+-    out property <string> path: Style.icon-shape == 0 ? Shapes.circle : Style.icon-shape == 1 ? Shapes.squircle : Style.icon-shape == 2 ? Shapes.cookie : Style.icon-shape == 3 ? Shapes.clover : Shapes.sunny;
++    out property <string> path: Theme.tiles ? "M0 0H100V100H0Z" : Style.icon-shape == 0 ? Shapes.circle : Style.icon-shape == 1 ? Shapes.squircle : Style.icon-shape == 2 ? Shapes.cookie : Style.icon-shape == 3 ? Shapes.clover : Shapes.sunny;
+ }
+ 
+ // Icona dell'app: forma Material, pacchetto icone dallo Stile, nessun testo.
+@@ -285,14 +305,14 @@ export component AppIcon inherits Rectangle {
+     }
+     if root.app.has-picture: Rectangle {
+         width: root.size; height: root.size;
+-        border-radius: Style.icon-shape == 0 ? root.size / 2 : root.size * 0.32;
++        border-radius: Theme.tiles ? 0px : Style.icon-shape == 0 ? root.size / 2 : root.size * 0.32;
+         clip: true;
+         Image { source: root.app.picture; width: root.size; height: root.size; image-fit: cover; }
+     }
+     // a folder: frosted tile with up to four small icons, like the Pixel
+     if root.app.folder: Rectangle {
+         width: root.size; height: root.size;
+-        border-radius: Style.icon-shape == 0 ? root.size / 2 : root.size * 0.32;
++        border-radius: Theme.tiles ? 0px : Style.icon-shape == 0 ? root.size / 2 : root.size * 0.32;
+         background: Theme.surface-bright.with-alpha(0.72);
+         border-width: 1px; border-color: Theme.outline-variant.with-alpha(0.5);
+         for k[j] in root.app.kids: Rectangle {
+@@ -363,7 +383,7 @@ export component PillButton inherits Rectangle {
+     callback clicked();
+     height: 40px;
+     width: txt.preferred-width + 2 * self.pad + (root.icon != "" ? 26px : 0px);
+-    border-radius: ta.pressed ? 10px : self.height / 2;
++    border-radius: Theme.tiles ? 0px : ta.pressed ? 10px : self.height / 2;
+     background: root.danger ? Theme.error : root.solid ? Theme.primary : (root.active ? Theme.secondary-container : transparent);
+     border-width: (root.active || root.solid || root.danger) ? 0px : 1px;
+     border-color: Theme.outline-variant;
+@@ -528,13 +548,22 @@ export component Switch inherits Rectangle {
+     in property <bool> enabled: true;
+     callback toggled(bool);
+     width: 52px; height: 32px;
+-    border-radius: 16px;
+-    background: root.on ? Theme.primary : Theme.container-highest;
+-    border-width: root.on ? 0px : 2px;
++    border-radius: Theme.r-lg;
++    background: Theme.tiles ? transparent : root.on ? Theme.primary : Theme.container-highest;
++    border-width: root.on || Theme.tiles ? 0px : 2px;
+     border-color: Theme.outline;
+     opacity: root.enabled ? 1 : 0.38;
+     animate background { duration: 220ms * Theme.pace; }
++    if Theme.tiles: Rectangle {
++        y: 6px; height: 20px; border-width: 2px; border-color: Theme.on-surface-variant;
++        Rectangle { x: 4px; y: 4px; width: parent.width - 8px; height: 12px; background: root.on ? Theme.primary : transparent; }
++    }
++    if Theme.tiles: Rectangle {
++        x: root.on ? root.width - 12px : 0px; y: 4px; width: 12px; height: 24px; background: Theme.on-surface;
++        animate x { duration: 160ms * Theme.pace; easing: Theme.decel; }
++    }
+     thumb := Rectangle {
++        visible: !Theme.tiles;
+         property <length> s: ta.pressed ? 28px : (root.on ? 24px : 16px);
+         width: self.s; height: self.s; border-radius: self.s / 2;
+         x: root.on ? root.width - self.s - 4px : (ta.pressed ? 2px : 8px);
+@@ -567,7 +596,7 @@ export component Slider inherits Rectangle {
+         x: 0; y: (root.height - root.track) / 2;
+         width: max(0px, root.handle-x - root.gap);
+         height: root.track;
+-        border-radius: root.track / 2;
++        border-radius: Theme.tiles ? 0px : root.track / 2;
+         background: Theme.primary;
+     }
+     // parte inattiva
+@@ -575,8 +604,8 @@ export component Slider inherits Rectangle {
+         x: root.handle-x + 4px + root.gap; y: (root.height - root.track) / 2;
+         width: max(0px, root.width - self.x);
+         height: root.track;
+-        border-radius: root.track / 2;
+-        background: Theme.secondary-container;
++        border-radius: Theme.tiles ? 0px : root.track / 2;
++        background: Theme.tiles ? Theme.container-highest : Theme.secondary-container;
+         Rectangle { x: parent.width - 10px; width: 4px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container; }
+     }
+     // the icon stays at the start of the track, coloured for what is under it
+@@ -624,10 +653,10 @@ export component Segmented inherits Rectangle {
+         spacing: 2px;
+         for it[i] in root.items: Rectangle {
+             property <bool> sel: i == root.selected;
+-            border-radius: self.sel ? 22px : (sa.pressed ? 14px : 8px);
++            border-radius: Theme.tiles ? 0px : self.sel ? 22px : (sa.pressed ? 14px : 8px);
+             // selected: the M3 tonal pair, so the label always contrasts
+             // (a light fill with a light label was a white blob on the phone)
+-            background: self.sel ? Theme.secondary-container : Theme.container-highest;
++            background: self.sel ? (Theme.tiles ? Theme.primary : Theme.secondary-container) : Theme.container-highest;
+             animate border-radius { duration: 360ms * Theme.pace; easing: spring(0.3); }
+             Text {
+                 text: it; color: parent.sel ? Theme.on-secondary-container : Theme.on-surface;
+@@ -648,7 +677,7 @@ export component Chip inherits Rectangle {
+     callback clicked();
+     height: 32px;
+     width: t.preferred-width + (root.selected ? 52px : 32px);
+-    border-radius: 8px;
++    border-radius: Theme.r-sm;
+     background: root.selected ? Theme.secondary-container : (ta.pressed ? Theme.state-pressed : transparent);
+     border-width: root.selected ? 0px : 1px;
+     border-color: Theme.outline-variant;
+@@ -674,7 +703,7 @@ export component Fab inherits Rectangle {
+     callback clicked();
+     height: root.large ? 96px : 56px;
+     width: root.label != "" ? lt.preferred-width + 72px : self.height;
+-    border-radius: ta.pressed ? self.height * 0.22 : (root.large ? 28px : 16px);
++    border-radius: Theme.tiles ? 0px : ta.pressed ? self.height * 0.22 : (root.large ? 28px : 16px);
+     background: Theme.primary-container;
+     drop-shadow-blur: (Theme.lite || Theme.flat) ? 0px : 10px;
+     drop-shadow-offset-y: 4px;
+@@ -870,7 +899,7 @@ export component BottomSheet inherits Rectangle {
+         // closing accelerates out quickly
+         animate y { duration: root.held ? 0ms : (root.open ? 420ms * Theme.pace : 220ms * Theme.pace); easing: root.open ? Theme.decel : Theme.accel; }
+         visible: self.y < root.height;
+-        border-top-left-radius: 28px; border-top-right-radius: 28px;
++        border-top-left-radius: Theme.r-xl; border-top-right-radius: Theme.r-xl;
+         background: root.fill;
+         // under the content: catches drags on any part that is not a control
+         TouchArea {
+diff --git a/shell/ui/main.slint b/shell/ui/main.slint
+index edbfb5f9..d21d4e2e 100644
+--- a/shell/ui/main.slint
++++ b/shell/ui/main.slint
+@@ -421,7 +421,7 @@ export component AppWindow inherits Window {
+     // (not over Detox: its home draws its own, and none at night)
+     // (the quick settings carry the same bar in the same place while they are
+     // down: seen as one bar that stays put while the panel grows under it)
+-    property <color> bar-fg: !Shell.app-open ? Style.wp-ink
++    property <color> bar-fg: !Shell.app-open ? (Tiles.on && !Tiles.glass ? Theme.on-surface : Style.wp-ink)
+         // Maps draws the map edge to edge in its own colours (light or dark,
+         // apart from the theme): the icons follow the map, and the theme
+         // whenever a surface of the theme covers it (the search page, the
+diff --git a/shell/ui/screens.slint b/shell/ui/screens.slint
+index 2df6c7eb..ef4b901a 100644
+--- a/shell/ui/screens.slint
++++ b/shell/ui/screens.slint
+@@ -6,8 +6,8 @@ import { Icon, Icons, StatusBar, Badge, AppIcon, Dot, RoundButton, PillButton, C
+ export component Wallpaper inherits Rectangle {
+     in property <float> dim: 0;
+     clip: true;
+-    background: Style.amoled ? #000000 : transparent;
+-    if !Style.amoled: Image {
++    background: Style.amoled && !Theme.tiles ? #000000 : transparent;
++    if !Style.amoled || Theme.tiles: Image {
+         width: root.width; height: root.height;
+         source: Style.wp-image;
+         image-fit: cover;
+diff --git a/shell/ui/settings.slint b/shell/ui/settings.slint
+index 97d432f3..5bb31d26 100644
+--- a/shell/ui/settings.slint
++++ b/shell/ui/settings.slint
+@@ -8,14 +8,19 @@ import { Tiles, TilesMini } from "tiles.slint";
+ 
+ // Gruppo espressivo: elementi staccati, angoli grandi in cima e in fondo
+ component GroupItem inherits Rectangle {
++    cache-rendering-hint: Theme.tiles && Theme.keep;
++    // live tiles: thin letters on black, no cards
++    out property <string> font: Theme.tiles ? Theme.light : Theme.body;
++    out property <length> size: Theme.tiles ? 22px : 17px;
++    out property <length> pad: Theme.tiles ? 8px : 20px;
+     in property <bool> first;
+     in property <bool> last;
+     in property <bool> pressed;
+-    border-top-left-radius: root.first ? 28px : 6px;
+-    border-top-right-radius: root.first ? 28px : 6px;
+-    border-bottom-left-radius: root.last ? 28px : 6px;
+-    border-bottom-right-radius: root.last ? 28px : 6px;
+-    background: root.pressed ? Theme.container-highest : Theme.container-high;
++    border-top-left-radius: Theme.tiles ? 0px : root.first ? 28px : 6px;
++    border-top-right-radius: Theme.tiles ? 0px : root.first ? 28px : 6px;
++    border-bottom-left-radius: Theme.tiles ? 0px : root.last ? 28px : 6px;
++    border-bottom-right-radius: Theme.tiles ? 0px : root.last ? 28px : 6px;
++    background: root.pressed ? Theme.container-highest : Theme.tiles ? transparent : Theme.container-high;
+     animate background { duration: Theme.fast; }
+ }
+ 
+@@ -30,16 +35,17 @@ component MainRow inherits GroupItem {
+     callback clicked();
+     height: 76px;
+     pressed: ta.pressed;
+-    background: root.current ? Theme.secondary-container : root.pressed ? Theme.container-highest : Theme.container-high;
+-    Rectangle {
++    background: Theme.tiles ? transparent : root.current ? Theme.secondary-container : root.pressed ? Theme.container-highest : Theme.container-high;
++    if !Theme.tiles: Rectangle {
+         x: 16px; width: 40px; height: 40px; border-radius: 20px;
+         background: mod(root.hue, 3) == 0 ? Theme.primary-container : mod(root.hue, 3) == 1 ? Theme.tertiary-container : Theme.secondary-container;
+         Icon { d: root.icon; size: 22px; tint: mod(root.hue, 3) == 0 ? Theme.on-primary-container : mod(root.hue, 3) == 1 ? Theme.on-tertiary-container : Theme.on-secondary-container; }
+     }
+     VerticalLayout {
+-        x: 72px; width: parent.width - 88px; alignment: center; spacing: 2px;
+-        Text { text: root.label; color: root.current ? Theme.on-secondary-container : Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 500; overflow: elide; }
+-        if root.detail != "": Text { text: root.detail; color: root.current ? Theme.on-secondary-container : Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; overflow: elide; }
++        x: Theme.tiles ? root.pad : 72px; width: parent.width - self.x - 16px; alignment: center; spacing: Theme.tiles ? 0px : 2px;
++        if Theme.tiles: Text { text: root.label.to-lowercase(); color: root.current || root.pressed ? Theme.primary : Theme.on-surface; font-family: root.font; font-size: 30px; font-weight: 300; overflow: elide; }
++        if !Theme.tiles: Text { text: root.label; color: root.current ? Theme.on-secondary-container : Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 500; overflow: elide; }
++        if root.detail != "": Text { text: root.detail; color: root.current && !Theme.tiles ? Theme.on-secondary-container : Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; overflow: elide; }
+     }
+     ta := TouchArea { clicked => { root.clicked(); } }
+ }
+@@ -49,7 +55,7 @@ component Header inherits Rectangle {
+     in property <string> text;
+     height: 48px;
+     Text {
+-        x: 20px; width: parent.width - 40px; height: parent.height - 8px;
++        x: Theme.tiles ? 8px : 20px; width: parent.width - 40px; height: parent.height - 8px;
+         text: root.text; color: Theme.primary; font-family: Theme.body; font-size: 14px; font-weight: 600;
+         vertical-alignment: bottom; overflow: elide;
+     }
+@@ -65,21 +71,21 @@ component GenRow inherits GroupItem {
+     height: root.item.kind == 8 ? nt.preferred-height + 24px : root.item.kind == 4 ? 96px : max(root.two ? 76px : 60px, gl.preferred-height + 22px);
+     pressed: ta.pressed && root.item.kind != 4;
+     // notes: plain explanatory text under a group, no card
+-    background: root.item.kind == 8 ? transparent : root.pressed ? Theme.container-highest : Theme.container-high;
++    background: root.item.kind == 8 || (Theme.tiles && !root.pressed) ? transparent : root.pressed ? Theme.container-highest : Theme.container-high;
+     nt := Text {
+-        x: 20px; y: 12px; width: parent.width - 40px;
++        x: root.pad; y: 12px; width: parent.width - 40px;
+         visible: root.item.kind == 8;
+         text: root.item.kind == 8 ? root.item.title : "";
+         color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap;
+     }
+-    if root.item.glyph != "": Icon { x: 18px; d: root.item.glyph; size: 24px; tint: root.item.kind == 7 ? Theme.error : Theme.on-surface-variant; y: root.item.kind == 4 ? 16px : (parent.height - 24px) / 2; }
+-    property <length> tx: root.item.glyph != "" ? 58px : 20px;
++    if root.item.glyph != "": Icon { x: root.pad - 2px; d: root.item.glyph; size: 24px; tint: root.item.kind == 7 ? Theme.error : Theme.on-surface-variant; y: root.item.kind == 4 ? 16px : (parent.height - 24px) / 2; }
++    property <length> tx: root.pad + (root.item.glyph != "" ? 38px : 0px);
+     gl := VerticalLayout {
+         visible: root.item.kind != 8;
+         x: root.tx; y: root.item.kind == 4 ? 12px : 0px; height: root.item.kind == 4 ? 32px : parent.height;
+         width: parent.width - root.tx - (root.item.kind == 2 || root.item.kind == 5 || root.item.kind == 9 ? 76px : 16px);
+         alignment: center; spacing: 2px;
+-        Text { text: root.item.title; color: root.item.kind == 7 ? Theme.error : root.item.kind == 9 ? Theme.on-surface.with-alpha(0.45) : Theme.on-surface; font-family: Theme.body; font-size: 17px; wrap: root.item.kind == 4 ? no-wrap : word-wrap; overflow: elide; }
++        Text { text: root.item.title; color: root.item.kind == 7 ? Theme.error : root.item.kind == 9 ? Theme.on-surface.with-alpha(0.45) : Theme.on-surface; font-family: root.font; font-size: root.size; wrap: root.item.kind == 4 ? no-wrap : word-wrap; overflow: elide; }
+         // kind 9: a feature this device can't do yet, the reason under it
+         if root.has-sub && root.item.kind != 4: Text { text: root.item.subtitle; color: root.item.kind == 9 ? Theme.on-surface-variant.with-alpha(0.7) : Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
+         if root.item.fault != "": Text { text: root.item.fault; color: Theme.error; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
+@@ -146,14 +152,22 @@ component Page inherits Rectangle {
+     // fall through to the list below (tapping "Memory" opened another entry)
+     TouchArea { }
+     StatusBar { y: 0; width: parent.width; }
+-    if !root.pane: RoundButton { x: 8px; y: 30px; icon: Icons.back; tint: Theme.on-surface; clicked => { Settings.back(); } }
++    if !root.pane && Theme.tiles: TouchArea {
++        y: 28px; height: 46px; clicked => { Settings.back(); }
++        property <string> app: @tr("Settings");
++        Text { x: 20px; y: 18px; text: parent.app.to-uppercase(); color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
++    }
++    if !root.pane && !Theme.tiles: RoundButton { x: 8px; y: 30px; icon: Icons.back; tint: Theme.on-surface; clicked => { Settings.back(); } }
+     // every title the same size and on the same line; only one too long for
+     // this width gets smaller (measured, not guessed from its letters)
+-    full := Text { visible: false; text: root.title; font-family: Theme.display; font-weight: 500; font-size: root.big; }
+-    property <length> big: root.pane ? 28px : 34px;
++    full := Text { visible: false; text: root.shown; font-family: root.font; font-weight: root.weight; font-size: root.big; }
++    property <string> shown: Theme.tiles ? root.title.to-lowercase() : root.title;
++    property <string> font: Theme.tiles ? Theme.light : Theme.display;
++    property <int> weight: Theme.tiles ? 300 : 500;
++    property <length> big: root.pane ? 28px : Theme.tiles ? 50px : 34px;
+     Text {
+-        x: 20px; y: root.pane ? 28px : 74px; height: root.pane ? 64px : 52px; vertical-alignment: center;
+-        text: root.title; color: Theme.on-surface; font-family: Theme.display; font-weight: 500;
++        x: 20px; y: root.pane ? 28px : Theme.tiles ? 62px : 74px; height: root.pane ? 64px : Theme.tiles ? 64px : 52px; vertical-alignment: center;
++        text: root.shown; color: Theme.on-surface; font-family: root.font; font-weight: root.weight;
+         font-size: max(20px, root.big * min(1, (root.width - 44px) / max(1px, full.preferred-width)));
+         width: parent.width - 40px; overflow: elide;
+     }
+@@ -175,7 +189,7 @@ component RadioRow inherits GroupItem {
+     callback clicked();
+     height: 60px;
+     pressed: ta.pressed;
+-    Text { x: 20px; width: parent.width - 80px; height: parent.height; text: root.label; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; vertical-alignment: center; overflow: elide; }
++    Text { x: root.pad; width: parent.width - 80px; height: parent.height; text: root.label; color: Theme.on-surface; font-family: root.font; font-size: root.size; vertical-alignment: center; overflow: elide; }
+     Rectangle {
+         x: parent.width - 48px; width: 24px; height: 24px; border-radius: 12px;
+         border-width: 2px; border-color: root.on ? Theme.primary : Theme.on-surface-variant;
+@@ -194,8 +208,8 @@ component SwitchItem inherits GroupItem {
+     // long details wrap and the row grows (no text cut at 480 px)
+     height: max(root.detail != "" ? 76px : 60px, sl.preferred-height + 22px);
+     sl := VerticalLayout {
+-        x: 20px; width: parent.width - 100px; alignment: center; spacing: 2px;
+-        Text { text: root.label; color: root.enabled ? Theme.on-surface : Theme.on-surface.with-alpha(0.45); font-family: Theme.body; font-size: 17px; wrap: word-wrap; }
++        x: root.pad; width: parent.width - 100px; alignment: center; spacing: 2px;
++        Text { text: root.label; color: root.enabled ? Theme.on-surface : Theme.on-surface.with-alpha(0.45); font-family: root.font; font-size: root.size; wrap: word-wrap; }
+         if root.detail != "": Text { text: root.detail; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
+     }
+     Switch { x: parent.width - 68px; on: root.enabled && root.on; enabled: root.enabled; opacity: root.enabled ? 1 : 0.38; toggled(v) => { root.toggled(v); } }
+@@ -209,8 +223,8 @@ component ChoiceItem inherits GroupItem {
+     height: 76px;
+     pressed: cta.pressed;
+     VerticalLayout {
+-        x: 20px; width: parent.width - 40px; alignment: center; spacing: 2px;
+-        Text { text: root.label; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; overflow: elide; }
++        x: root.pad; width: parent.width - 40px; alignment: center; spacing: 2px;
++        Text { text: root.label; color: Theme.on-surface; font-family: root.font; font-size: root.size; overflow: elide; }
+         Text { text: root.value; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; overflow: elide; }
+     }
+     cta := TouchArea { clicked => { root.clicked(); } }
+@@ -221,8 +235,8 @@ component InfoItem inherits GroupItem {
+     in property <string> value;
+     height: max(76px, il.preferred-height + 22px);
+     il := VerticalLayout {
+-        x: 20px; width: parent.width - 40px; alignment: center; spacing: 2px;
+-        Text { text: root.label; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; wrap: word-wrap; }
++        x: root.pad; width: parent.width - 40px; alignment: center; spacing: 2px;
++        Text { text: root.label; color: Theme.on-surface; font-family: root.font; font-size: root.size; wrap: word-wrap; }
+         Text { text: root.value; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
+     }
+ }
+@@ -427,6 +441,7 @@ component AccountAdded inherits Dialog {
+ export component SettingsApp inherits Rectangle {
+     // the standby keep list in a line
+     property <string> kept-label: Sys.standby-kept;
++    property <string> name: @tr("Settings");
+     background: Theme.surface;
+     property <string> pw-ssid;
+     property <string> pw;
+@@ -472,10 +487,11 @@ export component SettingsApp inherits Rectangle {
+             content-height: list.preferred-height + 24px;
+             list := VerticalLayout {
+                 padding-left: 12px; padding-right: 12px; alignment: start; spacing: 2px;
+-                Text { height: root.wide ? 64px : 96px; text: @tr("Settings"); color: Theme.on-surface; font-family: Theme.display; font-weight: 500; font-size: root.wide ? 28px : 40px; vertical-alignment: center; horizontal-alignment: root.wide ? left : center; }
++                Text { height: Theme.tiles ? 0px : root.wide ? 64px : 96px; text: root.name; color: Theme.on-surface; font-family: Theme.display; font-weight: 500; font-size: root.wide ? 28px : 40px; vertical-alignment: center; horizontal-alignment: root.wide ? left : center; visible: !Theme.tiles; }
++                if Theme.tiles: Rectangle { height: 76px; Text { x: 8px; text: root.name.to-lowercase(); color: Theme.on-surface; font-family: Theme.light; font-weight: 300; font-size: 54px; } }
+                 // Search: every setting, also inside the sub pages (results from Rust)
+                 Rectangle {
+-                    height: 56px; border-radius: 28px; background: Theme.container-high;
++                    height: Theme.tiles ? 46px : 56px; border-radius: Theme.r-xl; background: Theme.tiles ? transparent : Theme.container-high; border-width: Theme.tiles ? 2px : 0px; border-color: Theme.outline;
+                     Icon { x: 18px; d: Icons.search; size: 24px; tint: Theme.on-surface-variant; }
+                     sf := Field {
+                         x: 44px; width: parent.width - 44px - (Settings.query != "" ? 48px : 8px); height: parent.height;
+@@ -1216,11 +1232,11 @@ export component SettingsApp inherits Rectangle {
+             height: 84px; content-width: Style.swatches.length * 76px + 8px;
+             for s[i] in Style.swatches: Rectangle {
+                 x: 4px + i * 76px; y: 4px; width: 68px; height: 68px;
+-                border-radius: s.selected ? 22px : 34px;
++                border-radius: Theme.tiles ? 0px : s.selected ? 22px : 34px;
+                 background: Theme.container-high;
+                 animate border-radius { duration: 380ms * Theme.pace; easing: spring(0.3); }
+                 Rectangle {
+-                    width: 52px; height: 52px; border-radius: 26px; clip: true;
++                    width: Theme.tiles ? 68px : 52px; height: self.width; border-radius: Theme.tiles ? 0px : 26px; clip: true; background: s.primary;
+                     Rectangle { x: 0; y: 0; width: 52px; height: 26px; background: s.primary; }
+                     Rectangle { x: 0; y: 26px; width: 26px; height: 26px; background: s.secondary; }
+                     Rectangle { x: 26px; y: 26px; width: 26px; height: 26px; background: s.tertiary; }
+@@ -1232,6 +1248,8 @@ export component SettingsApp inherits Rectangle {
+                 TouchArea { clicked => { Style.set-palette(s.id); } }
+             }
+         }
++        if Tiles.on: SwitchItem { first: true; last: true; label: "Geser ringan"; detail: "Yang sudah digambar cuma dipindah. Matikan untuk membandingkan fps-nya"; on: Theme.keep; toggled(v) => { Sys.pref("tiles_keep", v ? 1 : 0); } }
++        if !Tiles.on: VerticalLayout { spacing: 2px;
+         Header { text: @tr("Color style"); }
+         Segmented { items: [@tr("Tonal"), @tr("Vibrant"), @tr("Expressive"), @tr("Neutral"), @tr("Mono")]; selected: Style.scheme; height: 48px; picked(i) => { Style.set-scheme(i); } }
+         Rectangle { height: 8px; }
+@@ -1277,6 +1295,7 @@ export component SettingsApp inherits Rectangle {
+             label: p.l; on: Style.icon-pack == i;
+             clicked => { Style.set-icon-pack(i); }
+         }
++        }
+     }
+     // Lock screen: the current PIN or pattern first, then the new one twice
+     LockAuth {
+diff --git a/shell/ui/theme.slint b/shell/ui/theme.slint
+index e42f29bf..b3bd36f8 100644
+--- a/shell/ui/theme.slint
++++ b/shell/ui/theme.slint
+@@ -58,18 +58,18 @@ export global Theme {
+     out property <color> state-hover: self.dark ? #ffffff14 : #00000012;
+ 
+     out property <string> body: "Google Sans Flex";
+-    out property <string> display: "Google Sans Rounded";
++    out property <string> display: self.tiles ? self.body : "Google Sans Rounded";
+     out property <string> light: "Google Sans Flex Light";
+ 
+     // Forme
+-    out property <length> r-xs: 4px;
+-    out property <length> r-sm: 8px;
+-    out property <length> r-md: 12px;
+-    out property <length> r-lg: 16px;
+-    out property <length> r-lgi: 20px;
+-    out property <length> r-xl: 28px;
+-    out property <length> r-xli: 32px;
+-    out property <length> r-xxl: 48px;
++    out property <length> r-xs: self.tiles ? 0px : 4px;
++    out property <length> r-sm: self.tiles ? 0px : 8px;
++    out property <length> r-md: self.tiles ? 0px : 12px;
++    out property <length> r-lg: self.tiles ? 0px : 16px;
++    out property <length> r-lgi: self.tiles ? 0px : 20px;
++    out property <length> r-xl: self.tiles ? 0px : 28px;
++    out property <length> r-xli: self.tiles ? 0px : 32px;
++    out property <length> r-xxl: self.tiles ? 0px : 48px;
+ 
+     // Movimento: curva enfatizzata e molle veloci
+     out property <easing> ease: cubic-bezier(0.2, 0, 0, 1);
+@@ -82,6 +82,10 @@ export global Theme {
+     in-out property <float> pace: 1;
+     // No blurred shadows: femtovg blurs them in extra passes every frame, too slow on the Adreno 305
+     in-out property <bool> flat: false;
++    // The look of the live tiles everywhere: plain, square, thin letters
++    in-out property <bool> tiles: false;
++    // what was drawn once is kept as a picture: scrolling only moves it
++    in-out property <bool> keep: true;
+     // Lite (phone, software drawing): shorter animations, never none
+     out property <duration> slow: (self.lite ? 260ms : 380ms) * self.pace;
+     out property <duration> fast: (self.lite ? 120ms : 160ms) * self.pace;
+diff --git a/shell/ui/tiles.slint b/shell/ui/tiles.slint
+index 3e2c8741..089145e6 100644
+--- a/shell/ui/tiles.slint
++++ b/shell/ui/tiles.slint
+@@ -92,7 +92,7 @@ component TileWords inherits Rectangle {
+         x: 10px; y: 9px; width: parent.width - 20px; height: parent.height - 38px;
+         alignment: start; spacing: 3px;
+         Text {
+-            text: root.title; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: 16px * root.k;
++            text: root.title; color: root.ink; font-family: Theme.body; font-size: 16px * root.k;
+             wrap: word-wrap; overflow: elide; max-height: root.title-lines * 21px * root.k;
+         }
+         Text {
+@@ -143,6 +143,8 @@ component TileView inherits Rectangle {
+     property <bool> art: root.kind == "music" && Audio.active && Audio.has-art;
+     background: Tiles.glass ? root.veil.with-alpha(Tiles.alpha) : Theme.primary-container;
+     clip: true;
++    // (not while it turns: it would be drawn anew on every step)
++    cache-rendering-hint: Theme.keep && (root.slide == 0 || root.slide == 1);
+ 
+     // ---- the other side ----
+     property <string> b-title: root.kind == "messages" ? (Sys.lock-notifs ? root.it.who : "")
+@@ -195,25 +197,25 @@ component TileView inherits Rectangle {
+             Rectangle {
+                 width: parent.sz;
+                 if root.it.has-picture: Rectangle {
+-                    width: parent.width; height: self.width; border-radius: self.width * 0.24; clip: true;
++                    width: parent.width; height: self.width; clip: true;
+                     Image { width: parent.width; height: parent.height; source: root.it.picture; image-fit: cover; }
+                 }
+                 if !root.it.has-picture && root.it.glyph != "": Icon { d: root.it.glyph; size: parent.width; tint: root.ink; }
+-                if !root.it.has-picture && root.it.glyph == "": Text { text: root.it.initial; color: root.ink; font-family: Theme.display; font-size: parent.width * 0.86; font-weight: 500; }
++                if !root.it.has-picture && root.it.glyph == "": Text { text: root.it.initial; color: root.ink; font-family: Theme.light; font-size: parent.width * 0.86; font-weight: 300; }
+             }
+             if root.it.count > 0 && !root.small: Text {
+                 text: root.it.count > 99 ? "99+" : "" + root.it.count; color: root.ink;
+-                font-family: Theme.display; font-size: 34px * root.k; font-weight: 500; vertical-alignment: center;
++                font-family: Theme.light; font-size: 34px * root.k; font-weight: 300; vertical-alignment: center;
+             }
+         }
+ 
+         // clock: the time, as large as it fits, and the date
+         if root.kind == "clock" && root.small: Text {
+-            text: Sys.time; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: root.width * 0.3;
++            text: Sys.time; color: root.ink; font-family: Theme.light; font-weight: 300; font-size: root.width * 0.3;
+         }
+         if root.kind == "clock" && !root.small: VerticalLayout {
+             x: 10px; y: 0; width: root.width - 20px; height: root.height - 24px; alignment: center;
+-            Text { text: Sys.time; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: min(root.width * 0.33, (root.it.size == 3 ? 0.3 : 0.44) * root.height); }
++            Text { text: Sys.time; color: root.ink; font-family: Theme.light; font-weight: 300; font-size: min(root.width * 0.33, (root.it.size == 3 ? 0.3 : 0.44) * root.height); }
+             Text { text: Sys.date; color: root.ink.with-alpha(0.85); font-family: Theme.body; font-size: 14px * root.k; wrap: word-wrap; }
+         }
+ 
+@@ -222,7 +224,7 @@ component TileView inherits Rectangle {
+             VerticalLayout {
+                 x: root.wide ? root.width * 0.62 : 10px; y: 0;
+                 width: root.wide ? root.width * 0.38 - 12px : root.width - 20px; height: root.height - 24px; alignment: center;
+-                Text { text: Sys.dt[2]; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: 62px * root.k; horizontal-alignment: root.wide ? right : left; }
++                Text { text: Sys.dt[2]; color: root.ink; font-family: Theme.light; font-weight: 300; font-size: 62px * root.k; horizontal-alignment: root.wide ? right : left; }
+                 Text { text: Sys.date; color: root.ink.with-alpha(0.85); font-family: Theme.body; font-size: 13px * root.k; wrap: word-wrap; horizontal-alignment: root.wide ? right : left; }
+             }
+             if root.wide && root.it.size == 2: TileWords {
+@@ -232,9 +234,9 @@ component TileView inherits Rectangle {
+             }
+             if root.it.size == 3: VerticalLayout {
+                 x: 14px; y: 16px; width: root.width * 0.62 - 20px; height: root.height - 50px; alignment: start; spacing: 14px;
+-                if Cal.upcoming.length == 0: Text { text: @tr("No events"); color: root.ink; font-family: Theme.display; font-size: 18px; font-weight: 500; }
++                if Cal.upcoming.length == 0: Text { text: @tr("No events"); color: root.ink; font-family: Theme.light; font-size: 18px; font-weight: 300; }
+                 for e in Cal.upcoming: VerticalLayout {
+-                    Text { text: e.title; color: root.ink; font-family: Theme.display; font-size: 17px; font-weight: 500; overflow: elide; }
++                    Text { text: e.title; color: root.ink; font-family: Theme.light; font-size: 17px; font-weight: 300; overflow: elide; }
+                     Text { text: e.day + "  " + e.time; color: root.ink.with-alpha(0.82); font-family: Theme.body; font-size: 14px; overflow: elide; }
+                 }
+             }
+@@ -244,11 +246,11 @@ component TileView inherits Rectangle {
+         if root.kind == "weather" && Weather.temp != "" && root.small: VerticalLayout {
+             width: root.width; height: root.height; alignment: center; spacing: 1px;
+             HorizontalLayout { alignment: center; Icon { d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: root.width * 0.36; tint: root.ink; } }
+-            Text { text: Weather.temp; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: root.width * 0.25; horizontal-alignment: center; }
++            Text { text: Weather.temp; color: root.ink; font-family: Theme.light; font-weight: 300; font-size: root.width * 0.25; horizontal-alignment: center; }
+         }
+         if root.kind == "weather" && Weather.temp != "" && !root.small: Rectangle {
+             Icon { x: 10px; y: 12px * root.k; d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 44px * root.k; tint: root.ink; }
+-            Text { x: 10px; y: 56px * root.k; text: Weather.temp; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: 46px * root.k; }
++            Text { x: 10px; y: 56px * root.k; text: Weather.temp; color: root.ink; font-family: Theme.light; font-weight: 300; font-size: 46px * root.k; }
+             Text { x: 11px; y: 112px * root.k; width: root.width - 22px; text: Weather.place; color: root.ink.with-alpha(0.85); font-family: Theme.body; font-size: 13px * root.k; overflow: elide; }
+         }
+ 
+@@ -256,11 +258,11 @@ component TileView inherits Rectangle {
+         if root.kind == "battery" && Sys.has-battery && root.small: VerticalLayout {
+             width: root.width; height: root.height; alignment: center; spacing: 1px;
+             HorizontalLayout { alignment: center; Icon { d: Sys.charging ? Icons.bolt-f : Icons.battery-f; size: root.width * 0.34; tint: root.ink; } }
+-            Text { text: Sys.battery + "%"; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: root.width * 0.23; horizontal-alignment: center; }
++            Text { text: Sys.battery + "%"; color: root.ink; font-family: Theme.light; font-weight: 300; font-size: root.width * 0.23; horizontal-alignment: center; }
+         }
+         if root.kind == "battery" && Sys.has-battery && !root.small: Rectangle {
+             Icon { x: 8px; y: 12px * root.k; d: Sys.charging ? Icons.bolt-f : Icons.battery-f; size: 38px * root.k; tint: root.ink; }
+-            Text { x: 10px; y: 50px * root.k; text: Sys.battery + "%"; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: 46px * root.k; }
++            Text { x: 10px; y: 50px * root.k; text: Sys.battery + "%"; color: root.ink; font-family: Theme.light; font-weight: 300; font-size: 46px * root.k; }
+             Rectangle {
+                 x: 10px; y: 114px * root.k; width: root.width - 20px; height: 6px; background: root.ink.with-alpha(0.25);
+                 Rectangle { x: 0; width: parent.width * max(0, min(1, Sys.battery / 100)); background: root.ink; }
+@@ -365,7 +367,8 @@ export component TilesHome inherits Rectangle {
+         }
+     }
+ 
+-    Wallpaper { dim: root.editing ? 0.35 : (Theme.dark ? 0.12 : 0); }
++    if Tiles.glass: Wallpaper { dim: root.editing ? 0.35 : (Theme.dark ? 0.12 : 0); }
++    if !Tiles.glass: Rectangle { background: Theme.surface; }
+ 
+     // ---- the page of tiles and, at its right, the list of all apps ----
+     property <length> drag-x: 0px;
+@@ -526,13 +529,14 @@ export component TilesHome inherits Rectangle {
+ 
+             // under the last tile: to the list of all apps
+             if !root.editing && root.out <= 0: Rectangle {
++                property <color> ink: Tiles.glass ? Style.wp-ink : Theme.on-surface;
+                 transform-scale: la.pressed && !Theme.lite ? 0.92 : 1;
+                 animate transform-scale { duration: 120ms; easing: Theme.decel; }
+                 x: root.uw - root.margin - 48px; y: root.margin + Tiles.rows * root.step + 6px;
+                 width: 48px; height: 48px; border-radius: 24px;
+-                background: la.pressed ? Style.wp-ink.with-alpha(0.24) : transparent;
+-                border-width: 2px; border-color: Style.wp-ink.with-alpha(0.7);
+-                Icon { d: Icons.fwd; size: 24px; tint: Style.wp-ink; }
++                background: la.pressed ? self.ink.with-alpha(0.24) : transparent;
++                border-width: 2px; border-color: self.ink;
++                Icon { d: Icons.fwd; size: 24px; tint: parent.ink; }
+                 la := TouchArea { clicked => { Shell.haptic(); root.need-list(); Tiles.list-open = true; } }
+             }
+         }
+@@ -549,13 +553,13 @@ export component TilesHome inherits Rectangle {
+                 }
+                 moved => { root.side-move(self.absolute-position.x + self.mouse-x, self.mouse-y - self.pressed-y); }
+             }
+-            if root.out < 0.25: Text { x: 20px; y: 40px; text: @tr("All apps"); color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 500; }
+             apps := ListView {
+                 mouse-drag-pan-enabled: true;
+-                x: 0; y: 88px; width: root.uw; height: parent.height - self.y;
++                x: 0; y: 36px; width: root.uw; height: parent.height - self.y;
+                 changed viewport-y => { root.scrolling = true; }
+                 for r[i] in Tiles.list: Rectangle {
+                     height: 58px;
++                    cache-rendering-hint: Theme.keep && root.out <= 0;
+                     Rectangle {
+                         property <float> turn: root.out <= 0 ? 1
+                             : Tiles.swing(root.out, root.opened-row == i ? 1 : 0.85 * max(0, min(1, (parent.y + apps.viewport-y) / apps.height)));
+@@ -565,12 +569,12 @@ export component TilesHome inherits Rectangle {
+                         background: rt.pressed ? Theme.state-pressed : transparent;
+                         if r.head != "": Rectangle {
+                             x: 20px; width: 44px; height: 44px; border-width: 2px; border-color: Theme.primary;
+-                            Text { text: r.head; color: Theme.primary; font-family: Theme.display; font-size: 22px; font-weight: 500; }
++                            Text { x: 7px; y: 11px; text: r.head.to-lowercase(); color: Theme.primary; font-family: Theme.body; font-size: 24px; }
+                         }
+                         if r.head == "": AppIcon { x: 20px; y: 7px; app: r.app; size: 44px; interactive: false; }
+                         if r.head == "": Text {
+                             x: 80px; width: parent.width - 136px; height: parent.height; text: r.app.name; color: Theme.on-surface;
+-                            font-family: Theme.body; font-size: 17px; vertical-alignment: center; overflow: elide;
++                            font-family: Theme.light; font-weight: 300; font-size: 24px; vertical-alignment: center; overflow: elide;
+                         }
+                         if r.head == "" && r.pinned: Icon { x: parent.width - 44px; d: Icons.pin-f; size: 18px; tint: Theme.on-surface-variant; }
+                         rt := TouchArea {
+@@ -684,7 +688,7 @@ export component TilesHome inherits Rectangle {
+             y: 40px + max(0px, (root.height - root.inset - 40px - parent.lines * parent.s) / 2) + floor(i / parent.n) * parent.s + 2px;
+             width: parent.s - 4px; height: self.width;
+             background: l.row >= 0 ? (lt.pressed ? Theme.primary.darker(0.15) : Theme.primary) : Theme.container-high;
+-            Text { text: l.l; color: l.row >= 0 ? Theme.on-primary : Theme.on-surface.with-alpha(0.38); font-family: Theme.display; font-size: parent.width * 0.42; font-weight: 500; }
++            Text { x: 7px; y: parent.height - self.height - 2px; text: l.l.to-lowercase(); color: l.row >= 0 ? Theme.on-primary : Theme.on-surface.with-alpha(0.38); font-family: Theme.body; font-size: parent.width * 0.46; }
+             lt := TouchArea {
+                 enabled: l.row >= 0;
+                 clicked => {

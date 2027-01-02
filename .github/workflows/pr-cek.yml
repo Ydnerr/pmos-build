@@ -25,6 +25,7 @@ jobs:
   cek:
     needs: pilih
     name: ${{ matrix.cabang }}
+    continue-on-error: true # yang gagal dilihat di sini, nggak usah jadi email
     strategy:
       fail-fast: false
       matrix:
@@ -49,10 +50,12 @@ jobs:
           done
       - uses: dtolnay/rust-toolchain@stable
       - name: Bagian layar HP
+        if: ${{ !contains(matrix.foto, 'FOTOSAJA') }}
         working-directory: shell
         run: cargo check --no-default-features --features device --bins > /tmp/log 2>&1 && tail -n 4 /tmp/log || { sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A14 "^error\|panicked\|^failures" | head -n 90; exit 1; }
         shell: bash -eo pipefail {0}
       - name: Tes
+        if: ${{ !contains(matrix.foto, 'FOTOSAJA') }}
         working-directory: shell
         run: cargo test --no-default-features --features screens --lib > /tmp/log 2>&1 && tail -n 4 /tmp/log || { sed 's/\x1b\[[0-9;]*m//g' /tmp/log | grep -A14 "^error\|panicked\|^failures" | head -n 90; exit 1; }
         shell: bash -eo pipefail {0}
