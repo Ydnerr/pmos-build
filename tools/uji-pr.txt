@@ -9,3 +9,7 @@ rolex-camera-colours
 rolex-microphone
 tiles-keys
 lock-clock-low
+tiles-turn
+tiles-arrow
+indonesian-tiles
+tiles-slanted-swipe

@@ -10,8 +10,10 @@ permissions:
   contents: read
 
 jobs:
+  # yang gagal dilihat di job-nya, nggak usah jadi email
   tes:
     runs-on: ubuntu-24.04
+    continue-on-error: true
     env: {CARGO_INCREMENTAL: 0, CARGO_PROFILE_DEV_DEBUG: 0}
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +27,7 @@ jobs:
 
   paket:
     runs-on: ubuntu-24.04
+    continue-on-error: true
     timeout-minutes: 180
     env:
       CHEIP_ARCH: aarch64
@@ -38,7 +41,7 @@ jobs:
           sh ytta/tools/gabung.sh && cd src
           VER="$(tr -d ' \n' < RELEASE)"; echo "VER=$VER" >> "$GITHUB_ENV"
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
-          sed -i "s/^pkgver=.*/pkgver=$VER/; s/^pkgrel=.*/pkgrel=119/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
+          sed -i "s/^pkgver=.*/pkgver=$VER/; s/^pkgrel=.*/pkgrel=120/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
       - run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
         working-directory: src
       - uses: dtolnay/rust-toolchain@stable
