@@ -2,7 +2,7 @@ diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
 index 5557c68b..2ce712dd 100644
 --- a/shell/src/bin/screens.rs
 +++ b/shell/src/bin/screens.rs
-@@ -1257,6 +1257,137 @@ fn main() {
+@@ -1257,6 +1257,138 @@ fn main() {
          ctx.shot("detox-bedside");
          return;
      }
@@ -92,12 +92,13 @@ index 5557c68b..2ce712dd 100644
 +        ctx.advance(900);
 +        // and in the middle of the turn
 +        shell.set_screen(ScreenId::Home);
++        t.set_list_open(false);
 +        ctx.advance(900);
 +        tap(130.0, 90.0);
 +        ctx.advance(400);
 +        ctx.shot("half-way");
 +        ui.invoke_hw_recents();
-+        eprintln!("TURN recents half way: {}", t.get_turning());
++        eprintln!("TURN recents half way: {} open {} screen {:?}", t.get_turning(), shell.get_app_open(), shell.get_screen());
 +        for ms in [32, 80, 120] {
 +            ctx.advance(ms);
 +            ctx.shot("half-way-recents");
