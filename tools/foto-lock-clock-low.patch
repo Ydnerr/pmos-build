@@ -16,7 +16,7 @@ index 5557c68b..e85a97f2 100644
 +        ui.global::<Weather>().set_temp("29°".into());
 +        shell.set_screen(ScreenId::Lock);
 +        for (name, low) in [("middle", false), ("low", true)] {
-+            sys.set_lock_low(low);
++            ui.global::<cheip_shell::Settings>().invoke_row_toggled("p:lock_low".into(), low);
 +            ctx.advance(600);
 +            ctx.shot(name);
 +        }
