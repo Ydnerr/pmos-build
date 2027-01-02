@@ -1,0 +1,71 @@
+diff --git a/shell/src/bin/screens.rs b/shell/src/bin/screens.rs
+index 5557c68b..9e0dcc22 100644
+--- a/shell/src/bin/screens.rs
++++ b/shell/src/bin/screens.rs
+@@ -1257,6 +1257,66 @@ fn main() {
+         ctx.shot("detox-bedside");
+         return;
+     }
++    if std::env::var("CHEIP_TILETURN").is_ok() {
++        let t = ui.global::<cheip_shell::Tiles>();
++        let button = slint::platform::PointerEventButton::Left;
++        let tap = |x: f32, y: f32| {
++            let position = slint::LogicalPosition::new(x, y);
++            window.dispatch_event(WindowEvent::PointerPressed { position, button });
++            window.dispatch_event(WindowEvent::PointerReleased { position, button });
++        };
++        ui.global::<Sys>().invoke_pref("tiles".into(), 1);
++        shell.set_screen(ScreenId::Home);
++        ctx.advance(1500);
++        ctx.shot("home");
++        for round in ["first", "again"] {
++            tap(130.0, 90.0);
++            println!("{round}: turning {}", t.get_turning());
++            for ms in [80, 80, 80, 80, 80, 80] {
++                ctx.advance(ms);
++                ctx.shot(&format!("{round}-open"));
++            }
++            ctx.advance(900);
++            ctx.shot(&format!("{round}-opened"));
++            shell.invoke_close_app();
++            for ms in [80, 80, 80, 80, 80] {
++                ctx.advance(ms);
++                ctx.shot(&format!("{round}-close"));
++            }
++            ctx.advance(900);
++            ctx.shot(&format!("{round}-closed"));
++        }
++        t.invoke_fill_list();
++        t.set_list_open(true);
++        ctx.advance(900);
++        tap(130.0, h_px() as f32 / 4.0);
++        println!("list: turning {} open {}", t.get_turning(), shell.get_app_open());
++        for ms in [120, 120, 120, 120] {
++            ctx.advance(ms);
++            ctx.shot("list-open");
++        }
++        ctx.advance(900);
++        // into the recent apps: the window shrinks into its card
++        ui.invoke_hw_recents();
++        println!("recents: turning {}", t.get_turning());
++        for ms in [120, 120, 120] {
++            ctx.advance(ms);
++            ctx.shot("into-recents");
++        }
++        ctx.advance(900);
++        shell.set_screen(ScreenId::Home);
++        ui.global::<Sys>().invoke_pref("tiles".into(), 0);
++        ctx.advance(900);
++        shell.invoke_open_app("notes".into(), 152.0, 300.0, 56.0);
++        println!("icons: turning {}", t.get_turning());
++        for ms in [150, 150, 150] {
++            ctx.advance(ms);
++            ctx.shot("icons-open");
++        }
++        ctx.advance(900);
++        println!("icons, at rest: turning {}", t.get_turning());
++        return;
++    }
+     // CHEIP_PREVIEW: the screens added lately (Store, new contact with country
+     // code, new message with contacts, keyboard edit bar)
+     if std::env::var("CHEIP_PREVIEW").is_ok() {
